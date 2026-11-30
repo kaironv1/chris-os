@@ -376,7 +376,7 @@
   function lastEntry(S, exId) {
     for (const s of sessionsSorted(S)) {
       const e = s.entries.find(x => x.ex === exId && x.sets.some(st => st.done));
-      if (e) return { date: s.date, sets: e.sets.filter(st => st.done), imported: !!s.imported };
+      if (e) return { date: s.date, sets: e.sets.filter(st => st.done), imported: !!s.imported, rir: e.rir == null ? null : +e.rir };
     }
     return null;
   }
@@ -398,6 +398,8 @@
     if (allTop && ex.inc > 0 && ex.max && kg + ex.inc > ex.max) return { kg: ex.max, reps: ex.repMax + 2, state: 'up', why: 'Mehr Gewicht geben deine Hanteln nicht her. Jetzt ' + (ex.repMax + 2) + ' Wiederholungen anpeilen oder 3 Sekunden langsam ablassen.' };
     if (allTop && ex.inc > 0) { const n = roundTo(kg + ex.inc, ex.inc < 1 ? 0.25 : 0.5); return { kg: n, reps: ex.repMin, state: 'up', why: 'Letztes Mal alle Sätze mit ' + ex.repMax + ' Wdh. Jetzt die nächste Stufe.' }; }
     if (allTop) return { kg, reps: ex.repMax + 2, state: 'up', why: 'Alle Sätze geschafft. Mehr Wiederholungen oder eine schwerere Variante.' };
+    // Reserve noted in the session (2.17): four or more repetitions left means the weight was too light
+    if (!anyLow && last.rir != null && last.rir >= 4 && ex.inc > 0 && !(ex.max && kg + ex.inc > ex.max)) { const n = roundTo(kg + ex.inc, ex.inc < 1 ? 0.25 : 0.5); return { kg: n, reps: ex.repMin, state: 'up', why: 'Letztes Mal noch 4 oder mehr Wiederholungen Reserve. Jetzt eine Stufe schwerer.' }; }
     if (anyLow) return { kg, reps: ex.repMin, state: 'hold', why: 'Gewicht halten, bis alle Sätze mindestens ' + ex.repMin + ' Wdh. schaffen.' };
     return { kg, reps: Math.min(Math.min(...reps) + 1, ex.repMax), state: 'same', why: 'Gleiches Gewicht, je Satz eine Wiederholung mehr anpeilen.' };
   }

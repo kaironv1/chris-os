@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.16';
+  const VERSION = '2.17';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -170,6 +170,13 @@
     st.env.days = st.env.days || {};
     // Trips with a packing list (2.11): structure only
     st.trips = st.trips || [];
+    // Trainer (2.17): structure only; plans and exercises stay where they are
+    const co = st.coach = st.coach || {};
+    co.profile = co.profile || {}; co.declined = co.declined || {}; co.declinedAlt = co.declinedAlt || {}; co.hidden = co.hidden || [];
+    co.ai = co.ai || {}; co.ai.chat = co.ai.chat || []; co.ai.share = Object.assign({ week: true, days: true, food: false }, co.ai.share || {});
+    co.shop = co.shop || {}; co.log = co.log || [];
+    if (co.deload && co.deload < E.addDays(E.today(), -14)) delete co.deload;
+    st.training.bodyweight = st.training.bodyweight || [];
     return changed;
   }
   // quiet: no change of the data itself (backup, hint closed, view switched), so changedAt stays
@@ -243,6 +250,8 @@
   }
   const item = id => S.wardrobe.items.find(i => i.id === id);
   const exById = id => S.training.exercises[id];
+  const GY = window.Gym;
+  const exName = id => (exById(id) || GY.CATALOG.find(c => GY.catId(c.key) === id) || { name: id }).name;
   function applyTheme() {
     const t = S ? S.settings.theme : 'auto';
     const dark = t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -642,13 +651,14 @@
       ${t.how && !compact ? `<details class="how"><summary>Wie und womit</summary><p class="how-text">${esc(t.how)}</p>${t.with ? `<p class="how-with">Womit: ${esc(t.with)}</p>` : ''}</details>` : ''}</div></li>`;
   }
   // ---------- Training ----------
-  const trTabs = sub => `<nav class="tabs" aria-label="Training">${[['', 'Gym-Plan'], ['zuhause', 'Zuhause und Dehnen'], ['ernaehrung', 'Ernährung'], ['verlauf', 'Verlauf'], ['fortschritt', 'Fortschritt']].map(([k, l]) => `<a href="#/training${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
+  const trTabs = sub => `<nav class="tabs" aria-label="Training">${[['', 'Gym-Plan'], ['trainer', 'Trainer'], ['zuhause', 'Zuhause und Dehnen'], ['ernaehrung', 'Ernährung'], ['verlauf', 'Verlauf'], ['fortschritt', 'Fortschritt']].map(([k, l]) => `<a href="#/training${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
   function viewTraining(sub) {
     if (sub === 'session') return viewSession();
     if (sub === 'dehnen') return viewPlayer();
     const head = `<header class="page-head"><div><h1 class="page-title">Training</h1><p class="page-sub">${S.settings.goals.gym}× Ganzkörper pro Woche, 60 % Haltung und 40 % Aufbau.${S.settings.goals.run ? ' Dazu ' + S.settings.goals.run + '× Laufen und regelmäßig dehnen.' : ' Dazu regelmäßig dehnen.'} Ohne Gym geht es mit Kurzhanteln zu Hause.</p></div></header>`;
     let body;
     if (sub === 'zuhause') body = viewHome();
+    else if (sub === 'trainer') body = viewTrainer();
     else if (sub === 'verlauf') body = viewHistory();
     else if (sub === 'fortschritt') body = viewProgress();
     else if (sub === 'ernaehrung') body = viewNutrition();
@@ -662,23 +672,24 @@
     const next = E.nextPlan(S);
     const plans = S.training.plans.map(p => {
       let prevSs = null;
-      const lis = p.items.map(it => {
-        const ex = exById(it.ex); const sg = E.suggestion(S, ex);
+      const lis = p.items.map((it, ii) => {
+        const ex = exById(it.ex); if (!ex) return ''; const sg = E.suggestion(S, ex);
         const ssStart = it.ss && it.ss !== prevSs; prevSs = it.ss;
         const guess = sg.state === 'start' && ex.estimate && ex.type !== 'time';
         return `<li class="has-edit${it.ss ? ' ss-bar' : ''}"><div><div class="ex-name"><span class="focus-dot focus-${ex.focus}" aria-hidden="true"></span>${esc(ex.name)}${it.optional ? ' <span class="tag">optional</span>' : ''}${ssStart ? ' <span class="tag denim">Supersatz</span>' : ''}</div><div class="ex-where">${esc(ex.where)}</div></div>
           <div><div class="ex-dose">${doseText(ex)}</div><div class="ex-next${sg.state === 'up' ? ' up' : ''}">${ex.type === 'time' ? 'nächstes Mal ' + sg.reps + ' s' : (sg.state === 'up' ? 'nächstes Mal ' : '') + kgText(sg.kg, ex)}</div>${guess ? '<div class="ex-next guess">geschätzt</div>' : ''}</div>
-          <button class="icon-btn ex-edit" data-a="ex.edit" data-id="${ex.id}" aria-label="${esc(ex.name)} anpassen" title="Gerät und Startgewicht">${ic('edit')}</button></li>`;
+          <button class="icon-btn ex-edit" data-a="ex.edit" data-id="${ex.id}" data-plan="${esc(p.id)}" data-i="${ii}" aria-label="${esc(ex.name)} anpassen" title="Anpassen, ersetzen oder entfernen">${ic('edit')}</button></li>`;
       }).join('');
       return `<article class="plan-card"><div class="row" style="align-items:flex-start"><div class="grow"><h2 class="plan-name">${esc(p.name)}</h2><p class="plan-focus">${esc(p.focus)}, ca. ${p.minutes} Minuten</p></div>${p.id === next && !act ? '<span class="tag olive">als Nächstes</span>' : ''}</div>
         <ul class="ex-list">${lis}</ul>
+        ${act ? '' : `<button class="btn sm ghost plan-add" data-a="plan.add" data-plan="${esc(p.id)}">${ic('plus')}Übung oder Gerät hinzufügen</button>`}
         ${act ? (act.plan === p.id ? `<a class="btn block" href="#/training/session">Training fortsetzen</a>` : '') : `<button class="btn${p.id === next ? '' : ' quiet'} block" data-a="session.start" data-plan="${p.id}">${ic('play')}${esc(p.name)} starten</button>`}</article>`;
     }).join('');
     const legend = `<div class="legend" style="margin:-8px 0 18px"><span><span class="sw" style="background:var(--c2)"></span>Haltung</span><span><span class="sw" style="background:var(--c1)"></span>Aufbau</span><span class="muted">Supersatz: die Übungen abwechselnd, Pause erst nach beiden.</span></div>`;
     const r = S.training.routines;
     const lastRun = S.training.runs.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
     return `${act ? `<div class="note info" style="margin-bottom:18px">${ic('timer')}<div class="grow">${esc(act.name)} läuft.</div><a class="btn sm" href="#/training/session">Fortsetzen</a></div>` : ''}
-      ${legend}<div class="two-col">${plans}</div>
+      ${coachPlanNote()}${legend}<div class="two-col">${plans}</div>
       <h2 class="block-title">Aufwärmen vor jedem Training, ca. 5 Minuten</h2>
       <div class="panel"><ul class="checklist warm">${S.training.warmup.map(w => `<li><div class="check-body"><div class="check-name">${esc(w.name)} <span class="muted num">${esc(w.dose)}</span></div><div class="check-meta">${esc(w.cue)}</div></div></li>`).join('')}</ul></div>
       <h2 class="block-title">Zwischendurch</h2>
@@ -706,7 +717,7 @@
       const ssStart = e.ss && e.ss !== prevSs; prevSs = e.ss;
       const alts = [ex.id, ...(exById(e.orig || e.ex).alts || [])].filter((v, i, arr) => arr.indexOf(v) === i);
       const origAlts = (exById(e.orig || e.ex).alts || []);
-      const swapOpts = [e.orig || e.ex, ...origAlts].filter((v, i, arr) => arr.indexOf(v) === i);
+      const swapOpts = [e.orig || e.ex, e.ex, ...origAlts.filter(id => exById(id)), ...GY.alternatives(S, e.orig || e.ex).slice(0, 4).map(x => x.id)].filter((v, i, arr) => arr.indexOf(v) === i);
       const time = ex.type === 'time';
       const rows = e.sets.map((st, si) => `
         <span class="set-no${st.done ? ' set-done' : ''}"><span class="sl">Satz </span>${si + 1}</span>
@@ -720,16 +731,19 @@
         <p class="exb-cue">${esc(ex.cue || '')}</p>
         <div class="sugg${sg.state === 'up' ? ' up' : ''}">${sg.state === 'up' ? ic('up') : ic('info')}<span>Vorschlag: <b>${time ? sg.reps + ' s' : kgText(sg.kg, ex) + ' × ' + sg.reps}</b>. ${esc(sg.why)}</span></div>
         <div class="sets"><span class="h">Satz</span><span class="h">${time ? '' : 'kg'}</span><span class="h">${time ? 'Sek.' : 'Wdh.'}</span><span class="h"></span><span class="h last">Letztes Mal</span>${rows}</div>
+        ${sessionEffort(e, ei, ex)}
         <div class="exb-foot">
+          <button class="btn sm ghost" data-a="rest.pick" data-e="${ei}" aria-label="Pause nach ${esc(ex.name)}: ${restText(ex.rest || 90)}">${ic('timer')}Pause ${restText(ex.rest || 90)}</button>
           <button class="btn sm ghost" data-a="set.add" data-e="${ei}">${ic('plus')}Satz</button>
           ${e.sets.length > 1 ? `<button class="btn sm ghost" data-a="set.remove" data-e="${ei}">${ic('minus')}Satz</button>` : ''}
-          ${swapOpts.length > 1 ? `<label class="btn sm ghost" style="gap:6px">${ic('swap')}<span class="sr">Übung tauschen</span><select data-c="ex.swap" data-e="${ei}" style="border:0;background:transparent;font-weight:560" aria-label="Übung tauschen">${swapOpts.map(id => `<option value="${id}"${id === e.ex ? ' selected' : ''}>${id === e.ex ? 'Übung tauschen' : esc(exById(id).name)}</option>`).join('')}</select></label>` : ''}
+          ${swapOpts.length > 1 ? `<label class="btn sm ghost" style="gap:6px">${ic('swap')}<span class="sr">Übung tauschen</span><select data-c="ex.swap" data-e="${ei}" style="border:0;background:transparent;font-weight:560" aria-label="Übung tauschen">${swapOpts.map(id => `<option value="${id}"${id === e.ex ? ' selected' : ''}>${id === e.ex ? 'Übung tauschen' : esc(exName(id))}</option>`).join('')}</select></label>` : ''}
         </div>
       </article>`;
     }).join('');
     return `<div class="page">
       <div class="session-head"><div class="grow"><h1 class="session-title">${esc(a.name)}</h1><p class="small muted"><span data-clock class="num">${minText(+clockText())}</span>, ${done} von ${total} Sätzen</p></div>
         <button class="btn ghost sm" data-a="session.discard">Verwerfen</button><button class="btn" data-a="session.finish">Training beenden</button></div>
+      ${sessionTools(a)}
       <details class="panel" style="margin-bottom:14px"${warmDone < WU.length ? ' open' : ''}><summary style="cursor:pointer;font-weight:620">Aufwärmen <span class="muted small num">${warmDone} von ${WU.length}</span></summary>
         <ul class="checklist" style="margin-top:8px">${WU.map((w, i) => `<li class="${a.warm && a.warm[i] ? 'done' : ''}"><button class="check" data-a="warm" data-i="${i}" aria-pressed="${!!(a.warm && a.warm[i])}" aria-label="${esc(w.name)}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(w.name)} <span class="muted num">${esc(w.dose)}</span></div><div class="check-meta">${esc(w.cue)}</div></div></li>`).join('')}</ul></details>
       ${blocks}
@@ -1129,7 +1143,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, November 2026. Zuletzt neu: Beschwerden im Tagesverlauf. Im Check-in trägst du sie je Tageszeit ein, etwa morgens Kopfschmerzen und abends nichts mehr, und für jeden früheren Tag nachträglich. Davor: Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, November 2026. Zuletzt neu: dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1155,6 +1169,8 @@
     const rk = r.top + '/' + r.sub;
     // A day chosen in the check-in holds within Gesundheit; elsewhere and on coming back it is today again (2.16)
     if (r.top !== 'gesundheit') ui.hDate = null;
+    if (WEB && Lock.limited && Lock.limited() && !limitedOk(r)) Lock.lockNow();
+    if (r.top === 'training' && r.sub === 'session') wakeOn(); else wakeOff();
     if (vaultRender(rk)) { lastRoute = rk; return; }
     const scroll = rk === lastRoute ? window.scrollY : 0;
     document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', a.dataset.nav === r.top ? 'page' : 'false'));
@@ -1171,11 +1187,10 @@
       if (el) el.focus({ preventScroll: true });
     }
   }
+  // The numbers on the menu are exactly the open items that can be ticked off in the reminders (2.17)
   function badges() {
-    const n = E.dueList(S, E.today()).length;
+    const oc = openCounts(E.today()), n = oc.pflege, hn = oc.gesundheit;
     document.querySelectorAll('[data-badge="pflege"]').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); });
-    const t = E.today(), now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    const hn = medsDue(t).filter(x => !x.done && x.t <= hm).length + S.health.vorsorge.filter(v => !v.optional && H.vorsorgeDue(S, v, t).state === 'faellig').length;
     document.querySelectorAll('[data-badge="gesundheit"]').forEach(b => { b.textContent = hn; b.classList.toggle('hidden', !hn); });
     document.title = (n + hn ? '(' + (n + hn) + ') ' : '') + 'Chris OS';
   }
@@ -1192,8 +1207,9 @@
   function openDialog(html) { const d = $('#dlg'); d.innerHTML = `<div class="sheet-inner">${html}</div>`; if (!d.open) d.showModal(); const f = d.querySelector('[autofocus]'); if (f) f.focus(); return d; }
   function closeDialog() { const d = $('#dlg'); if (d.open) d.close(); }
   // Gym-Plan: device or place and start weight per exercise (K8: Chris enters them himself)
-  function exDialog(id) {
+  function exDialog(id, planId, idx) {
     const ex = exById(id); if (!ex) return;
+    ui.exCtx = planId != null && idx != null ? { plan: planId, i: +idx } : null;
     const sg = E.suggestion(S, ex), time = ex.type === 'time';
     const unit = ex.unit === 'kg je Hand' ? 'kg je Hand' : 'kg';
     const info = sg.state !== 'start' ? 'Du hast die Übung schon eingetragen; die App rechnet mit deinen letzten Werten weiter.'
@@ -1201,7 +1217,12 @@
       : 'Gilt, bis du die Übung zum ersten Mal einträgst.';
     openDialog(`${dlgHead(ex.name)}<form class="form-grid" id="ex-form" onsubmit="return false">
       <label class="field full"><span>Gerät oder Ort</span><input name="where" value="${esc(ex.where || '')}" placeholder="z. B. 711 #12 oder Kabelzug, Brusthöhe"></label>
-      ${time ? '' : `<label class="field"><span>Startgewicht in ${unit}</span><input name="start" type="number" inputmode="decimal" min="0" step="${ex.inc && ex.inc < 1 ? 0.25 : 0.5}" value="${ex.start != null ? ex.start : ''}"></label><p class="hint full">${esc(info)}</p>`}</form>
+      ${time ? '' : `<label class="field"><span>Startgewicht in ${unit}</span><input name="start" type="number" inputmode="decimal" min="0" step="${ex.inc && ex.inc < 1 ? 0.25 : 0.5}" value="${ex.start != null ? ex.start : ''}"></label><p class="hint full">${esc(info)}</p>`}
+      <label class="field"><span>Sätze</span><input name="sets" type="number" inputmode="numeric" min="1" max="8" value="${ex.sets}"></label>
+      <label class="field"><span>Pause in Sekunden</span><input name="rest" type="number" inputmode="numeric" min="15" max="600" step="15" value="${ex.rest || 90}"></label>
+      <label class="field"><span>${time ? 'Sekunden' : 'Wiederholungen'} von</span><input name="repMin" type="number" inputmode="numeric" min="1" max="90" value="${ex.repMin}"></label>
+      <label class="field"><span>bis</span><input name="repMax" type="number" inputmode="numeric" min="1" max="90" value="${ex.repMax}"></label></form>
+      ${ui.exCtx ? exPlanActions(id) : ''}
       <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="ex.save" data-id="${esc(id)}">Speichern</button></div>`);
   }
   const dlgHead = t => `<div class="sheet-head"><h2 class="sheet-title">${esc(t)}</h2><button class="icon-btn" data-a="dlg.close" aria-label="Schließen">${ic('x')}</button></div>`;
@@ -1211,20 +1232,23 @@
   }
 
   // ---------- Rest timer ----------
-  const rest = { end: 0, timer: null, name: '' };
+  const rest = { end: 0, timer: null, name: '', to: null };
   function startRest(sec, name) {
     rest.end = Date.now() + sec * 1000; rest.name = name; rest.over = false;
     const el = $('#rest'); el.classList.remove('hidden', 'over');
     clearInterval(rest.timer); rest.timer = setInterval(tickRest, 250); tickRest();
+    restArm(); restClear();
   }
+  // A timeout for the exact end as well: with the screen off, Chrome may throttle the interval (2.17)
+  function restArm() { clearTimeout(rest.to); rest.to = setTimeout(tickRest, Math.max(0, rest.end - Date.now()) + 30); }
   function tickRest() {
     const el = $('#rest'); const left = Math.ceil((rest.end - Date.now()) / 1000);
-    if (left <= 0 && !rest.over) { rest.over = true; el.classList.add('over'); beep(); setTimeout(() => { if (rest.over) stopRest(); }, 9000); }
+    if (left <= 0 && !rest.over) { rest.over = true; el.classList.add('over'); beep(); restNotify(); setTimeout(() => { if (rest.over) stopRest(); }, 9000); }
     const v = Math.max(0, left);
     el.querySelector('.rest-time').textContent = Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0');
     el.querySelector('.rest-label').textContent = rest.over ? 'Pause vorbei, weiter geht’s' : 'Pause nach ' + rest.name;
   }
-  function stopRest() { clearInterval(rest.timer); rest.over = false; $('#rest').classList.add('hidden'); }
+  function stopRest() { clearInterval(rest.timer); clearTimeout(rest.to); rest.over = false; $('#rest').classList.add('hidden'); }
   function beep() {
     if (!S.settings.sound) return;
     try { const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); [0, 0.22].forEach(t0 => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.0001, ac.currentTime + t0); g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t0 + 0.18); o.connect(g).connect(ac.destination); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + 0.2); }); setTimeout(() => ac.close(), 800); } catch (e) { /* no audio */ }
@@ -1403,17 +1427,18 @@
   function startSessionWith(p) {
     S.training.active = {
       id: uid('s'), plan: p.plan, name: p.name, date: E.today(), start: Date.now(), warm: {},
-      entries: p.items.map(it => { const ex = exById(it.ex); const sg = E.suggestion(S, ex); return { ex: it.ex, orig: it.ex, ss: it.ss || null, optional: !!it.optional, sugg: sg, sets: Array.from({ length: ex.sets }, () => ({ kg: ex.type === 'time' ? 0 : sg.kg, reps: null, done: false })) }; })
+      entries: p.items.filter(it => exById(it.ex)).map(it => { const ex = exById(it.ex); const sg = E.suggestion(S, ex); return { ex: it.ex, orig: it.ex, ss: it.ss || null, optional: !!it.optional, sugg: sg, sets: Array.from({ length: Math.max(1, ex.sets - (deloadNow() ? 1 : 0)) }, () => ({ kg: ex.type === 'time' ? 0 : sg.kg, reps: null, done: false })) }; })
     };
+    if (deloadNow()) S.training.active.deload = true;
     save(); location.hash = '#/training/session'; render();
   }
   function finishSession() {
     const a = S.training.active; if (!a) return;
-    const entries = a.entries.map(e => ({ ex: e.ex, sets: e.sets.filter(s => s.done).map(s => ({ kg: +s.kg || 0, reps: +s.reps || 0, done: true })) })).filter(e => e.sets.length);
+    const entries = a.entries.map(e => Object.assign({ ex: e.ex, sets: e.sets.filter(s => s.done).map(s => ({ kg: +s.kg || 0, reps: +s.reps || 0, done: true })) }, e.rir != null ? { rir: e.rir } : {}, e.pain ? { pain: true } : {})).filter(e => e.sets.length);
     if (!entries.length) { confirmDlg('Training verwerfen?', 'Du hast noch keinen Satz abgehakt. Soll das Training ohne Speichern beendet werden?', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); location.hash = '#/training'; render(); }, true); return; }
     const prs = entries.filter(e => { const ex = exById(e.ex); if (!ex || ex.type === 'time') return false; const prev = E.series(S, e.ex); const best = Math.max(0, ...prev.map(p => E.e1rm(p.kg, p.reps))); return prev.length && Math.max(...e.sets.map(s => E.e1rm(s.kg, s.reps))) > best + 0.01; }).length;
     const sess = { id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round((Date.now() - a.start) / 60000)), entries };
-    S.training.sessions.push(sess); S.training.active = null; save(); stopRest();
+    S.training.sessions.push(sess); S.training.active = null; save(); stopRest(); wakeOff();
     const st = E.sessionStats(sess, S.training.exercises);
     location.hash = '#/training'; render();
     toast('Gespeichert: ' + st.sets + ' Sätze in ' + minText(sess.minutes) + (prs ? ', ' + prs + (prs === 1 ? ' neuer Bestwert' : ' neue Bestwerte') : '') + '.');
@@ -1453,12 +1478,16 @@
       its.forEach(i => { i.brand = b; });
       save(); render(); toast('Marke angeglichen: ' + its.length + (its.length === 1 ? ' Teil' : ' Teile') + ' heißen jetzt „' + b + '“.');
     },
-    'ex.edit': el => exDialog(el.dataset.id),
+    'ex.edit': el => exDialog(el.dataset.id, el.dataset.plan, el.dataset.i),
     'ex.save': el => {
       const ex = exById(el.dataset.id), f = new FormData($('#ex-form'));
       const where = String(f.get('where') || '').trim(); if (where) ex.where = where;
       const raw = String(f.get('start') == null ? '' : f.get('start')).replace(',', '.').trim();
       if (raw !== '') { const v = parseFloat(raw); if (!isFinite(v) || v < 0) { toast('Bitte ein Gewicht ab 0 eintragen.'); return; } ex.start = v; ex.estimate = false; }
+      const num = (k, lo, hi) => { const v = Math.round(+String(f.get(k) == null ? '' : f.get(k)).replace(',', '.')); return f.get(k) == null || f.get(k) === '' || isNaN(v) ? null : Math.max(lo, Math.min(hi, v)); };
+      const sets = num('sets', 1, 8), restS = num('rest', 15, 600), rmin = num('repMin', 1, 90), rmax = num('repMax', 1, 90);
+      if (sets) ex.sets = sets; if (restS) ex.rest = restS;
+      if (rmin) ex.repMin = rmin; if (rmax) ex.repMax = Math.max(rmax, ex.repMin);
       save(); closeDialog(); render(); toast('Übung gespeichert');
     },
     'fold': el => { const k = el.dataset.k; ui.open[k] = !foldOpen(k); try { sessionStorage.setItem(FOLD_KEY, JSON.stringify(ui.open)); } catch (e) { /* storage blocked */ } render(); },
@@ -1509,7 +1538,7 @@
     // training
     'session.start': el => { if (S.training.active) { location.hash = '#/training/session'; return; } startSession(el.dataset.plan); },
     'session.finish': () => finishSession(),
-    'session.discard': () => confirmDlg('Training verwerfen?', 'Alle Einträge dieses Trainings gehen verloren.', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); location.hash = '#/training'; render(); }, true),
+    'session.discard': () => confirmDlg('Training verwerfen?', 'Alle Einträge dieses Trainings gehen verloren.', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); wakeOff(); location.hash = '#/training'; render(); }, true),
     'session.delete': el => confirmDlg('Training löschen?', 'Der Eintrag wird aus dem Verlauf entfernt.', 'Löschen', () => { S.training.sessions = S.training.sessions.filter(s => s.id !== el.dataset.id); save(); render(); }, true),
     'warm': el => { const a = S.training.active; a.warm = a.warm || {}; if (a.warm[el.dataset.i]) delete a.warm[el.dataset.i]; else a.warm[el.dataset.i] = 1; save(); render(); },
     'set.done': el => {
@@ -1520,13 +1549,13 @@
         if ((st.kg === '' || st.kg == null) && ex.type !== 'time') st.kg = (e.sugg || E.suggestion(S, ex)).kg;
         const nextIdx = +el.dataset.e + 1, partner = a.entries[nextIdx];
         const inSs = e.ss && partner && partner.ss === e.ss;
-        startRest(inSs ? 20 : ex.rest || 90, ex.name);
+        startRest(inSs ? ((S.coach && S.coach.ssRest) || 20) : ex.rest || 90, ex.name);
       }
       save(); render();
     },
     'set.add': el => { const e = S.training.active.entries[+el.dataset.e]; const lastS = e.sets[e.sets.length - 1]; e.sets.push({ kg: lastS ? lastS.kg : 0, reps: null, done: false }); save(); render(); },
     'set.remove': el => { const e = S.training.active.entries[+el.dataset.e]; if (e.sets.length > 1) e.sets.pop(); save(); render(); },
-    'rest.add': () => { rest.end += 15000; rest.over = false; $('#rest').classList.remove('over'); clearInterval(rest.timer); rest.timer = setInterval(tickRest, 250); tickRest(); },
+    'rest.add': el => { const d = +(el.dataset.v || 15) * 1000; if (rest.over && d < 0) return; rest.end = Math.max(Date.now() + 1000, rest.end + d); rest.over = false; $('#rest').classList.remove('over'); clearInterval(rest.timer); rest.timer = setInterval(tickRest, 250); tickRest(); restArm(); },
     'rest.stop': () => stopRest(),
     'prog': el => { ui.prog = el.dataset.id; render(); },
     'run.open': () => runDialog(),
@@ -1573,7 +1602,7 @@
   };
   const C = {
     'temp.set': el => { const v = el.value.trim(); if (v === '') delete S.wardrobe.tempOverride[el.dataset.d]; else S.wardrobe.tempOverride[el.dataset.d] = +v.replace(',', '.'); save(); render(); },
-    'ex.swap': el => { const e = S.training.active.entries[+el.dataset.e]; const id = el.value; if (id === e.ex) return; const ex = exById(id); const sg = E.suggestion(S, ex); e.ex = id; e.sugg = sg; e.sets = Array.from({ length: ex.sets }, () => ({ kg: ex.type === 'time' ? 0 : sg.kg, reps: null, done: false })); save(); render(); },
+    'ex.swap': el => { const e = S.training.active.entries[+el.dataset.e]; const id = GY.ensure(S, el.value); if (!id || id === e.ex) return; const ex = exById(id); const sg = E.suggestion(S, ex); e.ex = id; e.sugg = sg; e.sets = Array.from({ length: ex.sets }, () => ({ kg: ex.type === 'time' ? 0 : sg.kg, reps: null, done: false })); save(); render(); },
     'care.last': el => { if (el.value) S.grooming.last[el.dataset.id] = el.value; else delete S.grooming.last[el.dataset.id]; save(); render(); },
     'care.every': el => { const t = S.grooming.tasks.find(x => x.id === el.dataset.id); t.every = Math.max(1, +el.value || t.every); save(); render(); },
     'week': el => { S.settings.week[el.dataset.i] = el.value; save(); render(); },
@@ -1632,7 +1661,7 @@
         <main id="view" tabindex="-1"></main>
         <nav class="tabbar" aria-label="Hauptnavigation">${nav.map(([k, i, l]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${k === 'einstellungen' ? 'Mehr' : l}</span>${badge(k)}</a>`).join('')}</nav>
       </div>
-      <div class="rest hidden" id="rest" role="timer" aria-live="polite"><div><div class="rest-time">0:00</div><div class="rest-label"></div></div><button class="btn sm" data-a="rest.add">+15 s</button><button class="btn sm" data-a="rest.stop">Weiter</button></div>
+      <div class="rest hidden" id="rest" role="timer" aria-live="polite"><div><div class="rest-time">0:00</div><div class="rest-label"></div></div><button class="btn sm" data-a="rest.add" data-v="-15" aria-label="15 Sekunden weniger">−15 s</button><button class="btn sm" data-a="rest.add" data-v="15" aria-label="15 Sekunden mehr">+15 s</button><button class="btn sm" data-a="rest.stop">Weiter</button></div>
       <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
       <dialog class="sheet" id="dlg"></dialog>`);
     document.addEventListener('click', e => {
@@ -1745,13 +1774,13 @@
   async function boot() {
     S = load(); applyTheme(); loadWx();
     if (WEB) {
-      Lock.init({ appName: 'Chris OS', grace: 60, method: HELLO ? 'Windows Hello' : 'Fingerabdruck', onReset: wipeDevice }).then(r => { ui.lockOk = r.supported; if (S && $('#view') && route().top === 'einstellungen' && !ui.vault.on) render(); });
+      Lock.init({ appName: 'Chris OS', grace: 60, method: HELLO ? 'Windows Hello' : 'Fingerabdruck', onReset: wipeDevice, keepOpen: trainingKeep, onLimited: () => { if (S && !limitedOk(route())) location.hash = '#/training/session'; } }).then(r => { ui.lockOk = r.supported; if (S && $('#view') && route().top === 'einstellungen' && !ui.vault.on) render(); });
       PWA.init({ onUpdate: offerUpdate });
     }
     if (!S) { welcome(); return; }
     await Photos.loadAll();
     start();
   }
-  window.HaltungDebug = { get state() { return S; }, render, E, H: window.Health, migrate };
+  window.HaltungDebug = { get state() { return S; }, render, E, H: window.Health, migrate, Gym: window.Gym };
   boot();
 })();

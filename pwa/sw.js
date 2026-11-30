@@ -15,3 +15,11 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate') { e.respondWith(caches.match('./index.html').then(r => r || fetch(req))); return; }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
 });
+// Pausen-Hinweis aus dem Training (2.17): ein Tipp auf die Benachrichtigung holt die App nach vorne
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => 'focus' in x);
+    return c ? c.focus() : self.clients.openWindow('./#/training/session');
+  }));
+});

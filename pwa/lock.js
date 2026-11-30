@@ -2,13 +2,17 @@
    Läuft nur in der gehosteten Version (HTTPS). Die Sperre schützt die Oberfläche vor fremden Blicken.
    Die Daten selbst sind damit noch nicht verschlüsselt; das kommt später über die PRF-Erweiterung.
    Nutzung: Lock.init({ appName, grace, method, onUnlock, onReset }), Lock.enable(), Lock.disable(), Lock.status().
-   method: wie die Bestätigung heißt, „Fingerabdruck“ (Vorgabe) oder am Windows-PC „Windows Hello“. */
+   method: wie die Bestätigung heißt, „Fingerabdruck“ (Vorgabe) oder am Windows-PC „Windows Hello“.
+   keepOpen (2.17): Funktion; liefert sie true (ein Training läuft), öffnet die App nach der Wartezeit ohne Abfrage
+   im eingeschränkten Modus. Lock.limited() sagt der App, dass sie für alles andere Lock.lockNow() rufen soll. */
 (function (root) {
   'use strict';
   const KEY = 'chrisos.lock';
-  const cfg = { appName: 'Chris OS', grace: 60, method: 'Fingerabdruck', onUnlock: null, onReset: null };
+  const cfg = { appName: 'Chris OS', grace: 60, method: 'Fingerabdruck', onUnlock: null, onReset: null, keepOpen: null, onLimited: null };
   const how = () => cfg.method === 'Fingerabdruck' ? 'Entsperre mit deinem Fingerabdruck.' : 'Entsperre mit ' + cfg.method + '.';
-  let mode = 'open', hiddenAt = 0, busy = false, el = null;
+  let mode = 'open', hiddenAt = 0, busy = false, el = null, limited = false;
+  const keep = () => { try { return !!(cfg.keepOpen && cfg.keepOpen()); } catch (e) { return false; } };
+  function openLimited() { limited = true; open(); if (cfg.onLimited) { try { cfg.onLimited(); } catch (e) { /* app decides */ } } }
 
   const b64u = buf => btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(buf)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
@@ -95,6 +99,7 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
   }
   function lock(prompt) {
     mode = 'locked';
+    limited = false;
     frame();
     el.classList.remove('covered');
     home();
@@ -120,7 +125,7 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
   document.addEventListener('visibilitychange', () => {
     if (!read()) return;
     if (document.visibilityState === 'hidden') { if (mode === 'open') { hiddenAt = Date.now(); cover(); } }
-    else if (mode === 'covered') { if (Date.now() - hiddenAt >= cfg.grace * 1000) lock(); else open(); }
+    else if (mode === 'covered') { if (Date.now() - hiddenAt < cfg.grace * 1000) open(); else if (keep()) openLimited(); else lock(); }
     else if (mode === 'locked' && !busy) setTimeout(unlock, 120);
   });
 
@@ -128,8 +133,8 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
   async function init(o) {
     Object.assign(cfg, o || {});
     const ok = await supported();
-    if (read()) lock(); else open();
-    return { enabled: !!read(), supported: ok };
+    if (!read()) open(); else if (keep()) openLimited(); else lock();
+    return { enabled: !!read(), supported: ok, limited };
   }
   async function enable() {
     if (!(await supported())) throw new Error('unsupported');
@@ -142,8 +147,8 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
     write(null);
     return true;
   }
-  const status = () => ({ enabled: !!read(), mode, grace: cfg.grace });
+  const status = () => ({ enabled: !!read(), mode, grace: cfg.grace, limited });
   const setGrace = s => { cfg.grace = Math.max(0, +s || 0); };
 
-  root.Lock = { init, enable, disable, status, supported, setGrace, lockNow: () => { if (read()) lock(); } };
+  root.Lock = { init, enable, disable, status, supported, setGrace, limited: () => limited, lockNow: () => { if (read()) lock(); } };
 })(typeof window !== 'undefined' ? window : this);

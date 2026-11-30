@@ -1,0 +1,487 @@
+  // ---------- Trainer (2.17) ----------
+  // Shares the scope of app.js. Rules and data in gym.js (window.Gym); here the views, dialogs and actions:
+  // plan editing with the studio catalog, rest and effort in the session, the trainer page with tips, volume,
+  // nutrition week plan and shopping list, the AI coach (own API key, only training data) and the import.
+  ui.coach = { pick: null, q: '', grp: '', day: null, busy: false, msg: '', imp: null };
+  const AI_KEY = 'chrisos.ai';
+  const coach = () => S.coach;
+  const restText = s => s >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' min' : s + ' s';
+  // Muscles as short labels for chips and lists
+  const MS = () => GY.MUSCLES.filter(([k]) => k !== 'adduktor');
+
+  // ---------- Training mode without unlocking (2.17) ----------
+  // While a gym session runs (started less than four hours ago), coming back after a minute opens the training
+  // without the fingerprint; everything else asks for it.
+  const trainingKeep = () => !!(S && S.training && S.training.active && Date.now() - S.training.active.start < 4 * 3600e3);
+  const limitedOk = r => r.top === 'training' && ['', 'session', 'trainer'].includes(r.sub || '');
+  const limitedNow = () => !!(WEB && Lock.limited && Lock.limited());
+
+  // ---------- Lighter week ----------
+  const deloadNow = () => !!(coach() && coach().deload && coach().deload === E.weekStart(E.today()));
+  function coachPlanNote() {
+    const co = coach() || {};
+    if (deloadNow()) return `<div class="note info" style="margin-bottom:16px">${ic('info')}<div class="grow"><b>Leichte Woche:</b> Je Übung ein Satz weniger, gleiches Gewicht wie zuletzt und 3 bis 4 Wiederholungen Reserve. Ab Montag geht es normal weiter.</div><button class="btn sm quiet" data-a="deload.off">Beenden</button></div>`;
+    if (co.deload && co.deload > E.today()) return `<div class="note info" style="margin-bottom:16px">${ic('info')}<div class="grow">Leichte Woche ab ${E.fmtDate(co.deload)} geplant.</div><button class="btn sm quiet" data-a="deload.off">Doch nicht</button></div>`;
+    const n = GY.tips(S, E.today(), coachCtx()).length;
+    return n ? `<div class="note info" style="margin-bottom:16px">${ic('info')}<div class="grow">Dein Trainer hat ${n === 1 ? 'einen Vorschlag' : n + ' Vorschläge'} für dich.</div><a class="btn sm quiet" href="#/training/trainer">Ansehen</a></div>` : '';
+  }
+  function coachCtx() {
+    const T = GY.targets(S, E.today());
+    const days = [...Array(7)].map((_, i) => E.addDays(E.today(), -i - 1)).filter(d => (S.nutrition.log[d] || []).length || S.training.protein[d]);
+    const avg = days.length >= 4 ? days.reduce((a, d) => a + protTotal(d), 0) / days.length : null;
+    return { proteinAvg: avg, proteinTarget: T.protein };
+  }
+
+  // ---------- Exercise dialog: replace, remove, move ----------
+  function exPlanActions(id) {
+    const c = ui.exCtx, p = S.training.plans.find(x => x.id === c.plan); if (!p) return '';
+    const alts = GY.alternatives(S, id).slice(0, 3);
+    return `<div class="ex-acts"><h3 class="mini-h">Im Plan ${esc(p.name)}</h3>
+      ${alts.length ? `<p class="small ink2" style="margin:0 0 6px">Varianten für dieselben Muskeln:</p><div class="alt-list">${alts.map(a => `<button class="alt" data-a="ex.swapPlan" data-id="${esc(a.id)}"><b>${esc(a.name)}</b><span>${esc(a.why)}</span></button>`).join('')}</div>` : ''}
+      <div class="row wrap" style="margin-top:8px;gap:6px"><button class="btn sm quiet" data-a="ex.replace">${ic('swap')}Durch anderes Gerät ersetzen</button>
+        <button class="btn sm ghost" data-a="ex.move" data-v="-1"${c.i === 0 ? ' disabled' : ''} aria-label="Weiter nach oben">Nach oben</button><button class="btn sm ghost" data-a="ex.move" data-v="1"${c.i >= p.items.length - 1 ? ' disabled' : ''} aria-label="Weiter nach unten">Nach unten</button>
+        <button class="btn sm ghost" data-a="ex.remove"${p.items.length <= 1 ? ' disabled' : ''}>${ic('trash')}Aus dem Plan nehmen</button></div></div>`;
+  }
+
+  // ---------- Picker: library plus studio catalog ----------
+  function pickerDialog(mode, plan, i) {
+    ui.coach.pick = { mode, plan, i }; ui.coach.q = ''; ui.coach.grp = '';
+    const p = S.training.plans.find(x => x.id === plan);
+    const cur = mode === 'replace' && p && p.items[i] ? exById(p.items[i].ex) : null;
+    if (cur) ui.coach.grp = (GY.musclesOf(cur).p[0]) || '';
+    const title = mode === 'replace' ? (cur ? cur.name + ' ersetzen' : 'Ersetzen') : 'Zu ' + (p ? p.name : 'Plan') + ' hinzufügen';
+    openDialog(`${dlgHead(title)}<input class="search" id="pick-q" placeholder="Suchen, z. B. Beinstrecker" data-i="pick.q" autocomplete="off">
+      <div class="chips pick-grp" role="group" aria-label="Muskel">${[['', 'Alle'], ...MS()].map(([k, l]) => `<button class="chip" data-a="pick.grp" data-v="${k}" aria-pressed="${ui.coach.grp === k}">${esc(l)}</button>`).join('')}</div>
+      <div id="pick-list">${pickList()}</div>
+      <p class="hint" style="margin-top:12px">Der Katalog zeigt typische Geräte der Marken in deinem Studio (Gym80, Hammer Strength, Technogym und Co.), dazu Kabelzug, Freihantel und Körpergewicht. Was es bei dir nicht gibt, blendest du mit „Gibt es nicht“ aus. Gerätenummer und Startgewicht trägst du danach mit dem Stift ein.</p>
+      <div class="sheet-foot"><button class="btn quiet" data-a="pick.custom">${ic('plus')}Eigene Übung anlegen</button><button class="btn quiet" data-a="dlg.close">Schließen</button></div>`);
+  }
+  function pickList() {
+    const pk = ui.coach.pick || {}, q = GY.norm(ui.coach.q), grp = ui.coach.grp;
+    const p = S.training.plans.find(x => x.id === pk.plan), inPlan = new Set(p ? p.items.map(it => it.ex) : []);
+    let list = GY.entries(S).filter(c => !inPlan.has(c.id));
+    if (grp) list = list.filter(c => c.muscles.p.includes(grp));
+    if (q) list = list.filter(c => GY.norm(c.name + ' ' + c.where + ' ' + c.group).includes(q));
+    list.sort((a, b) => (a.lib === b.lib ? 0 : a.lib ? -1 : 1) || a.name.localeCompare(b.name, 'de'));
+    if (!list.length) return `<p class="small ink2" style="margin-top:10px">Nichts gefunden. Leg die Übung als eigene an.</p>`;
+    return `<ul class="pick-list">${list.slice(0, 60).map(c => `<li><button class="pick-row" data-a="pick.do" data-id="${esc(c.id)}"><span class="pick-name">${esc(c.name)}</span><span class="pick-sub">${esc([GY.KIND_NAME[c.kind], c.muscles.p.map(k => GY.MUSCLE_NAME[k]).join(', '), c.where].filter(Boolean).join(', '))}${c.lib ? '' : ', Katalog'}</span></button>${c.lib ? '' : `<button class="btn sm ghost" data-a="pick.hide" data-id="${esc(c.id)}" aria-label="${esc(c.name)}: gibt es nicht in meinem Studio">Gibt es nicht</button>`}</li>`).join('')}</ul>`;
+  }
+  function customDialog() {
+    const pk = ui.coach.pick || {};
+    openDialog(`${dlgHead('Eigene Übung anlegen')}<form class="form-grid" id="cu-form" onsubmit="return false">
+      <label class="field full"><span>Name</span><input name="name" autofocus placeholder="z. B. Beinstrecker einbeinig" value="${esc(ui.coach.q || '')}"></label>
+      <label class="field full"><span>Gerät oder Ort</span><input name="where" placeholder="z. B. Gerätenummer oder Kabelzug unten"></label>
+      <label class="field"><span>Muskel</span><select name="group">${GY.GROUP_OPTS.map(([g]) => `<option>${esc(g)}</option>`).join('')}</select></label>
+      <label class="field"><span>Art</span><select name="kind">${Object.entries(GY.KIND_NAME).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+      <label class="field"><span>Ziel</span><select name="focus"><option value="aufbau">Aufbau</option><option value="haltung">Haltung</option><option value="beides">Beides</option></select></label>
+      <label class="field"><span>Gewicht</span><select name="unit"><option value="kg">kg</option><option value="kg je Hand">kg je Hand</option></select></label>
+      <label class="field"><span>Sätze</span><input name="sets" type="number" min="1" max="8" value="3"></label>
+      <label class="field"><span>Pause in Sekunden</span><input name="rest" type="number" min="15" max="600" step="15" value="90"></label>
+      <label class="field"><span>Wiederholungen von</span><input name="repMin" type="number" min="1" max="60" value="10"></label>
+      <label class="field"><span>bis</span><input name="repMax" type="number" min="1" max="90" value="15"></label>
+      <label class="field"><span>Startgewicht</span><input name="start" type="number" inputmode="decimal" min="0" step="0.5"></label>
+      <label class="field"><span>Steigerung in kg</span><input name="inc" type="number" inputmode="decimal" min="0" step="0.25" value="2.5"></label></form>
+      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="custom.save">${pk.plan ? 'Anlegen und hinzufügen' : 'Anlegen'}</button></div>`);
+  }
+  function pickDo(id) {
+    const pk = ui.coach.pick; if (!pk) return;
+    const p = S.training.plans.find(x => x.id === pk.plan);
+    if (pk.mode === 'replace') { const old = GY.planReplace(S, pk.plan, pk.i, id); if (!old) return; save(); closeDialog(); render(); toast(exName(old) + ' ersetzt durch ' + exName(id), () => { GY.planReplace(S, pk.plan, pk.i, old); }); }
+    else { if (!GY.planAdd(S, pk.plan, id)) return; save(); closeDialog(); render(); toast(exName(id) + ' zu ' + (p ? p.name : 'Plan') + ' hinzugefügt. Gerät und Startgewicht trägst du mit dem Stift ein.'); }
+    ui.coach.pick = null;
+  }
+
+  // ---------- Session: effort, pain, rest, screen ----------
+  function sessionEffort(e, ei, ex) {
+    if (!e.sets.some(s => s.done)) return '';
+    return `<div class="effort"><span class="small ink2">Reserve im letzten Satz</span><div class="seg sm" role="group" aria-label="Wiederholungen in Reserve">${[[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']].map(([v, l]) => `<button data-a="ex.rir" data-e="${ei}" data-v="${v}" aria-pressed="${e.rir === v}" aria-label="${v === 4 ? 'vier oder mehr' : v} Wiederholungen Reserve">${l}</button>`).join('')}</div>
+      <button class="chip" data-a="ex.pain" data-e="${ei}" aria-pressed="${!!e.pain}">${e.pain ? ic('alert') : ''}Zwickt</button></div>`;
+  }
+  function sessionTools(a) {
+    const out = [];
+    if (a.deload) out.push(`<div class="note info" style="margin-bottom:12px">${ic('info')}<div class="grow"><b>Leichte Woche:</b> je Übung ein Satz weniger, 3 bis 4 Wiederholungen Reserve.</div></div>`);
+    const N = typeof Notification !== 'undefined' ? Notification : null;
+    if (N && N.permission === 'default' && !(coach().restAsked)) out.push(`<div class="note info" style="margin-bottom:12px">${ic('timer')}<div class="grow">Soll dein Handy klingeln oder vibrieren, wenn die Pause vorbei ist, auch bei gesperrtem Bildschirm?</div><button class="btn sm" data-a="rest.allow">Erlauben</button><button class="icon-btn" data-a="rest.noask" aria-label="Nicht mehr fragen">${ic('x')}</button></div>`);
+    else if (N && N.permission === 'denied' && !coach().restDenied) out.push(`<div class="note" style="margin-bottom:12px">${ic('alert')}<div class="grow">Benachrichtigungen sind für die App blockiert. Erlaube sie in den Chrome-Einstellungen der Website, dann meldet sich das Pausenende auch bei gesperrtem Bildschirm.</div><button class="icon-btn" data-a="rest.noden" aria-label="Hinweis schließen">${ic('x')}</button></div>`);
+    if ('wakeLock' in navigator) out.push(`<div class="row wrap" style="margin-bottom:12px;gap:8px"><button class="chip" data-a="wake.toggle" aria-pressed="${!!S.settings.wakeLock}">${ic('sun')}Bildschirm anlassen</button><span class="small muted">${S.settings.wakeLock ? 'Der Bildschirm bleibt an, solange das Training offen ist.' : 'Sonst meldet sich das Pausenende als Benachrichtigung.'}</span></div>`);
+    return out.join('');
+  }
+  async function restNotify() {
+    if (!document.hidden) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const title = 'Pause vorbei', opts = { body: 'Weiter mit ' + (rest.name || 'dem nächsten Satz') + '.', tag: 'chrisos-rest', renotify: true, vibrate: [300, 120, 300, 120, 300], icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) { await reg.showNotification(title, opts); return; } } catch (e) { /* fall back below */ }
+    try { new Notification(title, opts); } catch (e) { /* not allowed here */ }
+  }
+  async function restClear() {
+    try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) (await reg.getNotifications({ tag: 'chrisos-rest' })).forEach(n => n.close()); } catch (e) { /* nothing open */ }
+  }
+  let wakeLk = null;
+  async function wakeOn() {
+    if (!S || !S.settings.wakeLock || !S.training.active || wakeLk || !('wakeLock' in navigator) || document.hidden) return;
+    try { wakeLk = await navigator.wakeLock.request('screen'); wakeLk.addEventListener('release', () => { wakeLk = null; }); } catch (e) { wakeLk = null; }
+  }
+  function wakeOff() { if (wakeLk) { const w = wakeLk; wakeLk = null; w.release().catch(() => {}); } }
+  function restDialog(ei) {
+    const e = S.training.active.entries[ei], ex = exById(e.ex);
+    ui.coach.restE = ei;
+    const cur = ex.rest || 90, opts = [45, 60, 75, 90, 120, 150, 180, 240];
+    openDialog(`${dlgHead('Pause nach ' + ex.name)}<p class="how-text" style="margin-bottom:12px">Gilt ab jetzt für diese Übung, auch in den nächsten Trainings. Faustregel: große Übungen wie Beinpresse oder Rudern 2 bis 3 Minuten, kleine wie Seitheben 1 bis 1½ Minuten. Längere Pausen bringen bei schweren Übungen meist mehr Wiederholungen und damit mehr Wachstum.</p>
+      <div class="chips">${opts.map(v => `<button class="chip" data-a="rest.set" data-v="${v}" aria-pressed="${v === cur}">${restText(v)}</button>`).join('')}</div>
+      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Schließen</button></div>`);
+  }
+
+  // ---------- Trainer page ----------
+  function viewTrainer() {
+    const t = E.today(), co = coach(), P = GY.profile(S);
+    const tips = GY.tips(S, t, coachCtx());
+    const profLine = [P.goal === 'halten' ? 'Muskeln halten' : 'Gesund Masse aufbauen', (S.settings.goals || {}).gym + '× Gym pro Woche', 'Training ' + P.trainTime, P.diet === 'vegetarisch' ? 'überwiegend vegetarisch' : P.diet].join(', ');
+    return `<p class="lead" style="margin-bottom:14px">Dein Trainer plant nach dem aktuellen Stand der Trainingswissenschaft: genug harte Sätze pro Muskel, nah an der Grenze, Schritt für Schritt schwerer, mit Abwechslung, wenn es stockt. Was er vorschlägt, entscheidest du.</p>
+      <div class="panel-quiet row wrap" style="margin-bottom:18px;gap:10px"><div class="grow small"><b>Dein Profil:</b> ${esc(profLine)}.</div><button class="btn sm quiet" data-a="coach.profile">${ic('edit')}Ändern</button></div>
+      <div class="two-col">
+        <div>${tipsPanel(tips)}${volumePanel(t)}</div>
+        <div>${aiPanel()}${needPanel(t)}</div>
+      </div>
+      ${foodPanel(t)}
+      ${knowPanel()}
+      <div class="panel" style="margin-top:16px"><div class="sec-head"><h2 class="sec-title">Verlauf aus der Studio-App</h2></div>
+        <p class="small ink2" style="margin-bottom:10px">Die Studio-App hat keinen Export. Schick mir Bildschirmfotos deines Trainingsprotokolls im Chat, dann mache ich daraus eine Liste zum Einlesen. Oder tipp sie selbst: eine Zeile je Übung, zum Beispiel „20.11.2026; Beinpresse; 80 kg; 10, 10, 9“.</p>
+        <button class="btn sm quiet" data-a="imp.open">${ic('upload')}Verlauf einlesen</button></div>`;
+  }
+  function tipsPanel(tips) {
+    const body = tips.length ? `<ul class="tips">${tips.map(tp => {
+      const acts = [];
+      if ((tp.kind === 'var' || tp.kind === 'stall' || tp.kind === 'pain') && tp.alt) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${esc(exName(tp.alt))} übernehmen</button>`, `<button class="btn sm ghost" data-a="coach.other" data-id="${esc(tp.id)}">Andere Variante</button>`);
+      else if (tp.kind === 'vol' && tp.alt) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${esc(exName(tp.alt))} hinzufügen</button>`);
+      else if (tp.kind === 'reps') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Auf 10 bis 15 stellen</button>`);
+      else if (tp.kind === 'deload') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Nächste Woche leicht</button>`);
+      else if (tp.id === 'weigh') acts.push(`<button class="btn sm" data-a="weight.open">${ic('plus')}Gewicht eintragen</button>`);
+      acts.push(`<button class="btn sm ghost" data-a="coach.decline" data-id="${esc(tp.id)}">${tp.kind === 'data' || tp.kind === 'food' || tp.kind === 'rir' ? 'Verstanden' : 'Nein danke'}</button>`);
+      return `<li class="ctip ctip-${tp.kind}"><div class="ctip-t">${esc(tp.title)}</div><p class="small ink2">${esc(tp.text)}</p><div class="row wrap" style="gap:6px;margin-top:8px">${acts.join('')}</div></li>`;
+    }).join('')}</ul>` : `<p class="small ink2">Gerade nichts zu ändern. Trainier weiter wie geplant; ich melde mich, wenn eine Übung stockt, ein Muskel zu wenig bekommt oder eine neue Variante ansteht.</p>`;
+    return `<div class="panel" id="coach-tips"><div class="sec-head"><h2 class="sec-title">Vorschläge</h2><span class="sec-meta">${tips.length ? tips.length + ' offen' : 'alles gut'}</span></div>${body}</div>`;
+  }
+  function volumePanel(t) {
+    const v = GY.volume(S, t).filter(m => m.k !== 'adduktor' || m.planned >= 6);
+    if (!v.length) return '';
+    const max = Math.max(22, ...v.map(m => Math.max(m.planned, m.done)));
+    const pct = x => Math.min(100, x / max * 100);
+    const st = { wenig: 'wenig', mittel: 'mittel', gut: 'gut', viel: 'viel' };
+    const rows = v.map(m => `<div class="vol-row"><span class="vol-l">${esc(m.l)}${m.posture ? ' <span class="tag olive">Haltung</span>' : ''}</span><div class="vol-bar" role="img" aria-label="${esc(m.l)}: ${n0(m.planned)} Sätze pro Woche geplant, in den letzten 7 Tagen ${n0(m.done)}"><span class="vol-band" style="left:${pct(GY.VOL.good)}%;width:${pct(GY.VOL.high) - pct(GY.VOL.good)}%"></span><i style="width:${pct(m.planned)}%"></i>${m.done ? `<b class="vol-done" style="left:${pct(m.done)}%"></b>` : ''}</div><span class="vol-v num">${n0(m.planned)}<span class="muted"> ${st[GY.volState(m.planned)]}</span></span></div>`).join('');
+    return `<div class="panel" style="margin-top:16px"><div class="sec-head"><h2 class="sec-title">Sätze pro Muskel und Woche</h2></div>
+      <p class="small muted" style="margin:-4px 0 10px">Balken: geplant. Strich: in den letzten 7 Tagen geschafft. Heller Bereich: 10 bis 20 harte Sätze, dort finden die meisten Studien gutes Wachstum. Hilfsmuskeln zählen halb.</p>
+      <div class="vol">${rows}</div>
+      ${tableHtml(['Muskel', 'Geplant', 'Letzte 7 Tage', 'Trainiert pro Woche'], v.map(m => [m.l, n0(m.planned), n0(m.done), n0(m.freq) + '×']))}</div>`;
+  }
+  function needPanel(t) {
+    const bw = (S.training.bodyweight || []).slice().sort((a, b) => a.date < b.date ? -1 : 1).pop();
+    const recent = S.training.sessions.filter(s => s.date >= E.addDays(t, -21));
+    const rirN = recent.reduce((n, s) => n + s.entries.filter(e => e.rir != null).length, 0), allN = recent.reduce((n, s) => n + s.entries.length, 0);
+    const est = S.training.plans.flatMap(p => p.items.map(it => exById(it.ex))).filter(x => x && x.estimate && x.type !== 'time' && !GY.history(S, x.id).length);
+    const prot = coachCtx().proteinAvg;
+    const row = (ok, title, text) => `<li class="${ok ? 'done' : ''}"><span class="check" aria-hidden="true" style="box-shadow:${ok ? 'none' : ''}">${ok ? ic('check') : ''}</span><div class="check-body"><div class="check-name">${esc(title)}</div><div class="check-meta">${esc(text)}</div></div></li>`;
+    return `<div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:8px">Was ich regelmäßig von dir brauche</h2><ul class="checklist">
+      ${row(recent.length > 0, 'Jedes Training: Gewicht und Wiederholungen', 'Satz für Satz abhaken; daraus kommt der Vorschlag fürs nächste Mal.')}
+      ${row(allN > 0 && rirN >= allN * 0.5, 'Jedes Training: Reserve im letzten Satz', 'Wie viele Wiederholungen noch gegangen wären, 0 bis 4. Zeigt, ob du nah genug an die Grenze gehst.')}
+      ${row(bw && E.diffDays(bw.date, t) <= 8, 'Einmal pro Woche: Körpergewicht', bw ? 'Zuletzt ' + n0(bw.kg) + ' kg am ' + E.fmtDate(bw.date) + '. Morgens nach dem Aufstehen, gleicher Wochentag.' : 'Morgens nach dem Aufstehen, gleicher Wochentag.')}
+      ${row(prot != null, 'Täglich grob: Eiweiß', prot != null ? 'Zuletzt im Schnitt ' + Math.round(prot) + ' g am Tag.' : 'Unter Ernährung eintragen oder schätzen; reicht ungefähr.')}
+      ${row(!recent.some(s => s.entries.some(e => e.pain)), 'Wenn etwas zwickt: „Zwickt“ antippen', 'Dann schlage ich eine schonendere Variante vor.')}
+      ${row(!est.length, 'Einmalig: Startgewichte für neue Geräte', est.length ? 'Noch geschätzt: ' + est.slice(0, 4).map(x => x.name).join(', ') + (est.length > 4 ? ' und ' + (est.length - 4) + ' mehr' : '') + '.' : 'Alles eingetragen.')}
+      ${row(!!(coach().profile && coach().profile.trainTime), 'Bei Änderungen: Profil', 'Trainingstage und Uhrzeit, Ernährung, was du nicht magst.')}
+    </ul><p class="small muted" style="margin-top:8px">Schlaf und Beschwerden bleiben unter Gesundheit. Fühlst du dich krank, schaltet die Startseite das Training wie bisher zurück.</p></div>`;
+  }
+
+  // ---------- Nutrition ----------
+  function foodPanel(t) {
+    const T = GY.targets(S, t), co = coach(), mon = E.weekStart(t);
+    const plan = co.week && (co.week.week === mon || co.week.week === E.addDays(mon, 7)) ? co.week : null;
+    const kcalSet = S.settings.kcalGoal, protSet = S.settings.proteinGoal;
+    const tiles = `<div class="tiles4">
+      <div class="tile"><span class="tile-l">Kalorien</span><b class="num">${n0(T.kcal, 0)}</b><span class="tile-s">kcal am Tag${T.exact ? '' : ', grob'}</span></div>
+      <div class="tile"><span class="tile-l">Eiweiß</span><b class="num">${T.protein} g</b><span class="tile-s">${T.proteinLo} bis ${T.proteinHi} g</span></div>
+      <div class="tile"><span class="tile-l">Je Mahlzeit</span><b class="num">${T.perMeal} g</b><span class="tile-s">Eiweiß, ${T.meals}× am Tag</span></div>
+      <div class="tile"><span class="tile-l">Zunahme</span><b class="num">0,25–0,75</b><span class="tile-s">kg im Monat</span></div></div>`;
+    const adopt = (protSet !== T.protein || kcalSet !== T.kcal) ? `<button class="btn sm quiet" data-a="food.adopt">Als Ziele übernehmen</button>` : '';
+    const dayKind = GY.dayKind(S, t), P = GY.profile(S), train = (P.trainDays || []).includes(E.weekday(t));
+    return `<div class="panel" style="margin-top:16px" id="coach-food"><div class="sec-head"><h2 class="sec-title">Ernährung für Muskelaufbau</h2>${adopt}</div>
+      <p class="small ink2" style="margin-bottom:12px">Ein kleiner Überschuss von etwa ${T.surplus} kcal am Tag reicht, damit vor allem Muskeln dazukommen. Eiweiß nach Studienlage: ab etwa 1,6 g je kg wächst kaum noch mehr, ich plane mit 1,8 g. Schätzwerte, keine Diät.</p>
+      ${tiles}
+      <h3 class="mini-h">Heute: wann, wie viel, was</h3><ul class="plain-list small">${GY.timing(S, dayKind, train).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${planBlock(plan, mon)}</div>`;
+  }
+  function planBlock(plan, mon) {
+    const head = `<div class="row wrap" style="margin:16px 0 8px;gap:8px"><h3 class="mini-h grow" style="margin:0">Wochenplan zum Einkaufen und Vorbereiten</h3>
+      <button class="btn sm${plan ? ' ghost' : ''}" data-a="week.make" data-v="0">${plan && plan.week === mon ? 'Neu planen' : 'Diese Woche planen'}</button><button class="btn sm ghost" data-a="week.make" data-v="7">Nächste Woche planen</button></div>`;
+    if (!plan) return head + `<p class="small ink2">Der Plan richtet sich nach deiner Woche: an Bürotagen alles zum Mitnehmen, am Vorabend vorbereitet; im Homeoffice schnell und warm; dein Lachs- und dein Steak-Tag am Abend. Die Mengen passen zu deinem Kalorienziel.</p>`;
+    const sel = ui.coach.day && plan.days.some(d => d.date === ui.coach.day) ? ui.coach.day : (plan.days.find(d => d.date === E.today()) || plan.days[0]).date;
+    const day = plan.days.find(d => d.date === sel);
+    const kindTxt = { buero: 'Büro', ho: 'Homeoffice', frei: 'frei' };
+    const shop = GY.shopList(plan), prep = GY.prepList(plan), done = (coach().shop[plan.week] || {});
+    const left = shop.filter(x => !done[x.key]).length;
+    return head + `<p class="small muted" style="margin-bottom:8px">${plan.src === 'ki' ? 'Von der KI geplant' : 'Geplant'} für die Woche ab ${E.fmtDate(plan.week)}.</p>
+      <div class="seg wk" role="group" aria-label="Tag">${plan.days.map(d => `<button data-a="week.day" data-v="${d.date}" aria-pressed="${d.date === sel}">${E.WD[d.wd]}</button>`).join('')}</div>
+      <p class="small ink2" style="margin:8px 0">${E.fmtLong(day.date)}, ${kindTxt[day.kind]}${day.train ? ', Trainingstag' : ''}: etwa ${n0(day.kcal, 0)} kcal, ${day.p} g Eiweiß.</p>
+      <ul class="meals">${day.items.map(it => `<li><div class="meal-h"><span class="num muted">${esc(it.time)}</span><b>${esc(it.name)}</b></div><div class="small ink2">${esc(it.text)}</div>${it.how ? `<details class="how"><summary>So geht’s</summary><p class="how-text">${esc(it.how)}</p></details>` : ''}<div class="row wrap" style="gap:6px;margin-top:6px"><span class="small muted">${it.kcal} kcal, ${it.p} g Eiweiß</span>${day.date <= E.today() ? `<button class="btn sm ghost" data-a="week.eat" data-d="${day.date}" data-k="${esc(it.slot)}">${ic('check')}Gegessen</button>` : ''}</div></li>`).join('')}</ul>
+      ${plan.tips && plan.tips.length ? `<h3 class="mini-h">Tipps</h3><ul class="plain-list small">${plan.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${prep.length ? `<h3 class="mini-h">Vorbereiten</h3><ul class="plain-list small">${prep.map(x => `<li><b>${esc(x.when)}:</b> ${esc(x.text)}</li>`).join('')}</ul>` : ''}
+      <details class="panel-quiet shop" style="margin-top:12px"${left ? '' : ''}><summary style="cursor:pointer;font-weight:620">Einkaufsliste <span class="muted small num">${left ? left + ' offen' : 'alles im Korb'}</span></summary>
+        ${[...new Set(shop.map(x => x.dept))].map(dp => `<h4 class="mini-h">${esc(dp)}</h4><ul class="checklist">${shop.filter(x => x.dept === dp).map(x => `<li class="${done[x.key] ? 'done' : ''}"><button class="check" data-a="shop.tick" data-k="${esc(x.key)}" aria-pressed="${!!done[x.key]}" aria-label="${esc(x.amt)}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.amt)}</div></div></li>`).join('')}</ul>`).join('')}
+        <div class="row wrap" style="gap:6px;margin-top:8px"><button class="btn sm quiet" data-a="shop.copy">Liste kopieren</button><button class="btn sm ghost" data-a="shop.reset">Häkchen zurücksetzen</button></div></details>`;
+  }
+
+  // ---------- Knowledge ----------
+  const SRC = {
+    load: ['Schoenfeld u. a. 2017, Metaanalyse leichte gegen schwere Lasten', 'https://pubmed.ncbi.nlm.nih.gov/28834797/'],
+    rir: ['Robinson u. a. 2024, Nähe zum Muskelversagen', 'https://doi.org/10.1007/s40279-024-02069-2'],
+    vol: ['Pelland u. a. 2024, Satzvolumen und Häufigkeit', 'https://sportrxiv.org/index.php/server/preprint/download/460/967/908'],
+    prot: ['Morton u. a. 2018, Eiweiß und Muskelaufbau', 'https://pubmed.ncbi.nlm.nih.gov/28698222/'],
+    meal: ['Schoenfeld und Aragon 2018, Eiweiß je Mahlzeit', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5828430/']
+  };
+  const src = k => `<a class="src" href="${SRC[k][1]}" target="_blank" rel="noopener">${esc(SRC[k][0])}</a>`;
+  function knowPanel() {
+    const Q = [
+      ['Sind 8 Wiederholungen noch aktuell?', `Ja, aber 8 ist keine Zauberzahl. Muskeln wachsen etwa gleich gut mit 6 bis 30 Wiederholungen, solange der Satz nah an die Grenze geht. Schwerer mit wenigen Wiederholungen macht stärker, leichter mit vielen schont die Gelenke. Praktisch: große Übungen 6 bis 12, kleine Übungen wie Seitheben oder Bizeps 10 bis 20. ${src('load')}`],
+      ['Wie nah an die Grenze?', `Für Muskelaufbau 0 bis 3 Wiederholungen Reserve, also aufhören, wenn noch 1 bis 3 sauber gegangen wären. Näher an der Grenze bringt etwas mehr Wachstum, aber auch mehr Ermüdung; bei schweren Übungen wie Kreuzheben lieber 2 Reserve. ${src('rir')}`],
+      ['Wie viele Sätze?', `Etwa 10 bis 20 harte Sätze pro Muskel und Woche, verteilt auf mindestens zwei Trainings. Mehr bringt etwas mehr, aber mit abnehmendem Nutzen. Bei zwei Trainings pro Woche lohnt es, Übungen zu wählen, die mehrere Muskeln treffen. ${src('vol')}`],
+      ['Was heißt Supersatz?', 'Zwei Übungen direkt hintereinander, erst danach die Pause; zum Beispiel Face Pull und Seitheben. Am besten für Muskeln, die sich nicht gegenseitig ermüden. Spart Zeit, ohne dass das Wachstum leidet. Zwischen den beiden Übungen nur kurz durchatmen (unten einstellbar, Vorgabe 20 Sekunden), dann die normale Pause.'],
+      ['Wie lange Pause?', 'Bei großen Übungen 2 bis 3 Minuten, bei kleinen 1 bis 1½ Minuten. Längere Pausen bringen in den nächsten Sätzen mehr Wiederholungen und damit mehr Reiz. Die Pause stellst du je Übung im Training mit „Pause“ ein.'],
+      ['Wie schwer steigern?', 'Doppelte Progression: Erst die Wiederholungen bis zur oberen Zahl hochziehen, dann das Gewicht um eine Stufe erhöhen und wieder unten anfangen. Genau so rechnet der Vorschlag im Training.'],
+      ['Wie viel Eiweiß und wann?', `Etwa 1,6 bis 2,2 g je kg Körpergewicht am Tag, verteilt auf 3 bis 5 Mahlzeiten mit je rund 0,4 g je kg. Vegetarisch gut: Skyr, Magerquark, Hüttenkäse, Eier, Tofu, Tempeh, Seitan, Linsen und Kichererbsen. ${src('prot')} ${src('meal')}`],
+      ['Nahrungsergänzung?', 'Am besten untersucht für Kraft und Muskelaufbau ist Kreatin, gerade bei vegetarischer Ernährung. Bei überwiegend vegetarischer Kost auch Vitamin B12 im Blick behalten. Ob und wie viel, besprichst du am besten mit deinem Hausarzt.']
+    ];
+    return `<div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:6px">Kurz erklärt</h2>${Q.map(([q, a]) => `<details class="how know"><summary>${esc(q)}</summary><p class="how-text">${a}</p></details>`).join('')}
+      <div class="settings-list" style="margin-top:10px"><div><div><span class="lbl">Pause im Supersatz</span><p class="hint">Zwischen den zwei Übungen eines Supersatzes.</p></div><span><input type="number" class="inline-num" min="0" max="120" step="5" value="${coach().ssRest || 20}" data-c="coach.ssRest" aria-label="Pause im Supersatz in Sekunden" style="width:64px"> s</span></div></div></div>`;
+  }
+
+  // ---------- AI coach ----------
+  const aiKey = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch (e) { return ''; } };
+  function aiShareOpts() {
+    const sh = coach().ai.share || {};
+    const days = [...Array(14)].map((_, i) => E.addDays(E.today(), -i - 1)).filter(d => (S.nutrition.log[d] || []).length);
+    const foodAvg = sh.food && days.length >= 4 ? { eiweiss_g: Math.round(days.reduce((a, d) => a + protTotal(d), 0) / days.length), kcal: Math.round(days.reduce((a, d) => a + (S.nutrition.log[d] || []).reduce((b, e) => b + (e.kcal || 0), 0), 0) / days.length), tage: days.length } : null;
+    return { week: !!sh.week, trainDays: !!sh.days, food: !!sh.food, foodAvg };
+  }
+  function mdLite(t) {
+    const lines = esc(String(t || '').replace(/```[\s\S]*?```/g, '').trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n/);
+    let out = '', list = false;
+    for (const l of lines) {
+      const m = l.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/);
+      if (m) { if (!list) { out += '<ul>'; list = true; } out += '<li>' + m[1] + '</li>'; continue; }
+      if (list) { out += '</ul>'; list = false; }
+      if (l.trim()) out += '<p>' + l.replace(/^#+\s*/, '') + '</p>';
+    }
+    return out + (list ? '</ul>' : '');
+  }
+  function aiPanel() {
+    const ai = coach().ai, key = aiKey(), chat = ai.chat.slice(-6), pend = ai.pending;
+    const model = ai.model || GY.AI_MODELS[0][0];
+    const msgs = chat.map(m => `<div class="ai-msg ${m.role}">${m.role === 'user' ? esc(m.text) : mdLite(m.text)}</div>`).join('');
+    const changes = pend && pend.changes && pend.changes.length ? `<div class="ai-props"><h3 class="mini-h">Vorschläge zum Übernehmen</h3><ul class="tips">${pend.changes.map((c, i) => `<li class="ctip"><div class="ctip-t">${esc(changeText(c))}</div>${c.why ? `<p class="small ink2">${esc(c.why)}</p>` : ''}<div class="row wrap" style="gap:6px;margin-top:6px"><button class="btn sm" data-a="ai.apply" data-i="${i}">Übernehmen</button><button class="btn sm ghost" data-a="ai.skip" data-i="${i}">Nein danke</button></div></li>`).join('')}</ul></div>` : '';
+    const weekP = pend && pend.week ? `<div class="note info" style="margin-top:10px">${ic('food')}<div class="grow">Die KI hat einen Wochenplan fürs Essen vorgeschlagen.</div><button class="btn sm" data-a="ai.weekUse">Als Wochenplan übernehmen</button></div>` : '';
+    const sh = ai.share || {};
+    const keyBox = limitedNow() ? `<p class="small muted">Zum Ändern des Schlüssels die App entsperren.</p>` : key
+      ? `<p class="small ink2">Schlüssel gespeichert (endet auf ${esc(key.slice(-4))}), nur auf diesem Gerät und nicht im Backup.</p><button class="btn sm ghost" data-a="ai.keyDel">Schlüssel entfernen</button>`
+      : `<p class="small ink2" style="margin-bottom:6px">Mit eigenem Schlüssel von console.anthropic.com antwortet die KI direkt hier. Er bleibt nur auf diesem Gerät und kommt nicht ins Backup; die Kosten laufen über dein Anthropic-Konto. Ohne Schlüssel geht es über die Claude-App: Paket kopieren, dort einfügen, Antwort zurückkopieren.</p><div class="row" style="gap:6px"><input class="search grow" id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="API-Schlüssel"><button class="btn sm" data-a="ai.keySave">Speichern</button></div>`;
+    return `<div class="panel" id="coach-ai"><div class="sec-head"><h2 class="sec-title">KI-Trainer</h2><span class="sec-meta">${key ? 'verbunden' : 'über die Claude-App'}</span></div>
+      <p class="small muted" style="margin:-4px 0 10px">Frag nach Plan, Übungen, Ernährung oder Einkauf. Die KI sieht nur deine Trainingsdaten, sonst nichts aus der App.</p>
+      ${msgs ? `<div class="ai-chat">${msgs}</div>` : ''}
+      ${ui.coach.busy ? `<p class="small muted">${esc(ui.coach.msg || 'Die KI denkt nach …')}</p>` : ''}
+      ${changes}${weekP}
+      <div class="ai-in"><textarea id="ai-q" rows="2" data-i="ai.draft" placeholder="z. B. Prüf meinen Plan und schlag zwei neue Varianten vor" aria-label="Frage an die KI">${esc(ui.coach.draft || '')}</textarea>
+        <div class="row wrap" style="gap:6px;margin-top:6px">${key ? `<button class="btn sm" data-a="ai.ask"${ui.coach.busy ? ' disabled' : ''}>Fragen</button>` : `<button class="btn sm" data-a="ai.copy">Paket für die Claude-App</button><button class="btn sm quiet" data-a="ai.paste">Antwort einfügen</button>`}
+          ${GY_QUICK.map(([k, l]) => `<button class="chip" data-a="ai.quick" data-k="${k}">${esc(l)}</button>`).join('')}
+          ${chat.length ? `<button class="btn sm ghost" data-a="ai.clear">Verlauf leeren</button>` : ''}</div></div>
+      <details class="how" style="margin-top:10px"><summary>Was die KI sieht</summary>
+        <p class="how-text">Immer: dein Trainer-Profil, die Pläne mit Geräten, Sätzen, Pausen und Gewichten, den Geräte-Katalog, deine Trainings der letzten 8 Wochen mit Reserve und „Zwickt“, dein Körpergewicht und die Ziele für Kalorien und Eiweiß. Nie: Gesundheit, Check-ins, Beschwerden, Ärzte, Medikamente, Outfit, Pflege, Reisen, Namen oder Orte.</p>
+        <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="week"${sh.week ? ' checked' : ''}><span>Arbeitswoche (Büro oder Homeoffice je Tag), damit der Plan zu deinen Tagen passt</span></label>
+        <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="days"${sh.days ? ' checked' : ''}><span>Geplante Trainingstage aus dem Profil</span></label>
+        <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="food"${sh.food ? ' checked' : ''}><span>Eiweiß und Kalorien im Schnitt der letzten 14 Tage (nur zwei Zahlen)</span></label>
+        <button class="btn sm ghost" data-a="ai.preview" style="margin-top:6px">Daten ansehen</button></details>
+      <details class="how"><summary>Schlüssel und Modell</summary>${keyBox}
+        <label class="field" style="margin-top:8px"><span>Modell</span><select data-c="ai.model">${GY.AI_MODELS.map(([v, l]) => `<option value="${v}"${v === model ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></details></div>`;
+  }
+  const GY_QUICK = [['plan', 'Plan prüfen'], ['var', 'Neue Varianten'], ['food', 'Essen für die Woche']];
+  const QUICK_Q = {
+    plan: 'Prüf meinen Trainingsplan nach dem aktuellen Wissensstand für gesunden Muskelaufbau bei 60 % Haltung und 40 % Aufbau. Was würdest du ändern? Wenn sinnvoll, schlag konkrete Änderungen vor.',
+    var: 'Schlag mir zwei bis drei neue Varianten aus dem Katalog vor, die einen frischen Reiz setzen, ohne den Plan umzuwerfen. Begründe kurz.',
+    food: 'Mach mir einen Wochenplan fürs Essen für die nächste Woche, passend zu meinen Zielen, meiner Arbeitswoche und meinen Trainingstagen, mit dem, was ich am Vorabend vorbereiten kann. Überwiegend vegetarisch, einmal Lachs, einmal Rindersteak.'
+  };
+  function changeText(c) {
+    const pn = id => (S.training.plans.find(p => p.id === id) || { name: id }).name;
+    if (c.t === 'ersetzen') return pn(c.plan) + ': ' + exName(c.from) + ' durch ' + exName(c.to) + ' ersetzen';
+    if (c.t === 'hinzufuegen') return pn(c.plan) + ': ' + exName(c.to) + ' hinzufügen';
+    if (c.t === 'entfernen') return pn(c.plan) + ': ' + exName(c.from) + ' herausnehmen';
+    if (c.t === 'wdh') return exName(c.ex) + ': ' + c.min + ' bis ' + c.max + ' Wiederholungen';
+    if (c.t === 'saetze') return exName(c.ex) + ': ' + c.n + ' Sätze';
+    if (c.t === 'pause') return exName(c.ex) + ': Pause ' + restText(c.s);
+    return '';
+  }
+  function aiTake(text) {
+    const r = GY.aiParse(S, text);
+    coach().ai.pending = (r.changes.length || r.week) ? { changes: r.changes, week: r.week } : null;
+    if (r.errors.length) setTimeout(() => toast(r.errors[0]), 60);
+  }
+  function aiPush(role, text) {
+    const c = coach().ai.chat; c.push({ role, text: String(text).slice(0, 12000), at: Date.now() });
+    if (c.length > 20) c.splice(0, c.length - 20);
+  }
+  async function aiAsk(q) {
+    q = String(q || '').trim(); const key = aiKey();
+    if (!q) { toast('Bitte eine Frage eintragen.'); return; }
+    if (!key) { aiCopy(q); return; }
+    const ai = coach().ai, ctx = GY.aiContext(S, E.today(), aiShareOpts());
+    const hist = ai.chat.slice(-6); while (hist.length && hist[0].role !== 'user') hist.shift();
+    const messages = [...hist.map(m => ({ role: m.role, content: m.text })), { role: 'user', content: q }];
+    aiPush('user', q); ui.coach.draft = ''; ui.coach.busy = true; ui.coach.msg = 'Die KI denkt nach …'; save(); render();
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: ai.model || GY.AI_MODELS[0][0], max_tokens: 3000, system: GY.aiSystem() + '\n\nTrainingsdaten (JSON):\n' + JSON.stringify(ctx), messages }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(res.status === 401 ? 'Der Schlüssel wurde nicht angenommen.' : res.status === 429 ? 'Gerade zu viele Anfragen. Versuch es gleich noch einmal.' : res.status === 404 ? 'Das Modell ist nicht verfügbar. Wähl unter „Schlüssel und Modell“ ein anderes.' : ((j.error && j.error.message) || 'Die KI hat nicht geantwortet (' + res.status + ').'));
+      const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+      aiPush('assistant', text || 'Keine Antwort.'); aiTake(text);
+    } catch (e) {
+      ui.coach.draft = q; coach().ai.chat.pop();
+      toast(e && e.message && !/fetch/i.test(e.message) ? e.message : 'Keine Verbindung zur KI. Bist du online?');
+    } finally { ui.coach.busy = false; save(); render(); }
+  }
+  function aiPackage(q) {
+    return GY.aiSystem() + '\n\n' + GY.aiUserText(GY.aiContext(S, E.today(), aiShareOpts()), q || QUICK_Q.plan);
+  }
+  function aiCopy(q) {
+    const text = aiPackage(q);
+    ui.coach.lastQ = q;
+    const done = ok => openDialog(`${dlgHead('Paket für die Claude-App')}<p class="how-text" style="margin-bottom:10px">${ok ? 'Kopiert. ' : ''}Öffne die Claude-App, füge das Paket in einen neuen Chat ein und schick es ab. Kopiere die Antwort zurück und tippe hier auf „Antwort einfügen“. Das Paket enthält nur deine Trainingsdaten.</p>
+      <textarea class="ai-pack" readonly rows="6" aria-label="Paket">${esc(text)}</textarea>
+      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Schließen</button><button class="btn" data-a="ai.paste">Antwort einfügen</button></div>`);
+    try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+  }
+  function aiPasteDialog() {
+    openDialog(`${dlgHead('Antwort einfügen')}<p class="how-text" style="margin-bottom:8px">Füge die ganze Antwort aus der Claude-App ein, auch den JSON-Block am Ende. Vorschläge kannst du danach einzeln übernehmen.</p>
+      <textarea id="ai-ans" rows="8" class="ai-pack" aria-label="Antwort" autofocus></textarea>
+      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="ai.pasteDo">Einlesen</button></div>`);
+  }
+  function aiPreview() {
+    const txt = JSON.stringify(GY.aiContext(S, E.today(), aiShareOpts()), null, 1);
+    openDialog(`${dlgHead('Was die KI sieht')}<p class="how-text" style="margin-bottom:8px">Genau diese Daten gehen mit jeder Frage an die KI, ${aiKey() ? 'direkt an api.anthropic.com' : 'im Paket für die Claude-App'}. Nichts sonst aus der App.</p><textarea class="ai-pack" readonly rows="14" aria-label="Daten für die KI">${esc(txt)}</textarea><div class="sheet-foot"><button class="btn" data-a="dlg.close">Schließen</button></div>`);
+  }
+
+  // ---------- Profile ----------
+  function profileDialog() {
+    const P = GY.profile(S);
+    const wd = [1, 2, 3, 4, 5, 6, 0];
+    openDialog(`${dlgHead('Dein Trainer-Profil')}<form class="form-grid" id="co-form" onsubmit="return false">
+      <label class="field"><span>Ziel</span><select name="goal"><option value="aufbau"${P.goal === 'aufbau' ? ' selected' : ''}>Gesund Masse aufbauen</option><option value="halten"${P.goal === 'halten' ? ' selected' : ''}>Muskeln halten</option></select></label>
+      <label class="field"><span>Erfahrung</span><select name="level">${[['einsteiger', 'Einsteiger'], ['fortgeschritten', 'Fortgeschritten'], ['erfahren', 'Erfahren']].map(([v, l]) => `<option value="${v}"${P.level === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Meist trainierst du</span><select name="trainTime">${[['morgens', 'morgens'], ['mittags', 'mittags'], ['abends', 'abends']].map(([v, l]) => `<option value="${v}"${P.trainTime === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Mahlzeiten am Tag</span><select name="meals">${[3, 4, 5].map(n => `<option${+P.meals === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="field full"><span>Geplante Trainingstage (für Essen und Hinweise, gern frei lassen)</span><div class="chips">${wd.map(i => `<label class="chip"><input type="checkbox" name="td" value="${i}"${(P.trainDays || []).includes(i) ? ' checked' : ''}>${E.WD[i]}</label>`).join('')}</div></div>
+      <label class="field"><span>Ernährung</span><select name="diet">${[['vegetarisch', 'überwiegend vegetarisch'], ['vegan', 'vegan'], ['gemischt', 'gemischt']].map(([v, l]) => `<option value="${v}"${P.diet === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Kalorien rechnen für</span><select name="sex"><option value="m"${P.sex !== 'w' ? ' selected' : ''}>Mann</option><option value="w"${P.sex === 'w' ? ' selected' : ''}>Frau</option></select></label>
+      <label class="field"><span>Lachs am</span><select name="fishDay">${wd.map(i => `<option value="${i}"${+P.fishDay === i ? ' selected' : ''}>${E.WD_LONG[i]}</option>`).join('')}</select></label>
+      <label class="field"><span>Rindersteak am</span><select name="meatDay">${wd.map(i => `<option value="${i}"${+P.meatDay === i ? ' selected' : ''}>${E.WD_LONG[i]}</option>`).join('')}</select></label>
+      <label class="field full"><span>Magst du nicht (Wörter, durch Leerzeichen getrennt)</span><input name="avoid" value="${esc(P.avoid || '')}" placeholder="z. B. Pilze Feta"></label></form>
+      <p class="hint">Größe und Geburtsdatum für die Kalorien kommen aus deinem Profil; die KI bekommt nur die fertigen Ziele.</p>
+      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="coach.profileSave">Speichern</button></div>`);
+  }
+
+  // ---------- Import ----------
+  function trainImportDialog() {
+    ui.coach.imp = null;
+    openDialog(`${dlgHead('Verlauf einlesen')}<p class="how-text" style="margin-bottom:8px">Eine Zeile je Übung. Erkannt werden zum Beispiel „20.11.2026; Beinpresse; 80 kg; 10, 10, 9“, „2026-11-20 Latzug 3x10 45 kg“ oder „20.11. Brustpresse 40×12, 40×10“. Eine Zeile nur mit Datum gilt für die folgenden Zeilen.</p>
+      <textarea id="imp-text" rows="8" class="ai-pack" aria-label="Verlauf" autofocus></textarea>
+      <div id="imp-prev"></div>
+      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn quiet" data-a="imp.check">Prüfen</button><button class="btn" data-a="imp.do">Einlesen</button></div>`);
+  }
+  function trainImportPreview() {
+    const txt = ($('#imp-text') || {}).value || '';
+    const r = GY.parseImport(S, txt, E.today()); ui.coach.imp = r;
+    const box = $('#imp-prev'); if (!box) return r;
+    const days = new Set(r.rows.filter(x => x.id).map(x => x.date));
+    box.innerHTML = r.rows.length ? `<div class="panel-quiet" style="margin-top:10px"><p class="small"><b>${r.rows.filter(x => x.id).length} Übungen</b> an ${days.size} ${days.size === 1 ? 'Tag' : 'Tagen'} erkannt${r.unknown.length ? '. Nicht zugeordnet: ' + esc(r.unknown.join(', ')) + ' (leg sie als eigene Übung an oder schreib den Namen wie im Plan)' : ''}.</p>
+      <ul class="plain-list small">${r.rows.slice(0, 8).map(x => `<li>${E.fmtDate(x.date)}: ${esc(x.id ? exName(x.id) : x.name)}, ${x.sets.map(s => n0(s.kg) + ' × ' + s.reps).join(', ')}</li>`).join('')}${r.rows.length > 8 ? '<li>…</li>' : ''}</ul></div>` : '<p class="small" style="margin-top:10px">Nichts erkannt. Prüf, ob jede Zeile mit einem Datum beginnt oder unter einer Datumszeile steht.</p>';
+    return r;
+  }
+
+  // ---------- Actions ----------
+  const findTip = id => GY.tips(S, E.today(), coachCtx()).find(t => t.id === id);
+  function replaceEverywhere(from, to) {
+    let n = 0;
+    S.training.plans.forEach(p => p.items.forEach((it, i) => { if (it.ex === from && GY.planReplace(S, p.id, i, to)) n++; }));
+    return n;
+  }
+  Object.assign(A, {
+    'plan.add': el => pickerDialog('add', el.dataset.plan),
+    'ex.replace': () => { const c = ui.exCtx; if (c) pickerDialog('replace', c.plan, c.i); },
+    'ex.swapPlan': el => { const c = ui.exCtx; if (!c) return; ui.coach.pick = { mode: 'replace', plan: c.plan, i: c.i }; pickDo(el.dataset.id); },
+    'ex.remove': () => { const c = ui.exCtx; if (!c) return; const p = S.training.plans.find(x => x.id === c.plan); const it = p && p.items[c.i]; if (!it) return; confirmDlg(exName(it.ex) + ' aus dem Plan nehmen?', 'Die Übung bleibt mit ihrem Verlauf in der App und lässt sich jederzeit wieder hinzufügen.', 'Herausnehmen', () => { const rm = GY.planRemove(S, c.plan, c.i); if (!rm) return; save(); render(); toast(exName(rm.ex) + ' herausgenommen', () => { p.items.splice(c.i, 0, rm); }); }); },
+    'ex.move': el => { const c = ui.exCtx; if (!c || !GY.planMove(S, c.plan, c.i, +el.dataset.v)) return; c.i += +el.dataset.v; save(); render(); closeDialog(); },
+    'pick.grp': el => { ui.coach.grp = el.dataset.v; document.querySelectorAll('.pick-grp .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === ui.coach.grp))); const l = $('#pick-list'); if (l) l.innerHTML = pickList(); },
+    'pick.do': el => pickDo(el.dataset.id),
+    'pick.hide': el => { const k = el.dataset.id.slice(2), h = coach().hidden; if (!h.includes(k)) h.push(k); save(); const l = $('#pick-list'); if (l) l.innerHTML = pickList(); toast('Ausgeblendet', () => { coach().hidden = coach().hidden.filter(x => x !== k); const l2 = $('#pick-list'); if (l2) l2.innerHTML = pickList(); }); },
+    'pick.custom': () => customDialog(),
+    'custom.save': () => {
+      const f = new FormData($('#cu-form')), o = Object.fromEntries(f.entries());
+      if (!String(o.name || '').trim()) { toast('Bitte einen Namen eintragen.'); return; }
+      o.inc = String(o.inc || '').replace(',', '.'); o.start = String(o.start || '').replace(',', '.');
+      const id = GY.customExercise(S, o), pk = ui.coach.pick;
+      if (pk && pk.plan) { ui.coach.pick = pk; pickDo(id); } else { save(); closeDialog(); render(); toast('Übung angelegt'); }
+    },
+    'rest.pick': el => restDialog(+el.dataset.e),
+    'rest.set': el => { const a = S.training.active; if (!a) return; const ex = exById(a.entries[ui.coach.restE].ex); ex.rest = +el.dataset.v; save(); closeDialog(); render(); toast('Pause nach ' + ex.name + ': ' + restText(ex.rest)); },
+    'ex.rir': el => { const e = S.training.active.entries[+el.dataset.e], v = +el.dataset.v; e.rir = e.rir === v ? null : v; save(); render(); },
+    'ex.pain': el => { const e = S.training.active.entries[+el.dataset.e]; e.pain = !e.pain; save(); render(); if (e.pain) toast('Notiert. Nimm weniger Gewicht oder brich die Übung ab; nach dem Training schlägt dir der Trainer eine Variante vor.'); },
+    'rest.allow': async () => { coach().restAsked = true; save(true); try { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Erlaubt. Bei gesperrtem Bildschirm meldet sich das Pausenende als Benachrichtigung.' : 'Nicht erlaubt. Du kannst es später in den Chrome-Einstellungen ändern.'); } catch (e) { /* old browser */ } render(); },
+    'rest.noask': () => { coach().restAsked = true; save(true); render(); },
+    'rest.noden': () => { coach().restDenied = true; save(true); render(); },
+    'wake.toggle': () => { S.settings.wakeLock = !S.settings.wakeLock; save(); if (S.settings.wakeLock) wakeOn(); else wakeOff(); render(); },
+    'deload.off': () => { delete coach().deload; save(); render(); },
+    'coach.accept': el => {
+      const tp = findTip(el.dataset.id); if (!tp) return;
+      if ((tp.kind === 'var' || tp.kind === 'stall' || tp.kind === 'pain') && tp.alt) { const n = replaceEverywhere(tp.ex, tp.alt); coach().declined[tp.id] = E.today(); save(); render(); toast(n ? exName(tp.ex) + ' ersetzt durch ' + exName(tp.alt) + '. Startgewicht prüfen.' : 'Nichts ersetzt.'); }
+      else if (tp.kind === 'vol' && tp.alt) { const pl = S.training.plans.filter(p => p.id !== 'home').sort((a, b) => a.items.length - b.items.length)[0]; if (pl && GY.planAdd(S, pl.id, tp.alt)) { save(); render(); toast(exName(tp.alt) + ' zu ' + pl.name + ' hinzugefügt'); } }
+      else if (tp.kind === 'reps') { tp.exs.forEach(id => { const x = exById(id); x.repMin = 10; x.repMax = 15; }); save(); render(); toast('Auf 10 bis 15 Wiederholungen gestellt'); }
+      else if (tp.kind === 'deload') { const t = E.today(), thisW = E.weekStart(t), started = S.training.sessions.some(s => s.date >= thisW); coach().deload = started ? E.addDays(thisW, 7) : thisW; save(); render(); toast('Leichte Woche ab ' + E.fmtDate(coach().deload)); }
+    },
+    'coach.decline': el => { const tp = findTip(el.dataset.id); coach().declined[el.dataset.id] = E.today(); if (tp && tp.ex && tp.alt) { const d = coach().declinedAlt; d[tp.ex] = [...new Set([...(d[tp.ex] || []), tp.alt])]; } save(); render(); },
+    'coach.other': el => { const tp = findTip(el.dataset.id); if (!tp || !tp.ex || !tp.alt) return; const d = coach().declinedAlt; d[tp.ex] = [...new Set([...(d[tp.ex] || []), tp.alt])]; save(); render(); },
+    'coach.profile': () => profileDialog(),
+    'coach.profileSave': () => {
+      const f = new FormData($('#co-form')), P = coach().profile;
+      ['goal', 'level', 'trainTime', 'diet', 'sex'].forEach(k => { P[k] = String(f.get(k) || ''); });
+      P.meals = +f.get('meals') || 4; P.fishDay = +f.get('fishDay'); P.meatDay = +f.get('meatDay'); P.avoid = String(f.get('avoid') || '').slice(0, 120);
+      P.trainDays = f.getAll('td').map(Number);
+      save(); closeDialog(); render(); toast('Profil gespeichert');
+    },
+    'food.adopt': () => { const T = GY.targets(S, E.today()); const prev = [S.settings.proteinGoal, S.settings.kcalGoal]; S.settings.proteinGoal = T.protein; S.settings.kcalGoal = T.kcal; save(); render(); toast('Ziele übernommen: ' + T.protein + ' g Eiweiß, ' + T.kcal + ' kcal', () => { S.settings.proteinGoal = prev[0]; S.settings.kcalGoal = prev[1]; }); },
+    'week.make': el => { const mon = E.addDays(E.weekStart(E.today()), +el.dataset.v || 0); coach().week = GY.weekPlan(S, mon); ui.coach.day = +el.dataset.v ? mon : E.today(); save(); render(); toast('Wochenplan erstellt'); },
+    'week.day': el => { ui.coach.day = el.dataset.v; render(); },
+    'week.eat': el => { const w = coach().week, d = w && w.days.find(x => x.date === el.dataset.d), it = d && d.items.find(x => x.slot === el.dataset.k); if (!it) return; const slot = { fr: 'frueh', mi: 'mittag', sn: 'snack', ab: 'abend' }[it.slot] || null; const r = FD.parse(it.text, nctx()); if (!r.items.length) { toast('Nichts erkannt.'); return; } addEntries(d.date, r.items, slot, it.name); },
+    'shop.tick': el => { const w = coach().week; if (!w) return; const m = coach().shop[w.week] = coach().shop[w.week] || {}; if (m[el.dataset.k]) delete m[el.dataset.k]; else m[el.dataset.k] = 1; Object.keys(coach().shop).forEach(k => { if (k < E.addDays(E.today(), -21)) delete coach().shop[k]; }); save(true); render(); },
+    'shop.reset': () => { const w = coach().week; if (w) coach().shop[w.week] = {}; save(true); render(); },
+    'shop.copy': () => { const w = coach().week; if (!w) return; const done = coach().shop[w.week] || {}; const t = GY.shopList(w).filter(x => !done[x.key]).map(x => '- ' + x.amt).join('\n'); try { navigator.clipboard.writeText('Einkauf\n' + t).then(() => toast('Liste kopiert'), () => toast('Kopieren ging nicht')); } catch (e) { toast('Kopieren ging nicht'); } },
+    'ai.keySave': () => { const v = String(($('#ai-key') || {}).value || '').trim(); if (!/^sk-ant-[\w-]{20,}$/.test(v)) { toast('Das sieht nicht wie ein Schlüssel von Anthropic aus (beginnt mit sk-ant-).'); return; } try { localStorage.setItem(AI_KEY, v); } catch (e) { toast('Speichern ging nicht.'); return; } render(); toast('Schlüssel gespeichert'); },
+    'ai.keyDel': () => confirmDlg('Schlüssel entfernen?', 'Danach geht der KI-Trainer wieder über die Claude-App.', 'Entfernen', () => { try { localStorage.removeItem(AI_KEY); } catch (e) { /* nothing */ } render(); }),
+    'ai.ask': () => aiAsk(($('#ai-q') || {}).value),
+    'ai.quick': el => { const q = QUICK_Q[el.dataset.k]; if (aiKey()) aiAsk(q); else aiCopy(q); },
+    'ai.copy': () => aiCopy((($('#ai-q') || {}).value || '').trim() || QUICK_Q.plan),
+    'ai.paste': () => aiPasteDialog(),
+    'ai.pasteDo': () => { const t = String(($('#ai-ans') || {}).value || '').trim(); if (!t) { toast('Bitte die Antwort einfügen.'); return; } if (ui.coach.lastQ) aiPush('user', ui.coach.lastQ); aiPush('assistant', t); aiTake(t); ui.coach.lastQ = null; save(); closeDialog(); render(); const p = coach().ai.pending; toast(p ? 'Eingelesen. Vorschläge stehen unter KI-Trainer.' : 'Eingelesen.'); },
+    'ai.apply': el => { const p = coach().ai.pending, c = p && p.changes[+el.dataset.i]; if (!c) return; const ok = GY.applyChange(S, c); p.changes.splice(+el.dataset.i, 1); if (!p.changes.length && !p.week) coach().ai.pending = null; save(); render(); toast(ok ? 'Übernommen: ' + changeText(c) : 'Ließ sich nicht übernehmen.'); },
+    'ai.skip': el => { const p = coach().ai.pending; if (!p) return; p.changes.splice(+el.dataset.i, 1); if (!p.changes.length && !p.week) coach().ai.pending = null; save(); render(); },
+    'ai.weekUse': () => { const p = coach().ai.pending; if (!p || !p.week) return; const t = E.today(), mon = E.weekStart(t), next = E.weekday(t) >= 5 || E.weekday(t) === 0; coach().week = GY.weekFromAi(S, p.week, next ? E.addDays(mon, 7) : mon); p.week = null; if (!p.changes.length) coach().ai.pending = null; save(); render(); toast('Wochenplan übernommen'); },
+    'ai.clear': () => { coach().ai.chat = []; coach().ai.pending = null; save(); render(); },
+    'ai.preview': () => aiPreview(),
+    'imp.open': () => trainImportDialog(),
+    'imp.check': () => trainImportPreview(),
+    'imp.do': () => { const r = trainImportPreview(); if (!r.rows.some(x => x.id)) { toast('Nichts zum Einlesen erkannt.'); return; } const n = GY.importRows(S, r.rows); save(); closeDialog(); render(); toast(n + (n === 1 ? ' Übung' : ' Übungen') + ' eingelesen. Sie zählen ab jetzt für Vorschläge und Verlauf.'); }
+  });
+  Object.assign(C, {
+    'ai.model': el => { coach().ai.model = el.value; save(true); },
+    'ai.share': el => { coach().ai.share[el.dataset.k] = el.checked; save(true); },
+    'coach.ssRest': el => { const v = Math.round(+el.value); coach().ssRest = isNaN(v) ? 20 : Math.max(0, Math.min(120, v)); save(); }
+  });
+  Object.assign(I, {
+    'ai.draft': el => { ui.coach.draft = el.value; },
+    'pick.q': el => { ui.coach.q = el.value; const l = $('#pick-list'); if (l) l.innerHTML = pickList(); }
+  });

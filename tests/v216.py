@@ -194,7 +194,7 @@ async def checkin(p):
 
     # 9. Über diese App nennt die Neuerung
     await go(pg, '#/einstellungen', 400)
-    assert 'Zuletzt neu: Beschwerden im Tagesverlauf.' in await text(pg, '[data-a="about.tap"]')
+    assert 'Beschwerden im Tagesverlauf' in await text(pg, '[data-a="about.tap"]')
     assert not bad, bad
     assert not errs, errs
     print('Check-in bei %d px: Tageszeiten auf Heute, Tagesverlauf und Nachtragen unter Gesundheit, Körperkarte, Fieber, Rückgängig, schlichte Form, Experiment-Frage mit Datum.' % W)
