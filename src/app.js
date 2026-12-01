@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.17';
+  const VERSION = '2.18';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -155,7 +155,10 @@
     const cut = E.addDays(E.today(), -7);
     Object.keys(st.wardrobe.choice).forEach(k => { if (k.slice(0, 10) < cut) delete st.wardrobe.choice[k]; });
     // Closed weekly reviews (2.8) are only needed for the current week
-    Object.keys(st.meta.dismissed).forEach(k => { if (k.startsWith('review:') && k.slice(7) < E.addDays(E.today(), -21)) delete st.meta.dismissed[k]; });
+    Object.keys(st.meta.dismissed).forEach(k => {
+      if (k.startsWith('review:m:')) { if (k.slice(9) < E.addDays(E.today(), -70).slice(0, 7)) delete st.meta.dismissed[k]; }
+      else if (k.startsWith('review:') && k.slice(7) < E.addDays(E.today(), -21)) delete st.meta.dismissed[k];
+    });
     const h = st.health;
     ['days', 'epOut', 'intake'].forEach(k => { h[k] = h[k] || {}; });
     ['obs', 'appts', 'questions', 'meds', 'followups', 'measures', 'doctors', 'vorsorge', 'exps'].forEach(k => { h[k] = h[k] || []; });
@@ -173,7 +176,7 @@
     // Trainer (2.17): structure only; plans and exercises stay where they are
     const co = st.coach = st.coach || {};
     co.profile = co.profile || {}; co.declined = co.declined || {}; co.declinedAlt = co.declinedAlt || {}; co.hidden = co.hidden || [];
-    co.ai = co.ai || {}; co.ai.chat = co.ai.chat || []; co.ai.share = Object.assign({ week: true, days: true, food: false }, co.ai.share || {});
+    co.ai = co.ai || {}; co.ai.chat = co.ai.chat || []; co.ai.share = Object.assign({ week: true, days: true, food: false, health: true }, co.ai.share || {});
     co.shop = co.shop || {}; co.log = co.log || [];
     if (co.deload && co.deload < E.addDays(E.today(), -14)) delete co.deload;
     st.training.bodyweight = st.training.bodyweight || [];
@@ -582,7 +585,7 @@
         ${weekStrip(d)}
       </header>
       ${backupNote()}
-      ${reviewToday(d)}
+      ${monthToday(d)}${reviewToday(d)}
       ${tripToday(d)}
       <div class="today-grid">
         <div>${board(d, { fold: true })}</div>
@@ -1143,7 +1146,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, November 2026. Zuletzt neu: dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, November 2026. Zuletzt neu: der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute. Davor: dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js

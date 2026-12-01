@@ -158,6 +158,11 @@ eq(C.trainings_letzte_8_wochen.length, 1); eq(C.trainings_letzte_8_wochen[0].ueb
 ok(C.plaene.length === 2 && C.plaene[0].uebungen[0].id === 'legpress' && C.katalog.every(k => !G.inPlans(S).has(k.id)));
 C = G.aiContext(S, TODAY, { week: true, food: true, foodAvg: { eiweiss_g: 110 } });
 eq([C.arbeitswoche.length, C.arbeitswoche[1].art, C.ernaehrung_schnitt_14_tage.eiweiss_g], [7, 'Büro mit langem Arbeitsweg', 110]);
+// Erholung (2.18, K67): nur Schlafstunden und die Stufe der Frühwarnung
+eq(C.erholung, undefined);
+C = G.aiContext(S, TODAY, { health: { sleep: [...Array(16)].map((_, i) => ({ d: E.addDays(TODAY, i - 15), h: 6.5 + (i % 3) / 2, q: 2 })), goal: 7.5, warn: 'Achtung' } });
+eq([C.erholung.schlaf_letzte_14_naechte.length, Object.keys(C.erholung.schlaf_letzte_14_naechte[0]), C.erholung.fruehwarnung_heute, C.erholung.schlafziel_stunden], [14, ['datum', 'stunden'], 'Achtung', 7.5]);
+ok(!JSON.stringify(C).includes('kopf') && /erholung/.test(G.aiSystem()));
 ok(/Diagnosen/.test(G.aiSystem()) && /JSON-Block/.test(G.aiSystem()) && /ids aus "plaene" und "katalog"/.test(G.aiSystem()));
 
 // 11. KI-Antwort lesen und übernehmen (nur bekannte Pläne und Übungen)

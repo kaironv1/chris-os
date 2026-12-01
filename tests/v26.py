@@ -13,8 +13,8 @@ KEYS = ['outfit', 'checkin', 'reminders', 'training']
 
 
 async def state(pg):
-    # Ohne den Wochenrückblick (2.8), der montags bis mittwochs dazukommt
-    return await pg.evaluate("[...document.querySelectorAll('[data-fold]')].filter(f => f.dataset.fold !== 'review').map(f => [f.dataset.fold, f.querySelector('.fold-head').getAttribute('aria-expanded'), !f.querySelector('.fold-body').hidden, f.querySelector('.fold-sum').textContent])")
+    # Ohne Wochen- und Monatsrückblick (2.8, 2.18), die an bestimmten Tagen dazukommen
+    return await pg.evaluate("[...document.querySelectorAll('[data-fold]')].filter(f => !f.dataset.fold.startsWith('review')).map(f => [f.dataset.fold, f.querySelector('.fold-head').getAttribute('aria-expanded'), !f.querySelector('.fold-body').hidden, f.querySelector('.fold-sum').textContent])")
 
 
 async def toggle(pg, k):

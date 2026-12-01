@@ -578,6 +578,13 @@
     if (opts.week) ctx.arbeitswoche = [1, 2, 3, 4, 5, 6, 0].map(i => ({ tag: E.WD_LONG[i], art: { buero: 'Büro mit langem Arbeitsweg', ho: 'Homeoffice', homeoffice: 'Homeoffice' }[(S.settings.week || {})[i]] || 'frei' }));
     if (opts.trainDays && (P.trainDays || []).length) ctx.geplante_trainingstage = P.trainDays.map(i => E.WD_LONG[i]);
     if (opts.food && opts.foodAvg) ctx.ernaehrung_schnitt_14_tage = opts.foodAvg;
+    // Recovery (2.18, K67): sleep hours of the last 14 nights and today's early-warning level, nothing else from health
+    if (opts.health) ctx.erholung = {
+      schlaf_letzte_14_naechte: (opts.health.sleep || []).slice(-14).map(x => ({ datum: x.d, stunden: +x.h })),
+      schlafziel_stunden: opts.health.goal || 7.5,
+      fruehwarnung_heute: opts.health.warn || 'keine Angabe',
+      erklaerung: 'Die Frühwarnung der App bewertet Infekt-Anzeichen und Schlaf: Alles ruhig, Achtung, Schonen (kein Krafttraining), Arzt fragen (kein Sport).'
+    };
     return ctx;
   }
   const AI_MODELS = [['claude-sonnet-5-5', 'Sonnet, ausgewogen'], ['claude-opus-5-5', 'Opus, gründlicher'], ['claude-haiku-5-5', 'Haiku, schnell']];
@@ -585,7 +592,8 @@
     return [
       'Du bist ein Personal Trainer und Sporternährungsberater. Du arbeitest nach dem aktuellen Stand der Trainingswissenschaft und Sportmedizin (Metaanalysen und Positionspapiere, zum Beispiel zu Wiederholungsbereichen, Nähe zum Muskelversagen, Satzvolumen pro Muskel und Woche, Trainingshäufigkeit, Eiweißbedarf und Mahlzeitenverteilung).',
       'Antworte auf Deutsch, knapp und konkret, in kurzen Absätzen ohne Fachchinesisch. Erkläre Fachbegriffe in einem Halbsatz. Sag ehrlich, wo die Studienlage unsicher ist.',
-      'Du siehst nur die Trainingsdaten im Kontext. Stelle keine Diagnosen und empfiehl keine Medikamente oder Dosierungen. Bei Schmerzen rätst du zu weniger Gewicht oder einer anderen Übung und bei anhaltenden Beschwerden zur ärztlichen oder physiotherapeutischen Abklärung.',
+      'Steht "erholung" im Kontext, richte die Belastung danach: nach mehreren kurzen Nächten oder bei „Achtung“ lieber mehr Wiederholungen in Reserve und etwas weniger Sätze, bei „Schonen“ oder „Arzt fragen“ kein Krafttraining.',
+      'Du siehst nur die Trainingsdaten im Kontext (und, falls vorhanden, Schlafstunden und die Stufe der Frühwarnung). Stelle keine Diagnosen und empfiehl keine Medikamente oder Dosierungen. Bei Schmerzen rätst du zu weniger Gewicht oder einer anderen Übung und bei anhaltenden Beschwerden zur ärztlichen oder physiotherapeutischen Abklärung.',
       'Schlage auch neue Varianten vor, damit der Plan nicht immer gleich bleibt, aber nur als Angebot. Nutze für Übungen ausschließlich die ids aus "plaene" und "katalog".',
       'Wenn du konkrete Änderungen am Plan oder einen Wochenplan für das Essen vorschlägst, hänge am Ende einen JSON-Block an (```json … ```), Form: {"aenderungen":[…],"wochenplan":{…}}. Erlaubte Änderungen: {"typ":"ersetzen","plan":"A","alt":"<id>","neu":"<id>","grund":"…"}, {"typ":"hinzufuegen","plan":"A","neu":"<id>","grund":"…"}, {"typ":"entfernen","plan":"A","alt":"<id>","grund":"…"}, {"typ":"wdh","uebung":"<id>","min":10,"max":15,"grund":"…"}, {"typ":"saetze","uebung":"<id>","anzahl":3,"grund":"…"}, {"typ":"pause","uebung":"<id>","sekunden":120,"grund":"…"}. Wochenplan: {"tage":[{"tag":"Montag","mahlzeiten":[{"zeit":"07:00","name":"…","zutaten":"60 g Haferflocken roh, 250 g Skyr, 100 g Heidelbeeren","vorbereiten":"…"}]}],"tipps":["…"]}. Zutaten immer mit Menge in g, ml oder Stück, einfache deutsche Namen. Ohne Änderungen kein JSON.'
     ].join('\n\n');

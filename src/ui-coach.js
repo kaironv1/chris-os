@@ -259,7 +259,9 @@
     const sh = coach().ai.share || {};
     const days = [...Array(14)].map((_, i) => E.addDays(E.today(), -i - 1)).filter(d => (S.nutrition.log[d] || []).length);
     const foodAvg = sh.food && days.length >= 4 ? { eiweiss_g: Math.round(days.reduce((a, d) => a + protTotal(d), 0) / days.length), kcal: Math.round(days.reduce((a, d) => a + (S.nutrition.log[d] || []).reduce((b, e) => b + (e.kcal || 0), 0), 0) / days.length), tage: days.length } : null;
-    return { week: !!sh.week, trainDays: !!sh.days, food: !!sh.food, foodAvg };
+    const t = E.today(), D = S.health.days || {};
+    const health = sh.health ? { sleep: [...Array(14)].map((_, i) => E.addDays(t, i - 13)).filter(d => D[d] && D[d].sleepH != null).map(d => ({ d, h: D[d].sleepH })), goal: (S.health.profile || {}).sleepGoal || 7.5, warn: H.LEVEL[H.warning(S, t).level] } : null;
+    return { week: !!sh.week, trainDays: !!sh.days, food: !!sh.food, foodAvg, health };
   }
   function mdLite(t) {
     const lines = esc(String(t || '').replace(/```[\s\S]*?```/g, '').trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n/);
@@ -283,7 +285,7 @@
       ? `<p class="small ink2">Schlüssel gespeichert (endet auf ${esc(key.slice(-4))}), nur auf diesem Gerät und nicht im Backup.</p><button class="btn sm ghost" data-a="ai.keyDel">Schlüssel entfernen</button>`
       : `<p class="small ink2" style="margin-bottom:6px">Mit eigenem Schlüssel von console.anthropic.com antwortet die KI direkt hier. Er bleibt nur auf diesem Gerät und kommt nicht ins Backup; die Kosten laufen über dein Anthropic-Konto. Ohne Schlüssel geht es über die Claude-App: Paket kopieren, dort einfügen, Antwort zurückkopieren.</p><div class="row" style="gap:6px"><input class="search grow" id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="API-Schlüssel"><button class="btn sm" data-a="ai.keySave">Speichern</button></div>`;
     return `<div class="panel" id="coach-ai"><div class="sec-head"><h2 class="sec-title">KI-Trainer</h2><span class="sec-meta">${key ? 'verbunden' : 'über die Claude-App'}</span></div>
-      <p class="small muted" style="margin:-4px 0 10px">Frag nach Plan, Übungen, Ernährung oder Einkauf. Die KI sieht nur deine Trainingsdaten, sonst nichts aus der App.</p>
+      <p class="small muted" style="margin:-4px 0 10px">Frag nach Plan, Übungen, Ernährung oder Einkauf. Die KI sieht deine Trainingsdaten und auf Wunsch Schlaf und Frühwarnung, sonst nichts aus der App.</p>
       ${msgs ? `<div class="ai-chat">${msgs}</div>` : ''}
       ${ui.coach.busy ? `<p class="small muted">${esc(ui.coach.msg || 'Die KI denkt nach …')}</p>` : ''}
       ${changes}${weekP}
@@ -292,7 +294,8 @@
           ${GY_QUICK.map(([k, l]) => `<button class="chip" data-a="ai.quick" data-k="${k}">${esc(l)}</button>`).join('')}
           ${chat.length ? `<button class="btn sm ghost" data-a="ai.clear">Verlauf leeren</button>` : ''}</div></div>
       <details class="how" style="margin-top:10px"><summary>Was die KI sieht</summary>
-        <p class="how-text">Immer: dein Trainer-Profil, die Pläne mit Geräten, Sätzen, Pausen und Gewichten, den Geräte-Katalog, deine Trainings der letzten 8 Wochen mit Reserve und „Zwickt“, dein Körpergewicht und die Ziele für Kalorien und Eiweiß. Nie: Gesundheit, Check-ins, Beschwerden, Ärzte, Medikamente, Outfit, Pflege, Reisen, Namen oder Orte.</p>
+        <p class="how-text">Immer: dein Trainer-Profil, die Pläne mit Geräten, Sätzen, Pausen und Gewichten, den Geräte-Katalog, deine Trainings der letzten 8 Wochen mit Reserve und „Zwickt“, dein Körpergewicht und die Ziele für Kalorien und Eiweiß. Nie: Beschwerden, Notizen, Ärzte, Medikamente, Bericht, Outfit, Pflege, Reisen, Namen oder Orte.</p>
+        <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="health"${sh.health ? ' checked' : ''}><span>Schlafstunden der letzten 14 Nächte und die Stufe der Frühwarnung von heute, damit die KI die Belastung anpasst</span></label>
         <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="week"${sh.week ? ' checked' : ''}><span>Arbeitswoche (Büro oder Homeoffice je Tag), damit der Plan zu deinen Tagen passt</span></label>
         <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="days"${sh.days ? ' checked' : ''}><span>Geplante Trainingstage aus dem Profil</span></label>
         <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="food"${sh.food ? ' checked' : ''}><span>Eiweiß und Kalorien im Schnitt der letzten 14 Tage (nur zwei Zahlen)</span></label>
@@ -351,7 +354,7 @@
   function aiCopy(q) {
     const text = aiPackage(q);
     ui.coach.lastQ = q;
-    const done = ok => openDialog(`${dlgHead('Paket für die Claude-App')}<p class="how-text" style="margin-bottom:10px">${ok ? 'Kopiert. ' : ''}Öffne die Claude-App, füge das Paket in einen neuen Chat ein und schick es ab. Kopiere die Antwort zurück und tippe hier auf „Antwort einfügen“. Das Paket enthält nur deine Trainingsdaten.</p>
+    const done = ok => openDialog(`${dlgHead('Paket für die Claude-App')}<p class="how-text" style="margin-bottom:10px">${ok ? 'Kopiert. ' : ''}Öffne die Claude-App, füge das Paket in einen neuen Chat ein und schick es ab. Kopiere die Antwort zurück und tippe hier auf „Antwort einfügen“. Das Paket enthält nur die Daten unter „Was die KI sieht“.</p>
       <textarea class="ai-pack" readonly rows="6" aria-label="Paket">${esc(text)}</textarea>
       <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Schließen</button><button class="btn" data-a="ai.paste">Antwort einfügen</button></div>`);
     try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); }

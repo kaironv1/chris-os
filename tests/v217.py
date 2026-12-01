@@ -185,7 +185,7 @@ async def app(p):
     ctx_txt = await pg.input_value('#dlg .ai-pack')
     for badw in ['Musterstadt', 'Alex', 'health', 'kopf', 'wardrobe', 'vault']:
         assert badw not in ctx_txt, badw
-    assert '"arbeitswoche"' in ctx_txt and '"plaene"' in ctx_txt
+    assert '"arbeitswoche"' in ctx_txt and '"plaene"' in ctx_txt and '"erholung"' in ctx_txt
     await pg.click('[data-a="dlg.close"] >> nth=0')
     await pg.click('[data-a="ai.quick"][data-k="var"]'); await pg.wait_for_selector('#dlg .ai-pack')
     pack = await pg.input_value('#dlg .ai-pack')
@@ -256,7 +256,7 @@ async def app(p):
     await wide(pg, 'Heute', bad)
 
     await go(pg, '#/einstellungen', 300)
-    assert 'Zuletzt neu: dein Trainer unter Training.' in await pg.inner_text('[data-a="about.tap"]')
+    assert 'dein Trainer unter Training.' in await pg.inner_text('[data-a="about.tap"]')
     assert not bad, bad
     assert not errs, errs
     await b.close()
