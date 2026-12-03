@@ -92,10 +92,46 @@
   }
 
   // ---------- Session: effort, pain, rest, screen ----------
+  // Effort per set (2.19): the question always means the set just ticked off; each set keeps its own answer.
+  // Weight exercises ask for repetitions in reserve, timed holds (plank) for how much longer it would have gone.
+  const RES_T = [[0, '0 s'], [10, '+10 s'], [20, '+20 s'], [30, '+30 s']];
   function sessionEffort(e, ei, ex) {
-    if (!e.sets.some(s => s.done)) return '';
-    return `<div class="effort"><span class="small ink2">Reserve im letzten Satz</span><div class="seg sm" role="group" aria-label="Wiederholungen in Reserve">${[[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']].map(([v, l]) => `<button data-a="ex.rir" data-e="${ei}" data-v="${v}" aria-pressed="${e.rir === v}" aria-label="${v === 4 ? 'vier oder mehr' : v} Wiederholungen Reserve">${l}</button>`).join('')}</div>
-      <button class="chip" data-a="ex.pain" data-e="${ei}" aria-pressed="${!!e.pain}">${e.pain ? ic('alert') : ''}Zwickt</button></div>`;
+    const li = e.sets.map(s => !!s.done).lastIndexOf(true);
+    if (li < 0) return '';
+    const st = e.sets[li], time = ex.type === 'time';
+    const opts = time ? RES_T : [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']];
+    const cur = time ? st.res : st.rir;
+    const prev = e.sets.slice(0, li).map((s, k) => s.done && (time ? s.res : s.rir) != null ? 'Satz ' + (k + 1) + ': ' + (time ? (s.res ? '+' + s.res + ' s' : '0 s') : (s.rir >= 4 ? '4+' : s.rir)) : '').filter(Boolean).join(', ');
+    return `<div class="effort"><span class="small ink2">${time ? 'Wie viel länger wäre in Satz ' + (li + 1) + ' gegangen?' : 'Reserve in Satz ' + (li + 1) + '?'}</span><div class="seg sm" role="group" aria-label="${time ? 'Sekunden in Reserve' : 'Wiederholungen in Reserve'}, Satz ${li + 1}">${opts.map(([v, l]) => `<button data-a="${time ? 'ex.res' : 'ex.rir'}" data-e="${ei}" data-s="${li}" data-v="${v}" aria-pressed="${cur === v}" aria-label="${time ? (v ? v + ' Sekunden länger' : 'nicht länger') : (v === 4 ? 'vier oder mehr' : v) + ' Wiederholungen Reserve'}">${l}</button>`).join('')}</div>
+      <button class="chip" data-a="ex.pain" data-e="${ei}" aria-pressed="${!!e.pain}">${e.pain ? ic('alert') : ''}Zwickt</button>${prev ? `<span class="small muted eff-prev">Bisher ${esc(prev)}</span>` : ''}</div>`;
+  }
+  // Timer for timed holds (2.19): counts down to the target, beeps, keeps counting up until "Stopp";
+  // the held seconds go into the set, which is then ticked off (rest starts as usual)
+  const hold = { e: -1, s: -1, start: 0, target: 0, timer: null, beeped: false };
+  const holdLeft = () => Math.round((Date.now() - hold.start) / 1000) - hold.target;
+  function holdLabel(ei, si) {
+    if (hold.e !== ei || hold.s !== si) return 'Start';
+    const d = holdLeft();
+    return d < 0 ? Math.floor(-d / 60) + ':' + String(-d % 60).padStart(2, '0') : (d ? '+' + d + ' s, Stopp' : 'Stopp');
+  }
+  function holdBtn(ei, si, st, target) {
+    if (st.done) return '<span class="muted small">—</span>';
+    const on = hold.e === ei && hold.s === si;
+    return `<button class="btn sm${on ? '' : ' quiet'} hold-btn${on && holdLeft() >= 0 ? ' over' : ''}" id="hold-${ei}-${si}" data-a="hold.go" data-e="${ei}" data-s="${si}" data-t="${target}" aria-label="${on ? 'Halten stoppen' : 'Timer starten, ' + target + ' Sekunden'}">${ic('timer')}${holdLabel(ei, si)}</button>`;
+  }
+  function holdTick() {
+    const b = document.getElementById('hold-' + hold.e + '-' + hold.s);
+    if (b) { b.lastChild.textContent = holdLabel(hold.e, hold.s); b.classList.toggle('over', holdLeft() >= 0); }
+    if (holdLeft() >= 0 && !hold.beeped) { hold.beeped = true; beep(); }
+  }
+  function holdStop(keep) {
+    clearInterval(hold.timer);
+    const a = S.training.active, ei = hold.e, si = hold.s, secs = Math.max(1, Math.round((Date.now() - hold.start) / 1000));
+    hold.e = hold.s = -1;
+    if (!keep || !a || !a.entries[ei]) return;
+    const st = a.entries[ei].sets[si]; st.reps = secs;
+    if (!st.done) A['set.done']({ dataset: { e: String(ei), s: String(si) } });
+    else { save(); render(); }
   }
   function sessionTools(a) {
     const out = [];
@@ -155,6 +191,7 @@
       else if (tp.kind === 'vol' && tp.alt) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${esc(exName(tp.alt))} hinzufügen</button>`);
       else if (tp.kind === 'reps') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Auf 10 bis 15 stellen</button>`);
       else if (tp.kind === 'deload') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Nächste Woche leicht</button>`);
+      else if (tp.kind === 'ai') acts.push(`<button class="btn sm" data-a="ai.quick" data-k="plan">Plan prüfen lassen</button>`);
       else if (tp.id === 'weigh') acts.push(`<button class="btn sm" data-a="weight.open">${ic('plus')}Gewicht eintragen</button>`);
       acts.push(`<button class="btn sm ghost" data-a="coach.decline" data-id="${esc(tp.id)}">${tp.kind === 'data' || tp.kind === 'food' || tp.kind === 'rir' ? 'Verstanden' : 'Nein danke'}</button>`);
       return `<li class="ctip ctip-${tp.kind}"><div class="ctip-t">${esc(tp.title)}</div><p class="small ink2">${esc(tp.text)}</p><div class="row wrap" style="gap:6px;margin-top:8px">${acts.join('')}</div></li>`;
@@ -176,13 +213,13 @@
   function needPanel(t) {
     const bw = (S.training.bodyweight || []).slice().sort((a, b) => a.date < b.date ? -1 : 1).pop();
     const recent = S.training.sessions.filter(s => s.date >= E.addDays(t, -21));
-    const rirN = recent.reduce((n, s) => n + s.entries.filter(e => e.rir != null).length, 0), allN = recent.reduce((n, s) => n + s.entries.length, 0);
+    const rirN = recent.reduce((n, s) => n + s.entries.filter(e => e.rir != null || e.res != null).length, 0), allN = recent.reduce((n, s) => n + s.entries.length, 0);
     const est = S.training.plans.flatMap(p => p.items.map(it => exById(it.ex))).filter(x => x && x.estimate && x.type !== 'time' && !GY.history(S, x.id).length);
     const prot = coachCtx().proteinAvg;
     const row = (ok, title, text) => `<li class="${ok ? 'done' : ''}"><span class="check" aria-hidden="true" style="box-shadow:${ok ? 'none' : ''}">${ok ? ic('check') : ''}</span><div class="check-body"><div class="check-name">${esc(title)}</div><div class="check-meta">${esc(text)}</div></div></li>`;
     return `<div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:8px">Was ich regelmäßig von dir brauche</h2><ul class="checklist">
       ${row(recent.length > 0, 'Jedes Training: Gewicht und Wiederholungen', 'Satz für Satz abhaken; daraus kommt der Vorschlag fürs nächste Mal.')}
-      ${row(allN > 0 && rirN >= allN * 0.5, 'Jedes Training: Reserve im letzten Satz', 'Wie viele Wiederholungen noch gegangen wären, 0 bis 4. Zeigt, ob du nah genug an die Grenze gehst.')}
+      ${row(allN > 0 && rirN >= allN * 0.5, 'Jedes Training: Reserve nach jedem Satz', 'Wie viele Wiederholungen noch gegangen wären, 0 bis 4; bei Planks, wie viele Sekunden länger. Zeigt, ob du nah genug an die Grenze gehst.')}
       ${row(bw && E.diffDays(bw.date, t) <= 8, 'Einmal pro Woche: Körpergewicht', bw ? 'Zuletzt ' + n0(bw.kg) + ' kg am ' + E.fmtDate(bw.date) + '. Morgens nach dem Aufstehen, gleicher Wochentag.' : 'Morgens nach dem Aufstehen, gleicher Wochentag.')}
       ${row(prot != null, 'Täglich grob: Eiweiß', prot != null ? 'Zuletzt im Schnitt ' + Math.round(prot) + ' g am Tag.' : 'Unter Ernährung eintragen oder schätzen; reicht ungefähr.')}
       ${row(!recent.some(s => s.entries.some(e => e.pain)), 'Wenn etwas zwickt: „Zwickt“ antippen', 'Dann schlage ich eine schonendere Variante vor.')}
@@ -243,6 +280,7 @@
       ['Sind 8 Wiederholungen noch aktuell?', `Ja, aber 8 ist keine Zauberzahl. Muskeln wachsen etwa gleich gut mit 6 bis 30 Wiederholungen, solange der Satz nah an die Grenze geht. Schwerer mit wenigen Wiederholungen macht stärker, leichter mit vielen schont die Gelenke. Praktisch: große Übungen 6 bis 12, kleine Übungen wie Seitheben oder Bizeps 10 bis 20. ${src('load')}`],
       ['Wie nah an die Grenze?', `Für Muskelaufbau 0 bis 3 Wiederholungen Reserve, also aufhören, wenn noch 1 bis 3 sauber gegangen wären. Näher an der Grenze bringt etwas mehr Wachstum, aber auch mehr Ermüdung; bei schweren Übungen wie Kreuzheben lieber 2 Reserve. ${src('rir')}`],
       ['Wie viele Sätze?', `Etwa 10 bis 20 harte Sätze pro Muskel und Woche, verteilt auf mindestens zwei Trainings. Mehr bringt etwas mehr, aber mit abnehmendem Nutzen. Bei zwei Trainings pro Woche lohnt es, Übungen zu wählen, die mehrere Muskeln treffen. ${src('vol')}`],
+      ['Wie oft die KI den Plan prüfen lassen?', 'Etwa alle vier Wochen, also nach rund acht Trainings: Dann gibt es genug Einheiten, um Fortschritt oder Stillstand zu sehen, und der Plan hat Zeit zu wirken. Früher, wenn etwas zwickt, mehrere Übungen stehen, nach einer leichten Woche oder wenn sich dein Ziel oder deine Zeit ändert. Das Essen am besten jede Woche am Wochenende für die Woche danach. Die Vorschläge oben rechnet die App ohnehin nach jedem Training neu; sie erinnert dich, wenn der nächste KI-Check fällig ist.'],
       ['Was heißt Supersatz?', 'Zwei Übungen direkt hintereinander, erst danach die Pause; zum Beispiel Face Pull und Seitheben. Am besten für Muskeln, die sich nicht gegenseitig ermüden. Spart Zeit, ohne dass das Wachstum leidet. Zwischen den beiden Übungen nur kurz durchatmen (unten einstellbar, Vorgabe 20 Sekunden), dann die normale Pause.'],
       ['Wie lange Pause?', 'Bei großen Übungen 2 bis 3 Minuten, bei kleinen 1 bis 1½ Minuten. Längere Pausen bringen in den nächsten Sätzen mehr Wiederholungen und damit mehr Reiz. Die Pause stellst du je Übung im Training mit „Pause“ ein.'],
       ['Wie schwer steigern?', 'Doppelte Progression: Erst die Wiederholungen bis zur oberen Zahl hochziehen, dann das Gewicht um eine Stufe erhöhen und wieder unten anfangen. Genau so rechnet der Vorschlag im Training.'],
@@ -335,7 +373,7 @@
     const ai = coach().ai, ctx = GY.aiContext(S, E.today(), aiShareOpts());
     const hist = ai.chat.slice(-6); while (hist.length && hist[0].role !== 'user') hist.shift();
     const messages = [...hist.map(m => ({ role: m.role, content: m.text })), { role: 'user', content: q }];
-    aiPush('user', q); ui.coach.draft = ''; ui.coach.busy = true; ui.coach.msg = 'Die KI denkt nach …'; save(); render();
+    aiPush('user', q); ui.coach.draft = ''; coach().ai.lastCheck = E.today(); ui.coach.busy = true; ui.coach.msg = 'Die KI denkt nach …'; save(); render();
     try {
       const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         body: JSON.stringify({ model: ai.model || GY.AI_MODELS[0][0], max_tokens: 3000, system: GY.aiSystem() + '\n\nTrainingsdaten (JSON):\n' + JSON.stringify(ctx), messages }) });
@@ -432,7 +470,16 @@
     },
     'rest.pick': el => restDialog(+el.dataset.e),
     'rest.set': el => { const a = S.training.active; if (!a) return; const ex = exById(a.entries[ui.coach.restE].ex); ex.rest = +el.dataset.v; save(); closeDialog(); render(); toast('Pause nach ' + ex.name + ': ' + restText(ex.rest)); },
-    'ex.rir': el => { const e = S.training.active.entries[+el.dataset.e], v = +el.dataset.v; e.rir = e.rir === v ? null : v; save(); render(); },
+    'ex.rir': el => { const st = S.training.active.entries[+el.dataset.e].sets[+el.dataset.s], v = +el.dataset.v; st.rir = st.rir === v ? null : v; save(); render(); },
+    'ex.res': el => { const st = S.training.active.entries[+el.dataset.e].sets[+el.dataset.s], v = +el.dataset.v; st.res = st.res === v ? null : v; save(); render(); },
+    'hold.go': el => {
+      const ei = +el.dataset.e, si = +el.dataset.s;
+      if (hold.e === ei && hold.s === si) { holdStop(true); return; }
+      if (hold.e >= 0) holdStop(false);
+      const st = S.training.active.entries[ei].sets[si];
+      stopRest(); Object.assign(hold, { e: ei, s: si, start: Date.now(), target: Math.max(5, +st.reps || +el.dataset.t || 30), beeped: false });
+      hold.timer = setInterval(holdTick, 250); render();
+    },
     'ex.pain': el => { const e = S.training.active.entries[+el.dataset.e]; e.pain = !e.pain; save(); render(); if (e.pain) toast('Notiert. Nimm weniger Gewicht oder brich die Übung ab; nach dem Training schlägt dir der Trainer eine Variante vor.'); },
     'rest.allow': async () => { coach().restAsked = true; save(true); try { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Erlaubt. Bei gesperrtem Bildschirm meldet sich das Pausenende als Benachrichtigung.' : 'Nicht erlaubt. Du kannst es später in den Chrome-Einstellungen ändern.'); } catch (e) { /* old browser */ } render(); },
     'rest.noask': () => { coach().restAsked = true; save(true); render(); },
@@ -469,7 +516,7 @@
     'ai.quick': el => { const q = QUICK_Q[el.dataset.k]; if (aiKey()) aiAsk(q); else aiCopy(q); },
     'ai.copy': () => aiCopy((($('#ai-q') || {}).value || '').trim() || QUICK_Q.plan),
     'ai.paste': () => aiPasteDialog(),
-    'ai.pasteDo': () => { const t = String(($('#ai-ans') || {}).value || '').trim(); if (!t) { toast('Bitte die Antwort einfügen.'); return; } if (ui.coach.lastQ) aiPush('user', ui.coach.lastQ); aiPush('assistant', t); aiTake(t); ui.coach.lastQ = null; save(); closeDialog(); render(); const p = coach().ai.pending; toast(p ? 'Eingelesen. Vorschläge stehen unter KI-Trainer.' : 'Eingelesen.'); },
+    'ai.pasteDo': () => { const t = String(($('#ai-ans') || {}).value || '').trim(); if (!t) { toast('Bitte die Antwort einfügen.'); return; } if (ui.coach.lastQ) aiPush('user', ui.coach.lastQ); aiPush('assistant', t); coach().ai.lastCheck = E.today(); aiTake(t); ui.coach.lastQ = null; save(); closeDialog(); render(); const p = coach().ai.pending; toast(p ? 'Eingelesen. Vorschläge stehen unter KI-Trainer.' : 'Eingelesen.'); },
     'ai.apply': el => { const p = coach().ai.pending, c = p && p.changes[+el.dataset.i]; if (!c) return; const ok = GY.applyChange(S, c); p.changes.splice(+el.dataset.i, 1); if (!p.changes.length && !p.week) coach().ai.pending = null; save(); render(); toast(ok ? 'Übernommen: ' + changeText(c) : 'Ließ sich nicht übernehmen.'); },
     'ai.skip': el => { const p = coach().ai.pending; if (!p) return; p.changes.splice(+el.dataset.i, 1); if (!p.changes.length && !p.week) coach().ai.pending = null; save(); render(); },
     'ai.weekUse': () => { const p = coach().ai.pending; if (!p || !p.week) return; const t = E.today(), mon = E.weekStart(t), next = E.weekday(t) >= 5 || E.weekday(t) === 0; coach().week = GY.weekFromAi(S, p.week, next ? E.addDays(mon, 7) : mon); p.week = null; if (!p.changes.length) coach().ai.pending = null; save(); render(); toast('Wochenplan übernommen'); },

@@ -163,7 +163,7 @@ async def app(p):
     assert 'pain:legpress' in (await st(pg))['coach']['declined']
     assert await pg.locator('.vol-row').count() >= 8
     need = await pg.inner_text('#view')
-    assert 'Was ich regelmäßig von dir brauche' in need and 'Reserve im letzten Satz' in need
+    assert 'Was ich regelmäßig von dir brauche' in need and 'Reserve nach jedem Satz' in need
 
     # 5. Ernährung: Ziele übernehmen, Wochenplan, Tage, Einkaufsliste, Gegessen
     await pg.click('[data-a="food.adopt"]'); await pg.wait_for_timeout(150)

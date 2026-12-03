@@ -1133,3 +1133,7 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
   .vol-row .vol-bar { grid-column: 1 / -1; order: 3; }
   .tiles4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Effort per set and hold timer (2.19) */
+.eff-prev { flex-basis: 100%; }
+.hold-btn { height: 30px; padding: 0 9px; font-size: 13px; white-space: nowrap; }
+.hold-btn.over { background: var(--olive); color: var(--surface); border-color: var(--olive); }

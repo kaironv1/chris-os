@@ -354,6 +354,9 @@
       if (tr.perMonth < 0.2 && fresh('gain')) out.push({ id: 'gain', kind: 'food', title: 'Dein Gewicht steht', text: 'In den letzten ' + tr.days + ' Tagen ' + fmtSigned(tr.perMonth) + ' kg pro Monat. Für Muskelaufbau iss etwa 150 bis 200 kcal mehr am Tag, zum Beispiel eine Handvoll Nüsse oder eine Scheibe Brot mehr.' });
       else if (tr.perMonth > 1.2 && fresh('gainfast')) out.push({ id: 'gainfast', kind: 'food', title: 'Du nimmst schnell zu', text: fmtSigned(tr.perMonth) + ' kg pro Monat. Mehr als etwa 1 kg im Monat ist bei dir eher Fett als Muskel; nimm etwa 150 kcal am Tag weniger.' });
     }
+    // KI-Check about every four weeks (2.19): after six or more trainings since the last check
+    const lc = (co.ai || {}).lastCheck, since = S.training.sessions.filter(s => !s.imported && (!lc || s.date > lc)).length;
+    if (since >= 6 && (!lc || E.diffDays(lc, today) >= 28) && fresh('aicheck:' + (lc || 'nie'))) out.push({ id: 'aicheck:' + (lc || 'nie'), kind: 'ai', title: 'Zeit für den KI-Check', text: (lc ? 'Seit dem letzten Check am ' + E.fmtDate(lc) + ' ' : 'Bisher ') + since + ' Trainings. Etwa alle vier Wochen lohnt es, den Verlauf von der KI prüfen und den Plan neu justieren zu lassen.' });
     if (ctx.proteinAvg != null && ctx.proteinTarget && ctx.proteinAvg < ctx.proteinTarget * 0.85 && fresh('protein')) out.push({ id: 'protein', kind: 'food', title: 'Mehr Eiweiß', text: 'Zuletzt im Schnitt ' + Math.round(ctx.proteinAvg) + ' g am Tag, Ziel etwa ' + ctx.proteinTarget + ' g. Am leichtesten: 250 g Skyr oder Magerquark als Snack (etwa 25 g Eiweiß).' });
     return out;
   }
@@ -562,7 +565,7 @@
     const from = E.addDays(today, -56);
     const sessions = S.training.sessions.filter(s => s.date >= from).sort((a, b) => a.date < b.date ? -1 : 1).map(s => ({
       datum: s.date, plan: s.name, minuten: s.minutes || null,
-      uebungen: s.entries.map(e => ({ id: e.ex, name: (ex[e.ex] || {}).name || e.ex, saetze: e.sets.map(x => (ex[e.ex] || {}).type === 'time' ? x.reps + ' s' : (+x.kg || 0) + ' kg × ' + (+x.reps || 0)), reserve: e.rir == null ? null : e.rir, zwickt: e.pain || undefined }))
+      uebungen: s.entries.map(e => ({ id: e.ex, name: (ex[e.ex] || {}).name || e.ex, saetze: e.sets.map(x => (ex[e.ex] || {}).type === 'time' ? x.reps + ' s' + (x.res != null ? ' (noch ' + x.res + ' s möglich)' : '') : (+x.kg || 0) + ' kg × ' + (+x.reps || 0) + (x.rir != null ? ' (Reserve ' + x.rir + ')' : '')), reserve: e.rir == null ? null : e.rir, zwickt: e.pain || undefined }))
     }));
     const ctx = {
       zweck: 'Personal Training und Ernährung für gesunden Muskelaufbau',

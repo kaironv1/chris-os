@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.18';
+  const VERSION = '2.19';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -724,7 +724,7 @@
       const time = ex.type === 'time';
       const rows = e.sets.map((st, si) => `
         <span class="set-no${st.done ? ' set-done' : ''}"><span class="sl">Satz </span>${si + 1}</span>
-        <span class="${st.done ? 'set-done' : ''}">${time ? '<span class="muted small">—</span>' : `<input class="num-in" type="number" inputmode="decimal" step="0.5" min="0" value="${st.kg === '' || st.kg == null ? '' : st.kg}" placeholder="${sg.kg || 0}" data-i="set.kg" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} Gewicht in kg">`}</span>
+        <span class="${st.done ? 'set-done' : ''}">${time ? holdBtn(ei, si, st, +st.reps || sg.reps) : `<input class="num-in" type="number" inputmode="decimal" step="0.5" min="0" value="${st.kg === '' || st.kg == null ? '' : st.kg}" placeholder="${sg.kg || 0}" data-i="set.kg" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} Gewicht in kg">`}</span>
         <span class="${st.done ? 'set-done' : ''}"><input class="num-in" type="number" inputmode="numeric" min="0" value="${st.reps == null ? '' : st.reps}" placeholder="${sg.reps}" data-i="set.reps" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} ${time ? 'Sekunden' : 'Wiederholungen'}"></span>
         <button class="check" data-a="set.done" data-e="${ei}" data-s="${si}" aria-pressed="${!!st.done}" aria-label="Satz ${si + 1} ${st.done ? 'erledigt' : 'abhaken'}">${ic('check')}</button>
         <span class="set-last">${last && last.sets[si] ? 'zuletzt ' + (time ? last.sets[si].reps + ' s' : n0(last.sets[si].kg) + ' × ' + last.sets[si].reps) : ''}</span>`).join('');
@@ -1437,10 +1437,16 @@
   }
   function finishSession() {
     const a = S.training.active; if (!a) return;
-    const entries = a.entries.map(e => Object.assign({ ex: e.ex, sets: e.sets.filter(s => s.done).map(s => ({ kg: +s.kg || 0, reps: +s.reps || 0, done: true })) }, e.rir != null ? { rir: e.rir } : {}, e.pain ? { pain: true } : {})).filter(e => e.sets.length);
+    // Effort per set (2.19); the entry keeps the last set's answer for the trainer rules
+    const entries = a.entries.map(e => {
+      const sets = e.sets.filter(s => s.done).map(s => Object.assign({ kg: +s.kg || 0, reps: +s.reps || 0, done: true }, s.rir != null ? { rir: s.rir } : {}, s.res != null ? { res: s.res } : {}));
+      const lastOf = k => { for (let i = sets.length - 1; i >= 0; i--) if (sets[i][k] != null) return sets[i][k]; return e[k] != null ? e[k] : null; };
+      return Object.assign({ ex: e.ex, sets }, lastOf('rir') != null ? { rir: lastOf('rir') } : {}, lastOf('res') != null ? { res: lastOf('res') } : {}, e.pain ? { pain: true } : {});
+    }).filter(e => e.sets.length);
     if (!entries.length) { confirmDlg('Training verwerfen?', 'Du hast noch keinen Satz abgehakt. Soll das Training ohne Speichern beendet werden?', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); location.hash = '#/training'; render(); }, true); return; }
     const prs = entries.filter(e => { const ex = exById(e.ex); if (!ex || ex.type === 'time') return false; const prev = E.series(S, e.ex); const best = Math.max(0, ...prev.map(p => E.e1rm(p.kg, p.reps))); return prev.length && Math.max(...e.sets.map(s => E.e1rm(s.kg, s.reps))) > best + 0.01; }).length;
     const sess = { id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round((Date.now() - a.start) / 60000)), entries };
+    if (hold.e >= 0) holdStop(false);
     S.training.sessions.push(sess); S.training.active = null; save(); stopRest(); wakeOff();
     const st = E.sessionStats(sess, S.training.exercises);
     location.hash = '#/training'; render();

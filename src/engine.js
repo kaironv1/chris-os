@@ -376,7 +376,7 @@
   function lastEntry(S, exId) {
     for (const s of sessionsSorted(S)) {
       const e = s.entries.find(x => x.ex === exId && x.sets.some(st => st.done));
-      if (e) return { date: s.date, sets: e.sets.filter(st => st.done), imported: !!s.imported, rir: e.rir == null ? null : +e.rir };
+      if (e) return { date: s.date, sets: e.sets.filter(st => st.done), imported: !!s.imported, rir: e.rir == null ? null : +e.rir, res: e.res == null ? null : +e.res };
     }
     return null;
   }
@@ -393,7 +393,9 @@
     const anyLow = reps.some(r => r < ex.repMin);
     if (time) {
       if (allTop) return { kg: 0, reps: ex.repMax, state: 'up', why: 'Ziel geschafft. Halte ' + ex.repMax + ' s mit noch mehr Spannung oder enger gestellten Füßen.' };
-      return { kg: 0, reps: Math.min(Math.max(...reps) + 5, ex.repMax), state: 'same', why: '5 Sekunden mehr als beim letzten Mal anpeilen.' };
+      // Seconds in reserve (2.19): what would still have gone counts, at most 15 s more
+      const plus = last.res != null && last.res >= 10 ? Math.min(15, last.res) : 5;
+      return { kg: 0, reps: Math.min(Math.max(...reps) + plus, ex.repMax), state: plus > 5 ? 'up' : 'same', why: plus > 5 ? 'Letztes Mal wären noch ' + last.res + ' s mehr gegangen. Jetzt ' + plus + ' Sekunden länger anpeilen.' : '5 Sekunden mehr als beim letzten Mal anpeilen.' };
     }
     if (allTop && ex.inc > 0 && ex.max && kg + ex.inc > ex.max) return { kg: ex.max, reps: ex.repMax + 2, state: 'up', why: 'Mehr Gewicht geben deine Hanteln nicht her. Jetzt ' + (ex.repMax + 2) + ' Wiederholungen anpeilen oder 3 Sekunden langsam ablassen.' };
     if (allTop && ex.inc > 0) { const n = roundTo(kg + ex.inc, ex.inc < 1 ? 0.25 : 0.5); return { kg: n, reps: ex.repMin, state: 'up', why: 'Letztes Mal alle Sätze mit ' + ex.repMax + ' Wdh. Jetzt die nächste Stufe.' }; }

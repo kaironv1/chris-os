@@ -200,4 +200,19 @@ const s20 = S.training.sessions.find(s => s.date === '2026-11-20');
 eq([s20.imported, s20.plan, s20.entries.length, s20.entries[0].sets[2]], [true, 'import', 2, { kg: 80, reps: 9, done: true }]);
 eq(G.matchExercise(S, 'Butterfly'), 'g_pecdeck');
 
+// 13. Reserve je Satz im KI-Kontext, KI-Check nach sechs Trainings (2.19)
+S = state();
+sess(S, '2026-11-28', [{ ex: 'legpress', sets: [{ kg: 80, reps: 10, rir: 3, done: true }, { kg: 80, reps: 9, rir: 1, done: true }], rir: 1 }, { ex: 'plank', sets: [{ kg: 0, reps: 40, res: 20, done: true }], res: 20 }]);
+const U = G.aiContext(S, TODAY, {}).trainings_letzte_8_wochen[0].uebungen;
+eq([U[0].saetze, U[1].saetze], [['80 kg × 10 (Reserve 3)', '80 kg × 9 (Reserve 1)'], ['40 s (noch 20 s möglich)']]);
+ok(!G.tips(S, TODAY, {}).some(t => t.kind === 'ai'));
+for (let i = 1; i <= 5; i++) sess(S, E.addDays(TODAY, -i * 4), [{ ex: 'legpress', sets: set(80, 10) }]);
+ok(G.tips(S, TODAY, {}).some(t => t.id === 'aicheck:nie'));
+S.coach.ai.lastCheck = '2026-11-20';
+ok(!G.tips(S, TODAY, {}).some(t => t.kind === 'ai'), 'Check vor 10 Tagen');
+S.coach.ai.lastCheck = '2026-10-25';
+ok(G.tips(S, TODAY, {}).some(t => t.id === 'aicheck:2026-10-25'), 'sechs Trainings seit dem Check vor 36 Tagen');
+S.coach.declined['aicheck:2026-10-25'] = TODAY;
+ok(!G.tips(S, TODAY, {}).some(t => t.kind === 'ai'), 'abgelehnt');
+
 console.log('gym_test: ' + n + ' Prüfungen grün');
