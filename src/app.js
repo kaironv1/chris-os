@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.19';
+  const VERSION = '2.20';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -180,6 +180,10 @@
     co.shop = co.shop || {}; co.log = co.log || [];
     if (co.deload && co.deload < E.addDays(E.today(), -14)) delete co.deload;
     st.training.bodyweight = st.training.bodyweight || [];
+    // Discarding reminders (2.20): care skipped once, medicine doses skipped today; skipped doses are kept a week
+    st.grooming.skip = st.grooming.skip || {};
+    const ms = h.medSkip = h.medSkip || {};
+    Object.keys(ms).forEach(d => { if (d < E.addDays(E.today(), -7)) delete ms[d]; });
     return changed;
   }
   // quiet: no change of the data itself (backup, hint closed, view switched), so changedAt stays
@@ -623,10 +627,10 @@
     } else if (w.level === 'achtung') {
       sum = 'Heute lieber locker: Dehnen oder kurzes Heimtraining';
       hint = `<div class="warn-mini wp-warn" style="margin-bottom:10px">${ic('alert')}<div><b>Erste Anzeichen:</b> Heute lieber locker. Dehnen oder ein kurzes Heimtraining statt schwerer Gewichte.</div></div>`;
-      main = `<button class="btn block" data-a="pl.quick" data-k="${when}">${ic('stretch')}Dehnen, 10 Minuten</button><button class="btn quiet block" style="margin-top:8px" data-a="session.start" data-plan="${np.id}">${ic('play')}Trotzdem ${esc(np.name)}</button>`;
+      main = `<button class="btn block" data-a="pl.quick" data-k="${when}">${ic('stretch')}Dehnen, 10 Minuten</button><button class="btn quiet block" style="margin-top:8px" data-a="session.start" data-plan="${np.id}">${ic('play')}Trotzdem ${esc(np.name)}</button>${tuneBtn(np.id)}`;
     } else {
       sum = 'Als Nächstes: ' + esc(np.name);
-      main = `<button class="btn block" data-a="session.start" data-plan="${np.id}">${ic('play')}${esc(np.name)} starten</button><p class="small muted" style="margin-top:6px">Ca. ${np.minutes} Minuten. ${last ? 'Letztes Training: ' + esc(last.name) + ' ' + E.fmtRel(last.date) + '.' : 'Dein erstes Training mit dem neuen Plan.'}</p>`;
+      main = `<button class="btn block" data-a="session.start" data-plan="${np.id}">${ic('play')}${esc(np.name)} starten</button>${tuneBtn(np.id)}<p class="small muted" style="margin-top:6px">Ca. ${np.minutes} Minuten. ${last ? 'Letztes Training: ' + esc(last.name) + ' ' + E.fmtRel(last.date) + '.' : 'Dein erstes Training mit dem neuen Plan.'}</p>`;
     }
     const meta = `<span class="fold-badge" title="Krafttraining diese Woche">Kraft ${wc.gym} von ${g.gym}</span>`;
     const sum2 = `<span class="fs-line">${sum}</span><span class="fs-line">${proteinSum(d)}</span>`;
@@ -647,11 +651,18 @@
     if (du.diff === 0) return 'heute fällig';
     return 'fällig ' + E.fmtRel(du.date);
   }
+  // Discard a care reminder (2.20): skip this time or switch it off, chosen in a small dialog
+  function dropBtn(t) { return `<button class="btn sm ghost care-drop" data-a="care.drop" data-id="${t.id}" aria-label="${esc(t.name)} verwerfen">Verwerfen</button>`; }
   function checkRow(t, done, kind, d, meta, compact) {
     const metaCls = /seit/.test(meta) ? 'over' : /heute/.test(meta) ? 'due' : '';
     return `<li class="${done ? 'done' : ''}"><button class="check" data-a="care.done" data-id="${t.id}" data-d="${d}" aria-pressed="${done}" aria-label="${esc(t.name)} ${done ? 'erledigt' : 'abhaken'}">${ic('check')}</button>
       <div class="check-body"><div class="check-name">${esc(t.name)}</div>${meta ? `<div class="check-meta ${metaCls}">${esc(meta)}</div>` : ''}
-      ${t.how && !compact ? `<details class="how"><summary>Wie und womit</summary><p class="how-text">${esc(t.how)}</p>${t.with ? `<p class="how-with">Womit: ${esc(t.with)}</p>` : ''}</details>` : ''}</div></li>`;
+      ${t.how && !compact ? `<details class="how"><summary>Wie und womit</summary><p class="how-text">${esc(t.how)}</p>${t.with ? `<p class="how-with">Womit: ${esc(t.with)}</p>` : ''}</details>` : ''}</div>${kind === 'rhythm' && !done ? dropBtn(t) : ''}</li>`;
+  }
+  function careDropDialog(id) {
+    const t = S.grooming.tasks.find(x => x.id === id); if (!t) return;
+    openDialog(`${dlgHead(t.name + ' verwerfen')}<p class="how-text" style="margin-bottom:14px">Diesmal auslassen: Die Erinnerung verschwindet und kommt in ${t.every === 1 ? 'einem Tag' : t.every + ' Tagen'} wieder, ohne dass sie als erledigt zählt. Ausschalten: Die App erinnert gar nicht mehr daran. Unter Pflege schaltest du sie jederzeit wieder ein.</p>
+      <div class="sheet-foot"><button class="btn quiet" data-a="care.off" data-id="${t.id}">Nicht mehr erinnern</button><button class="btn" data-a="care.skip" data-id="${t.id}">Diesmal auslassen</button></div>`);
   }
   // ---------- Training ----------
   const trTabs = sub => `<nav class="tabs" aria-label="Training">${[['', 'Gym-Plan'], ['trainer', 'Trainer'], ['zuhause', 'Zuhause und Dehnen'], ['ernaehrung', 'Ernährung'], ['verlauf', 'Verlauf'], ['fortschritt', 'Fortschritt']].map(([k, l]) => `<a href="#/training${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
@@ -686,7 +697,7 @@
       return `<article class="plan-card"><div class="row" style="align-items:flex-start"><div class="grow"><h2 class="plan-name">${esc(p.name)}</h2><p class="plan-focus">${esc(p.focus)}, ca. ${p.minutes} Minuten</p></div>${p.id === next && !act ? '<span class="tag olive">als Nächstes</span>' : ''}</div>
         <ul class="ex-list">${lis}</ul>
         ${act ? '' : `<button class="btn sm ghost plan-add" data-a="plan.add" data-plan="${esc(p.id)}">${ic('plus')}Übung oder Gerät hinzufügen</button>`}
-        ${act ? (act.plan === p.id ? `<a class="btn block" href="#/training/session">Training fortsetzen</a>` : '') : `<button class="btn${p.id === next ? '' : ' quiet'} block" data-a="session.start" data-plan="${p.id}">${ic('play')}${esc(p.name)} starten</button>`}</article>`;
+        ${act ? (act.plan === p.id ? `<a class="btn block" href="#/training/session">Training fortsetzen</a>` : '') : `<button class="btn${p.id === next ? '' : ' quiet'} block" data-a="session.start" data-plan="${p.id}">${ic('play')}${esc(p.name)} starten</button>${tuneBtn(p.id)}`}</article>`;
     }).join('');
     const legend = `<div class="legend" style="margin:-8px 0 18px"><span><span class="sw" style="background:var(--c2)"></span>Haltung</span><span><span class="sw" style="background:var(--c1)"></span>Aufbau</span><span class="muted">Supersatz: die Übungen abwechselnd, Pause erst nach beiden.</span></div>`;
     const r = S.training.routines;
@@ -1146,7 +1157,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, November 2026. Zuletzt neu: der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute. Davor: dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist und die Zahl im Menü ergibt; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr. Davor: der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1430,9 +1441,10 @@
   function startSessionWith(p) {
     S.training.active = {
       id: uid('s'), plan: p.plan, name: p.name, date: E.today(), start: Date.now(), warm: {},
-      entries: p.items.filter(it => exById(it.ex)).map(it => { const ex = exById(it.ex); const sg = E.suggestion(S, ex); return { ex: it.ex, orig: it.ex, ss: it.ss || null, optional: !!it.optional, sugg: sg, sets: Array.from({ length: Math.max(1, ex.sets - (deloadNow() ? 1 : 0)) }, () => ({ kg: ex.type === 'time' ? 0 : sg.kg, reps: null, done: false })) }; })
+      entries: p.items.filter(it => exById(it.ex)).map(it => { const ex = exById(it.ex); const sg = E.suggestion(S, ex); return { ex: it.ex, orig: it.ex, ss: it.ss || null, optional: !!it.optional, sugg: sg, sets: Array.from({ length: Math.max(1, ex.sets - (deloadNow() ? 1 : 0) + (it.extra || 0)) }, () => ({ kg: ex.type === 'time' ? 0 : sg.kg, reps: null, done: false })) }; })
     };
     if (deloadNow()) S.training.active.deload = true;
+    if (p.tune) S.training.active.tune = p.tune;
     save(); location.hash = '#/training/session'; render();
   }
   function finishSession() {
@@ -1579,7 +1591,11 @@
     'protein.edit': el => { const d = el.dataset.d; ui.protDate = d; openDialog(`${dlgHead('Eiweiß am Tag korrigieren')}<label class="field"><span>Gramm insgesamt</span><input type="number" id="prot-in" min="0" value="${protTotal(d)}" autofocus></label><p class="hint" style="margin-top:6px">Die eingetragenen Lebensmittel bleiben; die App gleicht nur die Summe an.</p><div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="protein.set">Speichern</button></div>`); },
     'protein.set': () => { const d = ui.protDate, want = Math.max(0, +$('#prot-in').value || 0), logP = nlog(d).reduce((s2, e) => s2 + (e.p || 0), 0); S.training.protein[d] = Math.round((want - logP) * 10) / 10; if (!S.training.protein[d]) delete S.training.protein[d]; save(); closeDialog(); render(); },
     // care
-    'care.done': el => { const id = el.dataset.id, prev = S.grooming.last[id]; S.grooming.last[id] = el.dataset.d; save(); render(); const t = S.grooming.tasks.find(x => x.id === id); toast(t.name + ' erledigt', () => { if (prev) S.grooming.last[id] = prev; else delete S.grooming.last[id]; }); },
+    'care.done': el => { const id = el.dataset.id, prev = S.grooming.last[id], K = S.grooming.skip = S.grooming.skip || {}, pk = K[id]; S.grooming.last[id] = el.dataset.d; delete K[id]; save(); render(); const t = S.grooming.tasks.find(x => x.id === id); toast(t.name + ' erledigt', () => { if (prev) S.grooming.last[id] = prev; else delete S.grooming.last[id]; if (pk) K[id] = pk; }); },
+    'care.drop': el => careDropDialog(el.dataset.id),
+    'care.skip': el => { const id = el.dataset.id, t = S.grooming.tasks.find(x => x.id === id); if (!t) return; const K = S.grooming.skip = S.grooming.skip || {}, pk = K[id]; K[id] = E.today(); save(); closeDialog(); render(); toast(t.name + ' diesmal ausgelassen', () => { if (pk) K[id] = pk; else delete K[id]; }); },
+    'care.off': el => { const t = S.grooming.tasks.find(x => x.id === el.dataset.id); if (!t) return; t.off = true; save(); closeDialog(); render(); toast(t.name + ': keine Erinnerung mehr', () => { delete t.off; }); },
+    'care.on': el => { const t = S.grooming.tasks.find(x => x.id === el.dataset.id); if (!t) return; delete t.off; save(); render(); toast(t.name + ': Erinnerung wieder an'); },
     'shop': el => { const p = S.grooming.products.find(x => x.id === el.dataset.id); p.have = !p.have; save(); render(); },
     // settings
     'theme': el => { S.settings.theme = el.dataset.v; save(true); applyTheme(); render(); },
@@ -1612,7 +1628,7 @@
   const C = {
     'temp.set': el => { const v = el.value.trim(); if (v === '') delete S.wardrobe.tempOverride[el.dataset.d]; else S.wardrobe.tempOverride[el.dataset.d] = +v.replace(',', '.'); save(); render(); },
     'ex.swap': el => { const e = S.training.active.entries[+el.dataset.e]; const id = GY.ensure(S, el.value); if (!id || id === e.ex) return; const ex = exById(id); const sg = E.suggestion(S, ex); e.ex = id; e.sugg = sg; e.sets = Array.from({ length: ex.sets }, () => ({ kg: ex.type === 'time' ? 0 : sg.kg, reps: null, done: false })); save(); render(); },
-    'care.last': el => { if (el.value) S.grooming.last[el.dataset.id] = el.value; else delete S.grooming.last[el.dataset.id]; save(); render(); },
+    'care.last': el => { if (el.value) S.grooming.last[el.dataset.id] = el.value; else delete S.grooming.last[el.dataset.id]; if (S.grooming.skip) delete S.grooming.skip[el.dataset.id]; save(); render(); },
     'care.every': el => { const t = S.grooming.tasks.find(x => x.id === el.dataset.id); t.every = Math.max(1, +el.value || t.every); save(); render(); },
     'week': el => { S.settings.week[el.dataset.i] = el.value; save(); render(); },
     'cold': el => { S.settings.coldSensitive = el.checked; save(); render(); },

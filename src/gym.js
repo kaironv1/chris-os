@@ -283,6 +283,44 @@
     return parts.join(', ') + '.';
   }
 
+  // ---------- Muscles before a session (2.20) ----------
+  // Pure: the plan's items for today. off = muscles to leave out (exercises whose main muscle it is drop away),
+  // focus = muscles for more work (up to two exercises with that main muscle get a set more, otherwise a fitting
+  // exercise from library or catalog is added at the end). Leaving out wins over more. The plan itself stays as it is.
+  function tune(S, items, opts) {
+    opts = opts || {};
+    const off = new Set(opts.off || []), focus = (opts.focus || []).filter(k => !off.has(k));
+    const today = opts.today || E.today(), lib = S.training.exercises;
+    const exOf = id => lib[id] || (isCatId(id) ? CAT_BY_KEY[id.slice(2)] : null);
+    const mainOf = id => musclesOf(exOf(id)).p[0];
+    const dropped = [], added = [], boosted = [];
+    let out = items.filter(it => { const keep = !off.has(mainOf(it.ex)); if (!keep) dropped.push(it.ex); return keep; }).map(it => Object.assign({}, it));
+    // A superset partner left alone becomes a normal exercise
+    const ssN = {}; out.forEach(it => { if (it.ss) ssN[it.ss] = (ssN[it.ss] || 0) + 1; });
+    out.forEach(it => { if (it.ss && ssN[it.ss] < 2) delete it.ss; });
+    const lastUse = {};
+    for (const s of S.training.sessions || []) for (const e of s.entries || []) if (!lastUse[e.ex] || lastUse[e.ex] < s.date) lastUse[e.ex] = s.date;
+    const declined = new Set([].concat(...Object.values(((S.coach || {}).declinedAlt) || {})));
+    for (const k of focus) {
+      const mine = out.filter(it => mainOf(it.ex) === k).slice(0, 2);
+      if (mine.length) { mine.forEach(it => { it.extra = 1; boosted.push(it.ex); }); continue; }
+      const have = new Set(out.map(it => it.ex));
+      const cand = entries(S, {}).filter(c => !have.has(c.id) && !String(c.id).startsWith('h_') && c.muscles.p.includes(k) && !c.muscles.p.some(m => off.has(m)))
+        .map(c => {
+          let sc = 0;
+          if (c.lib) sc += 3;
+          if (c.muscles.p[0] === k) sc += 2;
+          if (c.muscles.p.length === 1) sc += 1;
+          if (lastUse[c.id] && E.diffDays(lastUse[c.id], today) <= 84) sc += 1;
+          if (declined.has(c.id)) sc -= 10;
+          return { c, sc };
+        })
+        .sort((a, b) => b.sc - a.sc || (a.c.name < b.c.name ? -1 : 1));
+      if (cand.length) { out.push({ ex: cand[0].c.id, added: true }); added.push(cand[0].c.id); }
+    }
+    return { items: out, dropped, added, boosted };
+  }
+
   // ---------- Trainer tips ----------
   const SMALL = ['schulter', 'hschulter', 'bizeps', 'trizeps', 'waden'];
   function tips(S, today, ctx) {
@@ -739,7 +777,7 @@
   }
 
   const api = { MUSCLES, MUSCLE_NAME, POSTURE, VOL, musclesOf, kindOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
-    planAdd, planReplace, planRemove, planMove, inPlans, history, volume, volState, alternatives, tips, weightTrend,
+    planAdd, planReplace, planRemove, planMove, inPlans, tune, history, volume, volState, alternatives, tips, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

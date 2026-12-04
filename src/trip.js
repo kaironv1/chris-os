@@ -161,7 +161,7 @@
     care.push({ key: 'x:zahn', name: 'Zahnbürste und Zahnpasta', n: 1 });
     const tools = new Map();
     for (const task of (S.grooming.tasks || [])) {
-      if (task.slot !== 'rhythmus' || !task.with) continue;
+      if (task.slot !== 'rhythmus' || !task.with || task.off) continue;
       const d = E.due(S, task, t.from);
       if (d.date && d.date <= t.to && (d.date >= t.from || d.diff < 0)) (tools.get(task.with) || tools.set(task.with, []).get(task.with)).push(task.name);
     }

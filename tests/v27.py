@@ -177,6 +177,7 @@ async def main():
         det = await pg.inner_text('#view .panel:has(.tr-det)')
         assert 'Wenig Schlaf (unter 6,5 h)' in det, det
         assert await overflow(pg, 390), 'Verläufe ragt nicht heraus'
+        await pg.locator('.chart[data-id="trmx"]').scroll_into_view_if_needed(); await pg.wait_for_timeout(100)
         box = await pg.locator('.chart[data-id="trmx"]').bounding_box()
         await pg.mouse.move(box['x'] + box['width'] - 4, box['y'] + 10); await pg.wait_for_timeout(100)
         tip = await pg.inner_text('.chart[data-id="trmx"] .tip')
@@ -202,6 +203,7 @@ async def main():
             await pg.evaluate(SYNTH); await pg.wait_for_timeout(300)
             await pg.screenshot(path=str(SHOT / f'n_verlauf_pc{"_dunkel" if dark else ""}.png'), full_page=True)
             st = pg.locator('.chart[data-id="trst"]')
+            await st.scroll_into_view_if_needed(); await pg.wait_for_timeout(100)
             bb = await st.bounding_box()
             await pg.mouse.move(bb['x'] + bb['width'] * 0.8, bb['y'] + 40); await pg.wait_for_timeout(100)
             t2 = await pg.inner_text('.chart[data-id="trst"] .tip')

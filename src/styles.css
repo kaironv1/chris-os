@@ -1137,3 +1137,20 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
 .eff-prev { flex-basis: 100%; }
 .hold-btn { height: 30px; padding: 0 9px; font-size: 13px; white-space: nowrap; }
 .hold-btn.over { background: var(--olive); color: var(--surface); border-color: var(--olive); }
+/* ---------- Open items on Gesundheit, discarding care reminders (2.20) ---------- */
+.health-open { margin: 0 0 16px; border-left: 3px solid var(--cognac); }
+.health-open .checklist li { align-items: center; flex-wrap: wrap; }
+.health-open .check-body, .checklist li .check-body { min-width: 0; }
+.checklist li .care-drop, .checklist li > .btn.sm { flex-shrink: 0; }
+.care-drop-row { margin-top: 6px; }
+.care-off { margin: 4px 0 8px; }
+.care-off > summary { cursor: pointer; font-size: 14px; color: var(--ink2); padding: 6px 0; }
+/* ---------- Muscles before a session (2.20) ---------- */
+.tune-btn { margin-top: 8px; }
+.tune-list { display: grid; gap: 6px; margin-bottom: 14px; }
+.tune-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.tune-m { font-weight: 560; min-width: 0; }
+.tune-row .seg button { padding: 0 9px; }
+.tune-line { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+.tune-line svg { flex-shrink: 0; width: 16px; height: 16px; }
+@media (max-width: 380px) { .tune-row .seg button { padding: 0 7px; font-size: 13px; } }

@@ -181,7 +181,10 @@
     const out = [];
     for (const m of S.health.meds) {
       if (!medActive(m, d)) continue;
-      for (const t of m.times) out.push({ m, t, done: !!(((S.health.intake[d] || {})[m.id] || {})[t]) });
+      for (const t of m.times) {
+        const skip = !!((((S.health.medSkip || {})[d] || {})[m.id] || {})[t]);
+        out.push({ m, t, skip, done: skip || !!(((S.health.intake[d] || {})[m.id] || {})[t]) });
+      }
     }
     return out.sort((a, b) => a.t < b.t ? -1 : 1);
   }
@@ -190,10 +193,26 @@
   const vsOpen = d => S.health.vorsorge.map(v => ({ v, du: H.vorsorgeDue(S, v, d) })).filter(x => x.du.state === 'faellig' && !(x.v.snooze && x.v.snooze > d));
   const fuOpen = d => (S.health.followups || []).filter(f => !f.done && f.by <= E.addDays(d, 7));
   // Menu numbers: exactly the items that can be ticked off in the reminders. Medicines count from their time on.
-  function openCounts(d) {
+  // What is open on Gesundheit (2.20): medicines from their time on, not taken and not skipped, due check-ups, follow-ups
+  function healthOpen(d) {
     const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    const meds = d === E.today() ? medsDue(d).filter(x => !x.done && x.t <= hm).length : 0;
-    return { pflege: E.dueList(S, d).length, gesundheit: meds + vsOpen(d).length + fuOpen(d).length };
+    const meds = d === E.today() ? medsDue(d).filter(x => !x.done && x.t <= hm) : [];
+    return { meds, vs: vsOpen(d), fu: fuOpen(d) };
+  }
+  function openCounts(d) {
+    const o = healthOpen(d);
+    return { pflege: E.dueList(S, d).length, gesundheit: o.meds.length + o.vs.length + o.fu.length };
+  }
+  // The box above the tabs: exactly what the number in the menu counts, each with a way to settle it
+  function healthOpenBox(d) {
+    const o = healthOpen(d), n = o.meds.length + o.vs.length + o.fu.length;
+    if (!n) return '';
+    const rows = [
+      ...o.meds.map(x => `<li><button class="check" data-a="med.take" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-pressed="false" aria-label="${esc(x.m.name)} um ${x.t} genommen">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.m.name)} <span class="muted num">${x.t}</span></div><div class="check-meta">Medikament, heute noch nicht abgehakt</div></div><button class="btn sm ghost" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-label="${esc(x.m.name)} um ${x.t} heute auslassen">Auslassen</button></li>`),
+      ...o.vs.map(x => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(x.v.name)}</div><div class="check-meta over">Vorsorge, fällig seit ${E.fmtDate(x.du.date)}</div></div><button class="btn sm ghost" data-a="vs.snooze" data-id="${x.v.id}" aria-label="${esc(x.v.name)} in vier Wochen wieder anzeigen">Später</button><button class="btn sm quiet" data-a="vs.done" data-id="${x.v.id}" aria-label="${esc(x.v.name)} erledigt">Erledigt</button></li>`),
+      ...o.fu.map(f => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(f.text)}</div><div class="check-meta">Rückfrage, bis ${E.fmtDate(f.by)}</div></div><button class="btn sm quiet" data-a="fu.done" data-id="${f.id}" aria-label="${esc(f.text)} erledigt">Erledigt</button></li>`)
+    ];
+    return `<section class="panel health-open" id="health-open" aria-label="Noch offen"><div class="sec-head"><h2 class="sec-title">Noch offen</h2><span class="sec-meta">Das zählt die ${n} im Menü</span></div><ul class="checklist">${rows.join('')}</ul></section>`;
   }
   function remindersToday(d) {
     const meds = medsDue(d);
@@ -212,7 +231,7 @@
   function remindersBody(d, meds, care, vs, appts, fu, n, uv) {
     let html = '';
     if (uv != null && uv >= 3) html += `<div class="warn-mini wp-warn" style="margin:2px 0 6px">${ic('sun')}<div><b>UV-Index ${uv}:</b> Sonnenschutz auf Gesicht, Ohren und Kopf.</div></div>`;
-    if (meds.length) html += `<h3 class="mini-h">Medikamente</h3><ul class="checklist">${meds.map(x => `<li class="${x.done ? 'done' : ''}"><button class="check" data-a="med.take" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-pressed="${x.done}" aria-label="${esc(x.m.name)} um ${x.t}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.m.name)} <span class="muted num">${x.t}</span></div><div class="check-meta">${esc([x.m.dose, x.m.note].filter(Boolean).join(', '))}</div></div></li>`).join('')}</ul>`;
+    if (meds.length) html += `<h3 class="mini-h">Medikamente</h3><ul class="checklist">${meds.map(x => `<li class="${x.done ? 'done' : ''}"><button class="check" data-a="med.take" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-pressed="${x.done}" aria-label="${esc(x.m.name)} um ${x.t}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.m.name)} <span class="muted num">${x.t}</span></div><div class="check-meta">${esc([x.skip ? 'heute ausgelassen' : '', x.m.dose, x.m.note].filter(Boolean).join(', '))}</div></div>${x.done ? '' : `<button class="btn sm ghost" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-label="${esc(x.m.name)} um ${x.t} heute auslassen">Auslassen</button>`}</li>`).join('')}</ul>`;
     if (appts.length) html += `<h3 class="mini-h">Termine</h3><ul class="checklist">${appts.map(a => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--denim)">${ic('doc')}</span><div class="check-body"><div class="check-name">${esc(docName(a.doc))}</div><div class="check-meta">${E.fmtRel(a.date)}${a.time ? ', ' + a.time + ' Uhr' : ''}${a.reason ? ', ' + esc(a.reason) : ''}</div></div></li>`).join('')}</ul>`;
     if (care.length) html += `<h3 class="mini-h">Pflege</h3><ul class="checklist">${care.map(x => checkRow(x.t, false, 'rhythm', d, dueText(x.d))).join('')}</ul>`;
     if (vs.length || fu.length) html += `<h3 class="mini-h">Beim Arzt zu erledigen</h3><ul class="checklist">${vs.map(x => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(x.v.name)}</div><div class="check-meta over">fällig seit ${E.fmtDate(x.du.date)}, <a href="#/gesundheit/aerzte">planen</a></div></div><button class="btn sm ghost" data-a="vs.snooze" data-id="${x.v.id}" aria-label="${esc(x.v.name)} in vier Wochen wieder anzeigen">Später</button><button class="btn sm quiet" data-a="vs.done" data-id="${x.v.id}" aria-label="${esc(x.v.name)} erledigt">Erledigt</button></li>`).join('')}${fu.map(f => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(f.text)}</div><div class="check-meta">bis ${E.fmtDate(f.by)}</div></div><button class="btn sm quiet" data-a="fu.done" data-id="${f.id}">Erledigt</button></li>`).join('')}</ul>`;
@@ -235,7 +254,7 @@
     else if (sub === 'medikamente') body = viewMeds();
     else if (sub === 'bericht') body = viewReport();
     else body = viewCheckin();
-    return `<div class="page">${head}${tabs}${body}<p class="small muted" style="margin-top:28px">Die Hinweise ersetzen keine ärztliche Beratung. Bei Atemnot, Brustschmerz oder sehr hohem Fieber: Praxis oder ärztlicher Bereitschaftsdienst 116 117, im Notfall 112.</p></div>`;
+    return `<div class="page">${head}${healthOpenBox(E.today())}${tabs}${body}<p class="small muted" style="margin-top:28px">Die Hinweise ersetzen keine ärztliche Beratung. Bei Atemnot, Brustschmerz oder sehr hohem Fieber: Praxis oder ärztlicher Bereitschaftsdienst 116 117, im Notfall 112.</p></div>`;
   }
 
   // Earliest day for entries after the fact; anything before is most likely a typo in the year
@@ -726,22 +745,28 @@
   // ---------- Pflege: reminders + routine ----------
   function viewCare() {
     const d = E.today();
-    const rh = S.grooming.tasks.map(t => ({ t, du: E.due(S, t, d) })).sort((a, b) => (a.du.diff == null ? -999 : a.du.diff) - (b.du.diff == null ? -999 : b.du.diff));
+    const all = S.grooming.tasks.map(t => ({ t, du: E.due(S, t, d) }));
+    const off = all.filter(x => x.t.off), rh = all.filter(x => !x.t.off).sort((a, b) => (a.du.diff == null ? -999 : a.du.diff) - (b.du.diff == null ? -999 : b.du.diff));
     const showHint = !S.meta.dismissed.careStart && E.diffDays(S.meta.setup || d, d) < 21;
+    const isDue = du => du.state === 'overdue' || du.state === 'today';
+    const skipTxt = t => { const k = (S.grooming.skip || {})[t.id]; return k && (!S.grooming.last[t.id] || k > S.grooming.last[t.id]) ? ', ausgelassen ' + E.fmtRel(k) : ''; };
     const row = ({ t, du }) => `<li><button class="check" data-a="care.done" data-id="${t.id}" data-d="${d}" aria-pressed="false" aria-label="${esc(t.name)} heute erledigt">${ic('check')}</button>
       <div class="check-body"><div class="row" style="align-items:baseline"><div class="check-name grow">${esc(t.name)}</div><span class="small muted">${E.everyText(t.every)}${t.weekend ? ', am Wochenende' : ''}</span></div>
-      <div class="check-meta ${du.state === 'overdue' ? 'over' : du.state === 'today' ? 'due' : ''}">${dueText(du)}${S.grooming.last[t.id] ? ', zuletzt ' + E.fmtRel(S.grooming.last[t.id]) : ''}</div>
+      <div class="check-meta ${du.state === 'overdue' ? 'over' : du.state === 'today' ? 'due' : ''}">${dueText(du)}${S.grooming.last[t.id] ? ', zuletzt ' + E.fmtRel(S.grooming.last[t.id]) : ''}${skipTxt(t)}</div>
+      ${isDue(du) ? `<div class="care-drop-row">${dropBtn(t)}</div>` : ''}
       <details class="how"><summary>Wie und womit, Datum ändern</summary><p class="how-text">${esc(t.how)}</p>${t.with ? `<p class="how-with">Womit: ${esc(t.with)}</p>` : ''}
         <div class="row wrap" style="margin-top:10px"><label class="small ink2">Zuletzt erledigt <input type="date" class="inline-num" style="width:auto;padding:0 8px" value="${S.grooming.last[t.id] || ''}" data-c="care.last" data-id="${t.id}"></label>
         <label class="small ink2">Rhythmus in Tagen <input type="number" class="inline-num" min="1" value="${t.every}" data-c="care.every" data-id="${t.id}"></label>
-        ${t.custom ? `<button class="btn sm ghost" data-a="care.del" data-id="${t.id}">${ic('trash')}Entfernen</button>` : ''}</div></details></div></li>`;
+        ${t.custom ? `<button class="btn sm ghost" data-a="care.del" data-id="${t.id}">${ic('trash')}Entfernen</button>` : ''}<button class="btn sm ghost" data-a="care.off" data-id="${t.id}">Nicht mehr erinnern</button></div></details></div></li>`;
+    const offRow = ({ t }) => `<li><div class="check-body"><div class="check-name">${esc(t.name)}</div><div class="check-meta">${E.everyText(t.every)}, ausgeschaltet</div></div><button class="btn sm quiet" data-a="care.on" data-id="${t.id}" aria-label="${esc(t.name)} wieder erinnern">Wieder erinnern</button></li>`;
     const R = S.grooming.routine;
-    const due = rh.filter(x => x.du.state === 'overdue' || x.du.state === 'today');
+    const due = rh.filter(x => isDue(x.du));
     return `${showHint ? `<div class="note info" style="margin-bottom:18px">${ic('info')}<div class="grow">Die Startdaten sind geschätzt, damit nicht alles am ersten Tag fällig ist. Hake ab, was du zuletzt gemacht hast, oder trag das Datum in den Details ein.</div><button class="icon-btn" data-a="dismiss" data-k="careStart" aria-label="Hinweis schließen">${ic('x')}</button></div>` : ''}
       <div class="two-col care-cols">
         <div class="panel" style="padding-bottom:8px"><div class="sec-head"><h2 class="sec-title">Erinnerungen im Rhythmus</h2><span class="sec-meta">${due.length ? due.length + ' fällig' : 'nichts fällig'}</span></div>
           <p class="small muted" style="margin:-4px 0 4px">Abhaken, wenn erledigt. Dann startet der Rhythmus neu.</p>
           <ul class="checklist">${rh.map(row).join('')}</ul>
+          ${off.length ? `<details class="care-off"><summary>Ausgeschaltet (${off.length})</summary><p class="small muted" style="margin:4px 0 2px">Daran erinnert die App nicht mehr, auch nicht im Menü, auf Heute oder in der Packliste.</p><ul class="checklist">${off.map(offRow).join('')}</ul></details>` : ''}
           <div class="row wrap" style="margin:10px 0 8px"><button class="btn sm quiet" data-a="care.new">${ic('plus')}Eigene Erinnerung</button><button class="btn sm ghost" data-a="care.icsOpen">${ic('cal')}In den Kalender</button></div></div>
         <div>
           <div class="panel"><div class="sec-head"><h2 class="sec-title">Deine Routine</h2><button class="btn sm ghost" data-a="routine.editOpen">${ic('edit')}Ändern</button></div>
@@ -756,7 +781,7 @@
   }
   function careIcsDialog() {
     openDialog(`${dlgHead('Pflege-Erinnerungen in den Kalender')}<p class="how-text" style="margin-bottom:12px">Für jede gewählte Aufgabe entsteht eine Terminserie im festen Rhythmus, ab dem nächsten Fälligkeitstag. Der Kalender auf PC und Handy erinnert dich dann um 9 Uhr, auch wenn diese App zu ist. Er weiß allerdings nicht, wann du etwas früher erledigt hast.</p>
-      <ul class="checklist" id="care-ics">${S.grooming.tasks.map(t => `<li><label class="toggle grow"><input type="checkbox" value="${t.id}"${t.every >= 14 ? ' checked' : ''}><span><span class="check-name">${esc(t.name)}</span> <span class="small muted">${E.everyText(t.every)}${t.weekend ? ', samstags' : ''}</span></span></label></li>`).join('')}</ul>
+      <ul class="checklist" id="care-ics">${S.grooming.tasks.filter(t => !t.off).map(t => `<li><label class="toggle grow"><input type="checkbox" value="${t.id}"${t.every >= 14 ? ' checked' : ''}><span><span class="check-name">${esc(t.name)}</span> <span class="small muted">${E.everyText(t.every)}${t.weekend ? ', samstags' : ''}</span></span></label></li>`).join('')}</ul>
       <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="care.icsSave">${ic('download')}Kalender-Datei speichern</button></div>`);
   }
   function careNewDialog() {
@@ -861,7 +886,18 @@
     // Due check-ups from Heute (2.17): done today, or shown again in four weeks
     'vs.done': el => { const v = S.health.vorsorge.find(x => x.id === el.dataset.id); if (!v) return; const prev = [v.last, v.snooze, v.est]; v.last = E.today(); delete v.snooze; delete v.est; save(); render(); toast(v.name + ' als erledigt eingetragen (heute). Das Datum änderst du unter Ärzte und Vorsorge.', () => { v.last = prev[0]; if (prev[1]) v.snooze = prev[1]; if (prev[2]) v.est = prev[2]; }); },
     'vs.snooze': el => { const v = S.health.vorsorge.find(x => x.id === el.dataset.id); if (!v) return; v.snooze = E.addDays(E.today(), 28); save(); render(); toast(v.name + ': Erinnerung in vier Wochen wieder', () => { delete v.snooze; }); },
-    'med.take': el => { const d = el.dataset.d, id = el.dataset.id, t = el.dataset.t; const I0 = S.health.intake; I0[d] = I0[d] || {}; I0[d][id] = I0[d][id] || {}; if (I0[d][id][t]) delete I0[d][id][t]; else I0[d][id][t] = Date.now(); save(); render(); },
+    'med.take': el => {
+      const d = el.dataset.d, id = el.dataset.id, t = el.dataset.t; const I0 = S.health.intake;
+      const K = ((S.health.medSkip || {})[d] || {})[id];
+      if (K && K[t]) { delete K[t]; save(); render(); return; } // a skipped dose: tapping undoes the skip
+      I0[d] = I0[d] || {}; I0[d][id] = I0[d][id] || {}; if (I0[d][id][t]) delete I0[d][id][t]; else I0[d][id][t] = Date.now(); save(); render();
+    },
+    // Skip one dose today (2.20): counts as settled, nothing is recorded as taken
+    'med.skip': el => {
+      const d = el.dataset.d, id = el.dataset.id, t = el.dataset.t, m = S.health.meds.find(x => x.id === id); if (!m) return;
+      const K = S.health.medSkip = S.health.medSkip || {}; K[d] = K[d] || {}; K[d][id] = K[d][id] || {}; K[d][id][t] = Date.now();
+      save(); render(); toast(m.name + ' um ' + t + ' heute ausgelassen', () => { delete K[d][id][t]; });
+    },
     // calendar files
     'ics.appt': el => { const a = S.health.appts.find(x => x.id === el.dataset.id); download('termin-' + a.date + '.ics', H.ics([{ uid: a.id, date: a.date, time: a.time || '09:00', minutes: 45, title: 'Arzttermin: ' + docName(a.doc), desc: a.reason || '', alarms: ['-P1D', '-PT2H'] }]), 'text/calendar'); },
     'ics.vs': el => {
@@ -895,7 +931,7 @@
       const t = E.today();
       const ids = [...document.querySelectorAll('#care-ics input:checked')].map(x => x.value);
       if (!ids.length) { toast('Bitte mindestens eine Aufgabe wählen.'); return; }
-      const evs = S.grooming.tasks.filter(task => ids.includes(task.id)).map(task => {
+      const evs = S.grooming.tasks.filter(task => ids.includes(task.id) && !task.off).map(task => {
         const du = E.due(S, task, t); let date = du.date && du.date >= t ? du.date : t;
         if (task.weekend) while (E.weekday(date) !== 6) date = E.addDays(date, 1);
         return { uid: 'care-' + task.id, date, allDay: true, title: 'Pflege: ' + task.name, desc: [task.how, task.with ? 'Womit: ' + task.with : ''].filter(Boolean).join(' '), rrule: task.weekend ? 'FREQ=WEEKLY;BYDAY=SA' : 'FREQ=DAILY;INTERVAL=' + task.every, alarms: ['PT9H'] };

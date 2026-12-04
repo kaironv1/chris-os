@@ -135,6 +135,7 @@
   }
   function sessionTools(a) {
     const out = [];
+    if (a.tune) out.push(tuneLine(a));
     if (a.deload) out.push(`<div class="note info" style="margin-bottom:12px">${ic('info')}<div class="grow"><b>Leichte Woche:</b> je Übung ein Satz weniger, 3 bis 4 Wiederholungen Reserve.</div></div>`);
     const N = typeof Notification !== 'undefined' ? Notification : null;
     if (N && N.permission === 'default' && !(coach().restAsked)) out.push(`<div class="note info" style="margin-bottom:12px">${ic('timer')}<div class="grow">Soll dein Handy klingeln oder vibrieren, wenn die Pause vorbei ist, auch bei gesperrtem Bildschirm?</div><button class="btn sm" data-a="rest.allow">Erlauben</button><button class="icon-btn" data-a="rest.noask" aria-label="Nicht mehr fragen">${ic('x')}</button></div>`);
@@ -451,6 +452,50 @@
     S.training.plans.forEach(p => p.items.forEach((it, i) => { if (it.ex === from && GY.planReplace(S, p.id, i, to)) n++; }));
     return n;
   }
+  // ---------- Muscles before a session (2.20) ----------
+  // Leave out muscle groups or train some more, only for this session; the plan stays as it is.
+  ui.tune = null;
+  const TUNE_OPTS = [['n', 'Normal'], ['off', 'Auslassen'], ['more', 'Mehr']];
+  const mNames = ks => ks.map(k => GY.MUSCLE_NAME[k]).join(', ');
+  function tuneBtn(planId) { return `<button class="btn sm ghost block tune-btn" data-a="tune.open" data-plan="${esc(planId)}">${ic('edit')}Muskeln anpassen</button>`; }
+  function tuneLine(a) {
+    const t = a.tune || {}, off = t.off || [], more = (t.focus || []).filter(k => !off.includes(k));
+    if (!off.length && !more.length) return '';
+    const parts = [off.length ? 'ohne ' + mNames(off) : '', more.length ? 'mehr ' + mNames(more) : ''].filter(Boolean);
+    return `<p class="tune-line small ink2">${ic('info')}<span>Heute ${esc(parts.join('; '))}.</span></p>`;
+  }
+  function tuneDialog() {
+    const T = ui.tune, p = S.training.plans.find(x => x.id === T.plan); if (!p) return;
+    const r = GY.tune(S, p.items, { off: T.off, focus: T.focus, today: E.today() });
+    const val = k => T.off.includes(k) ? 'off' : T.focus.includes(k) ? 'more' : 'n';
+    const rows = GY.MUSCLES.map(([k, l]) => `<div class="tune-row"><span class="tune-m">${esc(l)}</span><div class="seg sm" role="group" aria-label="${esc(l)}">${TUNE_OPTS.map(([v, t]) => `<button data-a="tune.set" data-k="${k}" data-v="${v}" aria-pressed="${val(k) === v}">${t}</button>`).join('')}</div></div>`).join('');
+    const prev = r.items.length ? `<ul class="plain-list">${r.items.map(it => { const ex = exById(it.ex); const n = (ex ? ex.sets : 3) + (it.extra || 0); return `<li>${esc(exName(it.ex))} <span class="muted num">${n} Sätze</span>${it.extra ? ' <span class="tag olive">ein Satz mehr</span>' : ''}${it.added ? ' <span class="tag olive">neu dazu</span>' : ''}</li>`; }).join('')}</ul>` : '<p class="small over">Es bleibt keine Übung übrig. Lass mindestens eine Muskelgruppe drin.</p>';
+    const gone = r.dropped.length ? `<p class="small muted" style="margin-top:6px">Fällt heute weg: ${esc(r.dropped.map(exName).join(', '))}.</p>` : '';
+    openDialog(`${dlgHead('Muskeln anpassen: ' + p.name)}<p class="how-text" style="margin-bottom:10px">Nur für dieses Training. Auslassen nimmt die Übungen heraus, die vor allem diesen Muskel trainieren. Mehr gibt bis zu zwei passenden Übungen einen Satz dazu oder nimmt eine passende Übung neu auf. Dein Plan bleibt, wie er ist.</p>
+      <div class="tune-list">${rows}</div>
+      <h3 class="mini-h">So sieht das Training heute aus</h3><div id="tune-prev">${prev}${gone}</div>
+      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="tune.go"${r.items.length ? '' : ' disabled'}>${ic('play')}So starten</button></div>`);
+  }
+  Object.assign(A, {
+    'tune.open': el => { if (S.training.active) { location.hash = '#/training/session'; return; } ui.tune = { plan: el.dataset.plan, off: [], focus: [] }; tuneDialog(); },
+    'tune.set': el => {
+      const T = ui.tune; if (!T) return; const k = el.dataset.k, v = el.dataset.v;
+      T.off = T.off.filter(x => x !== k); T.focus = T.focus.filter(x => x !== k);
+      if (v === 'off') T.off.push(k); else if (v === 'more') T.focus.push(k);
+      const d = $('#dlg'), inner = d.querySelector('.sheet-inner'), y = [d.scrollTop, inner ? inner.scrollTop : 0];
+      tuneDialog();
+      const inner2 = d.querySelector('.sheet-inner'); d.scrollTop = y[0]; if (inner2) inner2.scrollTop = y[1];
+      const b = d.querySelector(`[data-a="tune.set"][data-k="${k}"][data-v="${v}"]`); if (b) b.focus({ preventScroll: true });
+    },
+    'tune.go': () => {
+      const T = ui.tune; if (!T || S.training.active) return; const p = S.training.plans.find(x => x.id === T.plan); if (!p) return;
+      const r = GY.tune(S, p.items, { off: T.off, focus: T.focus, today: E.today() }); if (!r.items.length) return;
+      r.items.forEach(it => { if (it.added) GY.ensure(S, it.ex); });
+      const tune = (T.off.length || T.focus.length) ? { off: T.off.slice(), focus: T.focus.filter(k => !T.off.includes(k)) } : null;
+      ui.tune = null; closeDialog();
+      startSessionWith({ plan: p.id, name: p.name, items: r.items, tune });
+    }
+  });
   Object.assign(A, {
     'plan.add': el => pickerDialog('add', el.dataset.plan),
     'ex.replace': () => { const c = ui.exCtx; if (c) pickerDialog('replace', c.plan, c.i); },

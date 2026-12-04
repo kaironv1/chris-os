@@ -448,7 +448,10 @@
   }
   function nextWeekend(d) { while (weekday(d) !== 6 && weekday(d) !== 0) d = addDays(d, 1); return d; }
   function due(S, t, date) {
-    const last = S.grooming.last[t.id];
+    if (t.off) return { state: 'off', diff: null, date: null };
+    // Skipped once (2.20): the rhythm runs on from the day of skipping, nothing counts as done
+    const done = S.grooming.last[t.id], skip = (S.grooming.skip || {})[t.id];
+    const last = done && skip ? (skip > done ? skip : done) : done || skip;
     if (!last) return { state: 'unknown', diff: null, date: null };
     let d = addDays(last, t.every);
     if (t.weekend) d = nextWeekend(addDays(last, t.every - 1));
@@ -456,7 +459,7 @@
     return { date: d, diff, state: diff < 0 ? 'overdue' : diff === 0 ? 'today' : diff <= 2 ? 'soon' : 'ok' };
   }
   function dueList(S, date) {
-    return S.grooming.tasks.filter(t => t.slot === 'rhythmus' || t.slot === 'vorsorge')
+    return S.grooming.tasks.filter(t => (t.slot === 'rhythmus' || t.slot === 'vorsorge') && !t.off)
       .map(t => ({ t, d: due(S, t, date) }))
       .filter(x => x.d.state === 'overdue' || x.d.state === 'today')
       .sort((a, b) => a.d.diff - b.d.diff);

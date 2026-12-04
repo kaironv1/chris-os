@@ -83,7 +83,7 @@ async def main():
         t = await pg.inner_text(SEC)
         assert 'Vormonat' not in t and 'verglichen' not in t, t
         await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_timeout(300)
-        assert 'Zuletzt neu: der Monatsrückblick' in await pg.inner_text('[data-a="about.tap"]')
+        assert 'der Monatsrückblick, die ersten fünf Tage' in await pg.inner_text('[data-a="about.tap"]')
         assert not errs, errs
         await b.close()
     print('v218: alles grün')

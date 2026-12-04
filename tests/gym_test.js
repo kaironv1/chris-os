@@ -215,4 +215,29 @@ ok(G.tips(S, TODAY, {}).some(t => t.id === 'aicheck:2026-10-25'), 'sechs Trainin
 S.coach.declined['aicheck:2026-10-25'] = TODAY;
 ok(!G.tips(S, TODAY, {}).some(t => t.kind === 'ai'), 'abgelehnt');
 
+// 14. Muskeln vor dem Training (2.20): auslassen, mehr, Supersatz, neue Übung, Plan bleibt
+S = state();
+const PB = S.training.plans.find(p => p.id === 'B'), before = JSON.stringify(PB.items);
+let tu = G.tune(S, PB.items, { off: ['bizeps'], focus: [], today: TODAY });
+ok(!tu.items.some(it => it.ex === 'bicep') && tu.items.length === PB.items.length - 1, 'Bizeps fällt weg');
+eq(tu.dropped, ['bicep']);
+ok(!tu.items.find(it => it.ex === 'tricep').ss, 'allein gebliebener Supersatz-Partner wird normal');
+eq(tu.items.find(it => it.ex === 'revfly').ss, 'B1');
+eq(JSON.stringify(PB.items), before, 'Plan unverändert');
+tu = G.tune(S, PB.items, { focus: ['hschulter'], today: TODAY });
+eq(tu.items.filter(it => it.extra).map(it => it.ex), ['revfly', 'extrot']);
+eq([tu.added, tu.boosted.length], [[], 2]);
+tu = G.tune(S, PB.items, { focus: ['brust'], today: TODAY });
+const nb = tu.items[tu.items.length - 1];
+ok(nb.added && G.musclesOf(S.training.exercises[nb.ex] || G.CATALOG.find(c => G.catId(c.key) === nb.ex)).p.includes('brust'), 'Brust-Übung neu dazu');
+eq(tu.added, [nb.ex]);
+eq(nb.ex, 'chestpress', 'Bibliothek vor Katalog');
+tu = G.tune(S, PB.items, { off: ['brust'], focus: ['brust'], today: TODAY });
+eq(tu.added, [], 'Auslassen gewinnt über Mehr');
+S.coach.declinedAlt.x = ['chestpress'];
+tu = G.tune(S, PB.items, { focus: ['brust'], today: TODAY });
+ok(tu.added.length === 1 && tu.added[0] !== 'chestpress', 'abgelehnte Übung kommt nach hinten');
+const allM = G.MUSCLES.map(m => m[0]);
+eq(G.tune(S, PB.items, { off: allM, today: TODAY }).items, [], 'alles ausgelassen');
+
 console.log('gym_test: ' + n + ' Prüfungen grün');
