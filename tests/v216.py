@@ -74,9 +74,10 @@ async def checkin(p):
     await pg.goto(URL + '#/heute'); await pg.wait_for_selector(FOLD)
     await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector(FOLD)
 
-    # 1. Heute um 8:30: Morgens ist gewählt, Kopfschmerzen landen dort
-    assert await pg.eval_on_selector_all(f'{FOLD} .tzseg button', 'els => els.map(e => e.textContent)') == ['Nachts', 'Morgens', 'Tagsüber', 'Abends']
-    assert await pressed(pg, f'{FOLD} .tzseg button') == ['morgen']
+    # 1. Heute um 8:30: seit 2.21 ist der ganze Tag vorgewählt; Morgens antippen, Kopfschmerzen landen dort
+    assert await pg.eval_on_selector_all(f'{FOLD} .tzseg button', 'els => els.map(e => e.textContent)') == ['Ganztags', 'Nachts', 'Morgens', 'Tagsüber', 'Abends']
+    assert await pressed(pg, f'{FOLD} .tzseg button') == ['ganz']
+    await pg.click(f'{FOLD} .tzseg button[data-v="morgen"]'); await pg.wait_for_timeout(120)
     await pg.click(f'{FOLD} button[data-a="hc.sym"][data-k="kopf"]'); await pg.wait_for_timeout(150)
     x = await day(pg, 0)
     assert clean(x)['tz'] == {'morgen': {'sym': {'kopf': 1}, 'none': False}} and x['sym'] == {'kopf': 1}, x
@@ -84,9 +85,10 @@ async def checkin(p):
     assert 'morgens Kopfschmerzen leicht' in await text(pg, f'{FOLD} .fold-sum')
     await wide(pg, 'Heute morgens', bad)
 
-    # 2. Abends um 20:15: Abends gewählt, der Morgen steht darunter, „Nichts“ hält fest, dass es vorbei ist
+    # 2. Abends um 20:15: wieder Ganztags vorgewählt; Abends antippen, „Keine Beschwerden“ hält fest, dass es vorbei ist
     await pg.clock.set_fixed_time(at(20, 15)); await pg.reload(); await pg.wait_for_selector(FOLD)
-    assert await pressed(pg, f'{FOLD} .tzseg button') == ['abend']
+    assert await pressed(pg, f'{FOLD} .tzseg button') == ['ganz']
+    await pg.click(f'{FOLD} .tzseg button[data-v="abend"]'); await pg.wait_for_timeout(120)
     assert 'on' not in await pg.get_attribute(f'{FOLD} button[data-a="hc.sym"][data-k="kopf"]', 'class')
     assert await text(pg, f'{FOLD} .tz-other') == 'Heute schon: Morgens: Kopfschmerzen leicht.'
     await pg.click(f'{FOLD} button[data-a="hc.none"]'); await pg.wait_for_timeout(150)
@@ -97,7 +99,7 @@ async def checkin(p):
     assert await pg.locator(f'{FOLD} .tzseg button[data-v="abend"] .tzdot.free').count() == 1
     assert await pg.locator(f'{FOLD} .tzseg button[data-v="morgen"] .tzdot:not(.free)').count() == 1
 
-    # 3. Morgens nachträglich ändern: die Wahl gilt, bis die Uhr die Tageszeit wechselt
+    # 3. Morgens nachträglich ändern: die Wahl gilt, bis die Uhr die Tageszeit wechselt, dann wieder Ganztags
     await pg.click(f'{FOLD} .tzseg button[data-v="morgen"]'); await pg.wait_for_timeout(120)
     assert 'on' in await pg.get_attribute(f'{FOLD} button[data-a="hc.sym"][data-k="kopf"]', 'class')
     await pg.click(f'{FOLD} button[data-a="hc.sym"][data-k="kopf"]'); await pg.wait_for_timeout(150)
@@ -107,16 +109,18 @@ async def checkin(p):
     await pg.click(f'{FOLD} .tzseg button[data-v="nacht"]'); await pg.wait_for_timeout(120)
     assert await pressed(pg, f'{FOLD} .tzseg button') == ['nacht']
     await pg.clock.set_fixed_time(at(11, 5)); await pg.evaluate('window.HaltungDebug.render()'); await pg.wait_for_timeout(120)
-    assert await pressed(pg, f'{FOLD} .tzseg button') == ['tags'], 'nach 11 Uhr gilt wieder die Uhr'
+    assert await pressed(pg, f'{FOLD} .tzseg button') == ['ganz'], 'nach 11 Uhr gilt wieder der ganze Tag'
     await pg.clock.set_fixed_time(at(20, 15)); await pg.reload(); await pg.wait_for_selector(FOLD)
 
     # 4. Gesundheit, Check-in: der Tagesverlauf als Liste, Abends gewählt
     await go(pg, '#/gesundheit')
     rows = await pg.eval_on_selector_all('.tzlist .tzrow', 'els => els.map(e => [e.dataset.v, e.querySelector(".tzt").textContent])')
     assert rows == [['ganz', '–'], ['nacht', '–'], ['morgen', 'Kopfschmerzen mittel'], ['tags', '–'], ['abend', 'nichts gespürt']], rows
-    assert await pressed(pg, '.tzlist .tzrow') == ['abend']
+    assert await pressed(pg, '.tzlist .tzrow') == ['ganz']
+    assert (await text(pg, '.tz-cap')).startswith('Ganzer Tag, ohne Tageszeit: tippen für leicht, mittel, stark, wieder aus.')
+    await pg.click('.tzrow[data-v="abend"]'); await pg.wait_for_timeout(150)
     assert (await text(pg, '.tz-cap')).startswith('Abends: tippen für leicht, mittel, stark, wieder aus.')
-    assert await pg.get_attribute('.tz-cap button[data-a="hc.none"]', 'aria-pressed') == 'true'
+    assert await pg.get_attribute('button.none-chip[data-a="hc.none"]', 'aria-pressed') == 'true'
     assert await pg.locator('.hday-note').count() == 0
     assert await pg.get_attribute('button[data-a="hc.day"][data-v="1"]', 'disabled') is not None
     await wide(pg, 'Gesundheit heute', bad)
@@ -141,7 +145,7 @@ async def checkin(p):
     assert 'Gilt für: Morgens' in await text(pg, '#view .two-col > div:nth-child(2) .panel')
     # Abends nichts mehr, dann doch Fieber gemessen
     await pg.click('.tzrow[data-v="abend"]'); await pg.wait_for_timeout(150)
-    await pg.click('.tz-cap button[data-a="hc.none"]'); await pg.wait_for_timeout(150)
+    await pg.click('button.none-chip[data-a="hc.none"]'); await pg.wait_for_timeout(150)
     x = await day(pg, -10)
     assert clean(x)['tz'] == {'ganz': {'sym': {'hals_kratzen': 1}, 'none': False}, 'morgen': {'sym': {'hals_schmerz': 2, 'bm:nacken': 1}, 'none': False}, 'abend': {'sym': {}, 'none': True}}, x
     assert (x['sym'], x['none']) == ({'hals_kratzen': 1, 'hals_schmerz': 2, 'bm:nacken': 1}, False), x
@@ -149,7 +153,7 @@ async def checkin(p):
     x = await day(pg, -10)
     assert (x['temp'], x['tz']['abend']['sym'], x['tz']['abend']['none'], x['sym']['fieber']) == (38.4, {'fieber': 2}, False, 2), x
     # „Keine Beschwerden“ nimmt das Fieber aus dem Abend, Rückgängig bringt es zurück
-    await pg.click('.tz-cap button[data-a="hc.none"]'); await pg.wait_for_timeout(150)
+    await pg.click('button.none-chip[data-a="hc.none"]'); await pg.wait_for_timeout(150)
     assert 'fieber' not in (await day(pg, -10))['sym']
     await pg.click('#toast button[data-a="toast.undo"]'); await pg.wait_for_timeout(200)
     x = await day(pg, -10)
@@ -186,9 +190,9 @@ async def checkin(p):
     assert await text(pg, '.tzrow[data-v="ganz"] .tzt') == 'Kopfschmerzen mittel'
     assert 'on' in await pg.get_attribute('.schips button[data-a="hc.sym"][data-k="kopf"]', 'class')
     await pg.click('.tzrow[data-v="abend"]'); await pg.wait_for_timeout(120)
-    await pg.click('.tz-cap button[data-a="hc.none"]'); await pg.wait_for_timeout(150)
+    await pg.click('button.none-chip[data-a="hc.none"]'); await pg.wait_for_timeout(150)
     assert clean(await day(pg, -12))['tz'] == {'ganz': {'sym': {'kopf': 2}, 'none': False}, 'abend': {'sym': {}, 'none': True}}
-    await pg.click('.tz-cap button[data-a="hc.none"]'); await pg.wait_for_timeout(150)
+    await pg.click('button.none-chip[data-a="hc.none"]'); await pg.wait_for_timeout(150)
     x = await day(pg, -12)
     assert 'tz' not in x and x['sym'] == {'kopf': 2}, x
 

@@ -457,12 +457,20 @@
   ui.tune = null;
   const TUNE_OPTS = [['n', 'Normal'], ['off', 'Auslassen'], ['more', 'Mehr']];
   const mNames = ks => ks.map(k => GY.MUSCLE_NAME[k]).join(', ');
-  function tuneBtn(planId) { return `<button class="btn sm ghost block tune-btn" data-a="tune.open" data-plan="${esc(planId)}">${ic('edit')}Muskeln anpassen</button>`; }
+  // Remembered choice (2.21, K69): S.coach.tuneKeep = { off, focus, days, until }, for every plan until the day it ends
+  function tuneKept() {
+    const k = (S.coach || {}).tuneKeep;
+    return k && k.until >= E.today() && ((k.off || []).length || (k.focus || []).length) ? k : null;
+  }
+  const tuneWords = t => { const off = t.off || [], more = (t.focus || []).filter(k => !off.includes(k)); return [off.length ? 'ohne ' + mNames(off) : '', more.length ? 'mehr ' + mNames(more) : ''].filter(Boolean).join('; '); };
+  function tuneBtn(planId) {
+    const k = tuneKept();
+    return `${k ? `<p class="tune-kept small ink2">${ic('info')}<span>Gemerkt bis ${E.fmtShort(k.until)}: ${esc(tuneWords(k))}.</span></p>` : ''}<button class="btn sm ghost block tune-btn" data-a="tune.open" data-plan="${esc(planId)}">${ic('edit')}${k ? 'Muskelwahl ändern' : 'Muskeln anpassen'}</button>`;
+  }
   function tuneLine(a) {
-    const t = a.tune || {}, off = t.off || [], more = (t.focus || []).filter(k => !off.includes(k));
-    if (!off.length && !more.length) return '';
-    const parts = [off.length ? 'ohne ' + mNames(off) : '', more.length ? 'mehr ' + mNames(more) : ''].filter(Boolean);
-    return `<p class="tune-line small ink2">${ic('info')}<span>Heute ${esc(parts.join('; '))}.</span></p>`;
+    const t = a.tune || {}, w = tuneWords(t);
+    if (!w) return '';
+    return `<p class="tune-line small ink2">${ic('info')}<span>Heute ${esc(w)}${t.until ? ', gemerkt bis ' + E.fmtShort(t.until) : ''}.</span></p>`;
   }
   function tuneDialog() {
     const T = ui.tune, p = S.training.plans.find(x => x.id === T.plan); if (!p) return;
@@ -474,24 +482,37 @@
     openDialog(`${dlgHead('Muskeln anpassen: ' + p.name)}<p class="how-text" style="margin-bottom:10px">Nur für dieses Training. Auslassen nimmt die Übungen heraus, die vor allem diesen Muskel trainieren. Mehr gibt bis zu zwei passenden Übungen einen Satz dazu oder nimmt eine passende Übung neu auf. Dein Plan bleibt, wie er ist.</p>
       <div class="tune-list">${rows}</div>
       <h3 class="mini-h">So sieht das Training heute aus</h3><div id="tune-prev">${prev}${gone}</div>
+      <h3 class="mini-h">Wie lange gilt die Auswahl?</h3><div class="seg sm tune-keep" role="group" aria-label="Wie lange gilt die Auswahl">${[[0, 'Nur heute'], [7, '7 Tage'], [14, '14 Tage']].map(([v, t]) => `<button data-a="tune.keep" data-v="${v}" aria-pressed="${(T.keep || 0) === v}">${t}</button>`).join('')}</div>
+      <p class="small muted" style="margin:6px 0 0">${T.keep ? `Bis ${E.fmtShort(E.addDays(E.today(), T.keep - 1))} startet jeder Plan mit dieser Auswahl, auch über den normalen Start-Knopf.` : 'Danach gilt wieder dein Plan, wie er ist.'}</p>
       <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="tune.go"${r.items.length ? '' : ' disabled'}>${ic('play')}So starten</button></div>`);
   }
   Object.assign(A, {
-    'tune.open': el => { if (S.training.active) { location.hash = '#/training/session'; return; } ui.tune = { plan: el.dataset.plan, off: [], focus: [] }; tuneDialog(); },
+    'tune.open': el => {
+      if (S.training.active) { location.hash = '#/training/session'; return; }
+      const k = tuneKept();
+      ui.tune = k ? { plan: el.dataset.plan, off: k.off.slice(), focus: k.focus.slice(), keep: k.days || 7 } : { plan: el.dataset.plan, off: [], focus: [], keep: 0 };
+      tuneDialog();
+    },
+    'tune.keep': el => { const T = ui.tune; if (!T) return; T.keep = +el.dataset.v; A['tune.set']({ dataset: {} }); },
     'tune.set': el => {
       const T = ui.tune; if (!T) return; const k = el.dataset.k, v = el.dataset.v;
-      T.off = T.off.filter(x => x !== k); T.focus = T.focus.filter(x => x !== k);
-      if (v === 'off') T.off.push(k); else if (v === 'more') T.focus.push(k);
+      if (k) {
+        T.off = T.off.filter(x => x !== k); T.focus = T.focus.filter(x => x !== k);
+        if (v === 'off') T.off.push(k); else if (v === 'more') T.focus.push(k);
+      }
       const d = $('#dlg'), inner = d.querySelector('.sheet-inner'), y = [d.scrollTop, inner ? inner.scrollTop : 0];
       tuneDialog();
       const inner2 = d.querySelector('.sheet-inner'); d.scrollTop = y[0]; if (inner2) inner2.scrollTop = y[1];
-      const b = d.querySelector(`[data-a="tune.set"][data-k="${k}"][data-v="${v}"]`); if (b) b.focus({ preventScroll: true });
+      const b = k ? d.querySelector(`[data-a="tune.set"][data-k="${k}"][data-v="${v}"]`) : d.querySelector(`[data-a="tune.keep"][aria-pressed="true"]`); if (b) b.focus({ preventScroll: true });
     },
     'tune.go': () => {
       const T = ui.tune; if (!T || S.training.active) return; const p = S.training.plans.find(x => x.id === T.plan); if (!p) return;
       const r = GY.tune(S, p.items, { off: T.off, focus: T.focus, today: E.today() }); if (!r.items.length) return;
       r.items.forEach(it => { if (it.added) GY.ensure(S, it.ex); });
       const tune = (T.off.length || T.focus.length) ? { off: T.off.slice(), focus: T.focus.filter(k => !T.off.includes(k)) } : null;
+      // Remember for 7 or 14 days (K69); whatever starts with "Nur heute" or with nothing chosen ends a remembered choice
+      if (tune && T.keep) { tune.until = E.addDays(E.today(), T.keep - 1); S.coach.tuneKeep = { off: tune.off, focus: tune.focus, days: T.keep, until: tune.until }; }
+      else delete S.coach.tuneKeep;
       ui.tune = null; closeDialog();
       startSessionWith({ plan: p.id, name: p.name, items: r.items, tune });
     }

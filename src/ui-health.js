@@ -54,20 +54,21 @@
   // ---------- Times of day (2.16) ----------
   // Which time of day is being edited: what was tapped (for today only while the clock is still in that time of day),
   // otherwise today the current one and on earlier days the first entry of the day, or the whole day.
-  function tzSel(d, heute) {
+  // Since 2.21 always the whole day first (A19); a tapped time of day holds for that day (today until the clock moves on)
+  function tzSel(d) {
     const t = E.today(), now = H.tzAt(new Date().getHours()), s = ui.hTz;
-    if (s && s.d === d && (d !== t || s.at === now) && !(heute && s.k === 'ganz')) return s.k;
-    if (d === t) return now;
-    const ps = H.parts(hday(d));
-    return ps.length ? ps[0].k : 'ganz';
+    if (s && s.d === d && (d !== t || s.k === 'ganz' || s.at === now)) return s.k;
+    return 'ganz';
   }
   const tzEmpty = { sym: {}, none: false };
+  // „Keine Beschwerden“ (2.21): one big tap above the complaint chips
+  function noneChip(d, tz, e) { return `<button class="chip none-chip" data-a="hc.none" data-d="${d}" data-tz="${tz}" aria-pressed="${!!e.none}">${ic('check')}Keine Beschwerden</button>`; }
   const tzLabel = k => H.tzById(k).l;
-  // Heute: the four times of day as a small switch; a dot marks those with an entry
+  // Heute: whole day plus the four times of day as a small switch; a dot marks those with an entry
   function tzSeg(d, x, k) {
-    return `<div class="seg tzseg" role="group" aria-label="Tageszeit">${H.TZ.filter(z => z.id !== 'ganz').map(z => {
-      const p = H.entry(x, z.id);
-      return `<button data-a="hc.tz" data-d="${d}" data-v="${z.id}" aria-pressed="${z.id === k}"${p ? ` aria-label="${esc(z.l + ': ' + H.entryText(p))}"` : ''}>${esc(z.l)}${p ? `<i class="tzdot${p.none ? ' free' : ''}" aria-hidden="true"></i>` : ''}</button>`;
+    return `<div class="seg tzseg" role="group" aria-label="Tageszeit">${H.TZ.map(z => {
+      const p = H.entry(x, z.id), l = z.id === 'ganz' ? 'Ganztags' : z.l;
+      return `<button data-a="hc.tz" data-d="${d}" data-v="${z.id}" aria-pressed="${z.id === k}"${p ? ` aria-label="${esc(l + ': ' + H.entryText(p))}"` : ''}>${esc(l)}${p ? `<i class="tzdot${p.none ? ' free' : ''}" aria-hidden="true"></i>` : ''}</button>`;
     }).join('')}</div>`;
   }
   // Gesundheit: the course of the day as a list; a tap on a row edits that time of day
@@ -161,11 +162,11 @@
     const meta = ts ? savedBadge(ts) : `<span class="fold-badge due">offen</span>`;
     const xs = expSum();
     // Complaints per time of day (2.16): the chips show and edit the chosen one, the others stand below
-    const tz = tzSel(d, true), e = H.entry(x, tz) || tzEmpty;
+    const tz = tzSel(d), e = H.entry(x, tz) || tzEmpty;
     const others = H.parts(x).filter(p => p.k !== tz);
     return fold('checkin', 'Wie geht’s dir?', checkinSum(d, x, yx, early) + (xs ? esc(', ' + xs) : ''), meta, () => `
       <div class="hrow stack"><span class="hlbl">Schlaf letzte Nacht</span>${sleepCtl(d, x.sleepH)}</div>
-      <div class="hrow stack"><span class="hlbl">Spürst du was?</span>${tzSeg(d, x, tz)}<div class="schips">${H.QUICK.map(k => symChip(d, k, e.sym[k], tz)).join('')}<button class="chip" data-a="hc.none" data-d="${d}" data-tz="${tz}" aria-pressed="${!!e.none}">Nichts</button></div>
+      <div class="hrow stack"><span class="hlbl">Spürst du was?</span>${tzSeg(d, x, tz)}${noneChip(d, tz, e)}<div class="schips">${H.QUICK.map(k => symChip(d, k, e.sym[k], tz)).join('')}</div>
         ${others.length ? `<p class="small ink2 tz-other">Heute schon: ${esc(others.map(p => tzLabel(p.k) + ': ' + H.entryText(p)).join('. '))}.</p>` : ''}</div>
       <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
       ${moodRow}
@@ -286,7 +287,7 @@
       <div class="panel" style="margin-top:16px"><div class="sec-head"><h2 class="sec-title">Beschwerden</h2><span class="sec-meta">Tagesverlauf</span></div>
         <p class="small muted" style="margin:-4px 0 10px">Für den ganzen Tag oder je Tageszeit, auch nachträglich. So hältst du fest, wie es sich über den Tag entwickelt, etwa morgens Kopfschmerzen und abends nichts mehr.</p>
         ${tzList(d, x, tz)}
-        <div class="tz-cap"><span class="grow"><b>${esc(tzLabel(tz))}</b>${tz === 'ganz' ? ', ohne Tageszeit' : ''}: tippen für leicht, mittel, stark, wieder aus.</span><button class="chip" data-a="hc.none" data-d="${d}" data-tz="${tz}" aria-pressed="${!!e.none}">Keine Beschwerden</button></div>
+        <div class="tz-cap"><span class="grow"><b>${esc(tzLabel(tz))}</b>${tz === 'ganz' ? ', ohne Tageszeit' : ''}: tippen für leicht, mittel, stark, wieder aus.</span></div>${noneChip(d, tz, e)}
         ${groups.map(g => `<h3 class="mini-h">${g === 'Warnzeichen' ? 'Warnzeichen, bitte ärztlich abklären' : g}</h3><div class="schips">${H.SYMPTOMS.filter(s => s.g === g).map(s => symChip(d, s.id, e.sym[s.id], tz)).join('')}${g === 'Körper' ? custom.map(k => symChip(d, k, e.sym[k], tz)).join('') + `<button class="chip" data-a="hc.custom" data-d="${d}" data-tz="${tz}">${ic('plus')}Eigene</button>` : ''}</div>`).join('')}
       </div>`;
     const measures = S.health.measures.map(m => toggleChip('hc.meas', d, m.id, (x.meas || []).includes(m.id), m.l)).join('');

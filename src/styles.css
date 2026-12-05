@@ -1154,3 +1154,12 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
 .tune-line { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
 .tune-line svg { flex-shrink: 0; width: 16px; height: 16px; }
 @media (max-width: 380px) { .tune-row .seg button { padding: 0 7px; font-size: 13px; } }
+/* ---------- Whole day first, no complaints at one tap (2.21) ---------- */
+.none-chip { display: flex; width: 100%; justify-content: center; gap: 6px; min-height: 44px; margin: 8px 0 10px; font-weight: 560; }
+.none-chip svg { width: 16px; height: 16px; }
+.none-chip[aria-pressed="true"] { background: var(--olive-wash); border-color: var(--olive); color: var(--ink); }
+.tzseg { flex-wrap: wrap; }
+.tzseg button { padding-left: 8px; padding-right: 8px; }
+.tune-kept { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; }
+.tune-kept svg { flex-shrink: 0; width: 16px; height: 16px; }
+.tune-kept + .tune-btn { margin-top: 6px; }

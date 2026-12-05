@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.20';
+  const VERSION = '2.21';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -182,6 +182,7 @@
     st.training.bodyweight = st.training.bodyweight || [];
     // Discarding reminders (2.20): care skipped once, medicine doses skipped today; skipped doses are kept a week
     st.grooming.skip = st.grooming.skip || {};
+    if (st.coach && st.coach.tuneKeep && st.coach.tuneKeep.until < E.today()) { delete st.coach.tuneKeep; changed = true; }
     const ms = h.medSkip = h.medSkip || {};
     Object.keys(ms).forEach(d => { if (d < E.addDays(E.today(), -7)) delete ms[d]; });
     return changed;
@@ -1157,7 +1158,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist und die Zahl im Menü ergibt; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr. Davor: der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1436,6 +1437,15 @@
   // ---------- Session helpers ----------
   function startSession(planId) {
     const p = S.training.plans.find(x => x.id === planId);
+    // A remembered muscle choice (2.21, K69) applies to every start until it runs out
+    const k = tuneKept();
+    if (k) {
+      const r = GY.tune(S, p.items, { off: k.off, focus: k.focus, today: E.today() });
+      if (!r.items.length) { ui.tune = { plan: p.id, off: k.off.slice(), focus: k.focus.slice(), keep: k.days }; tuneDialog(); return; }
+      r.items.forEach(it => { if (it.added) GY.ensure(S, it.ex); });
+      startSessionWith({ plan: p.id, name: p.name, items: r.items, tune: { off: k.off.slice(), focus: k.focus.slice(), until: k.until } });
+      return;
+    }
     startSessionWith({ plan: p.id, name: p.name, items: p.items });
   }
   function startSessionWith(p) {

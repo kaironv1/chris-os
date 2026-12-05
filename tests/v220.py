@@ -111,7 +111,7 @@ async def main():
         await pg.click('#dlg [data-a="dlg.close"] >> nth=0')
         await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_selector('[data-a="about.tap"]')
         about = await pg.inner_text('[data-a="about.tap"]')
-        assert 'Version 2.20' in about and 'Pflege-Erinnerungen verwirfst du einzeln' in about, about
+        assert 'Pflege-Erinnerungen verwirfst du einzeln' in about, about
         assert not errs, errs
         await b.close()
     print('v220: alles grün')
