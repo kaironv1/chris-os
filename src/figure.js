@@ -655,7 +655,41 @@
     return `<svg viewBox="0 0 100 200" class="fig${opts.cls ? ' ' + opts.cls : ''}" role="img" aria-label="${esc(label)}" focusable="false"><defs>${ctx.defs.join('')}</defs>${s}</svg>`;
   }
 
-  const api = { svg, parts, roleOf, named, mix, lum };
+  // ---------- Muskelkarte (2.23, K71): derselbe Körper, vorne und hinten, Muskeln als Flächen darüber ----------
+  // Flächen der rechten Körperhälfte (x > 50), links gespiegelt; Rumpfmitte und Rücken als ein Stück über die Mitte.
+  const MUS = {
+    vorne: [
+      ['schulter', pair([S([66.2, 45.6], [68.8, 43.9], [71.6, 44.1], [74.0, 46.2], [75.0, 50.0], [75.2, 54.5]), S([75.2, 54.5], [72.6, 53.0], [70.0, 50.5], [67.6, 47.6], [66.2, 45.6])])],
+      ['brust', pair([S([51.0, 45.0], [56, 43.6], [62, 44.2], [66.6, 46.9]), S([66.6, 46.9], [66.2, 51.5], [63.5, 56], [58, 58], [51.0, 57.6])])],
+      ['bizeps', pair([S([68.0, 58.5], [71.5, 56.8], [75.4, 58.5], [75.9, 64.5], [75.4, 70.5], [72.6, 73.5]), S([72.6, 73.5], [70.0, 71.8], [68.7, 66.5], [68.0, 58.5])])],
+      ['rumpf', [path(sym([L([50, 60.2], [57.4, 59.8]), S([57.4, 59.8], [58.5, 70], [58.5, 82], [57.7, 92.5]), S([57.7, 92.5], [54.5, 96.2], [50, 97.2])])),
+        ...pair([S([60.2, 61.5], [64.6, 63.5], [64.2, 72], [63.6, 82], [61.4, 90.5]), S([61.4, 90.5], [60.2, 82], [59.8, 72], [60.2, 61.5])])]],
+      ['quad', pair([S([56.6, 103.0], [61.5, 100.8], [65.9, 104.0], [66.4, 114], [65.6, 126], [63.6, 137.5]), S([63.6, 137.5], [60.6, 140.5], [57.8, 138.0], [56.4, 128], [56.0, 115], [56.6, 103.0])])],
+      ['adduktor', pair([S([51.3, 105.0], [54.4, 104.6], [55.6, 113], [55.6, 121], [54.9, 129.5]), S([54.9, 129.5], [53.6, 123], [52.2, 115], [51.3, 105.0])])]
+    ],
+    hinten: [
+      ['ruecken', [path(sym([S([50, 38.2], [54, 38.4], [59, 41], [64.5, 43.6], [66.8, 46.6]), S([66.8, 46.6], [62, 49.6], [56, 53.4], [50, 56.4])])),
+        ...pair([S([53.0, 58.0], [59, 53.6], [66.0, 51.4], [66.9, 58.5], [66.2, 67], [63.5, 75.5]), S([63.5, 75.5], [59.5, 76.5], [55.5, 72], [53.4, 64], [53.0, 58.0])])]],
+      ['hschulter', pair([S([66.6, 46.4], [69.4, 44.2], [72.4, 44.6], [74.6, 47.4], [75.2, 52.5]), S([75.2, 52.5], [72.0, 52.0], [69.0, 49.8], [66.6, 46.4])])],
+      ['trizeps', pair([S([67.8, 55.8], [71.5, 54.2], [75.4, 55.8], [76.0, 62.5], [75.6, 70.5], [72.8, 74.0]), S([72.8, 74.0], [69.8, 72.0], [68.4, 65.5], [67.8, 55.8])])],
+      ['ruecken_u', [path(sym([S([50, 77.5], [53.2, 77.6], [56.4, 80.5], [57.2, 87], [56.8, 93.5]), S([56.8, 93.5], [53.8, 95.2], [50, 95.8])]))]],
+      ['gesaess', pair([S([51.0, 97.6], [57, 95.4], [63.5, 96.0], [66.3, 100.5], [66.3, 107]), S([66.3, 107], [63, 111.5], [57.5, 112.8], [51.6, 111.6]), L([51.6, 111.6], [51.0, 97.6])])],
+      ['beinrueck', pair([S([56.0, 114.6], [61, 113.8], [66.3, 114.8], [65.9, 126], [64.0, 137.5]), S([64.0, 137.5], [60.6, 140.4], [57.6, 137.5], [56.0, 126], [56.0, 114.6])])],
+      ['adduktor', pair([S([51.8, 114.0], [54.6, 113.8], [55.2, 120], [54.8, 128.5]), S([54.8, 128.5], [53.6, 123], [52.4, 117], [51.8, 114.0])])],
+      ['waden', pair([S([56.2, 146.5], [60.4, 143.4], [64.9, 147.0], [65.6, 155.5], [64.0, 166.0]), S([64.0, 166.0], [60.4, 169.5], [57.2, 166.0], [55.6, 156.5], [56.2, 146.5])])]
+    ]
+  };
+  // fill(k) liefert die Farbe, title(k) den Text für den Muskel; ohne Farbe bleibt die Fläche nur als Linie
+  function muscles(view, fill, title, opts) {
+    opts = opts || {};
+    const regions = MUS[view] || MUS.vorne;
+    const g = regions.map(([k, ds]) => { const c = fill(k); return `<g class="mus" data-m="${k}"${opts.attr ? ' ' + opts.attr(k) : ''}>${title ? `<title>${esc(title(k))}</title>` : ''}${ds.map(d => `<path d="${d}" fill="${c || 'none'}" stroke="${SKIN_LINE}" stroke-width=".35" stroke-linejoin="round"/>`).join('')}</g>`; }).join('');
+    const spine = view === 'hinten' ? `<path d="M50 40V96" stroke="${SKIN_LINE}" stroke-width=".3" fill="none"/>` : '';
+    return `<svg viewBox="0 4 100 192" class="fig mus-fig${opts.cls ? ' ' + opts.cls : ''}" role="img" aria-label="${esc(opts.label || (view === 'hinten' ? 'Figur von hinten' : 'Figur von vorne'))}" focusable="false"><ellipse cx="50" cy="194.3" rx="21" ry="2.1" fill="${GROUND}"/>${body()}${feet()}${spine}${g}</svg>`;
+  }
+  const MUSCLE_VIEWS = Object.fromEntries(Object.entries(MUS).map(([v, r]) => [v, r.map(x => x[0])]));
+
+  const api = { svg, parts, roleOf, named, mix, lum, muscles, MUSCLE_VIEWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Figure = api;
 })(typeof window !== 'undefined' ? window : this);

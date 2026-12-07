@@ -102,7 +102,7 @@ async def main():
         # Über diese App
         await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_selector('[data-a="about.tap"]')
         about = await pg.inner_text('[data-a="about.tap"]')
-        assert 'Version 2.22' in about and 'Zusammenfassung mit Vergleich' in about, about
+        assert 'Zusammenfassung mit Vergleich' in about, about
         assert not errs, errs
         await b.close()
     print('v222: alles grün')

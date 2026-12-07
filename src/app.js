@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.22';
+  const VERSION = '2.23';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -698,13 +698,13 @@
       return `<article class="plan-card"><div class="row" style="align-items:flex-start"><div class="grow"><h2 class="plan-name">${esc(p.name)}</h2><p class="plan-focus">${esc(p.focus)}, ca. ${p.minutes} Minuten</p></div>${p.id === next && !act ? '<span class="tag olive">als Nächstes</span>' : ''}</div>
         <ul class="ex-list">${lis}</ul>
         ${act ? '' : `<button class="btn sm ghost plan-add" data-a="plan.add" data-plan="${esc(p.id)}">${ic('plus')}Übung oder Gerät hinzufügen</button>`}
-        ${act ? (act.plan === p.id ? `<a class="btn block" href="#/training/session">Training fortsetzen</a>` : '') : `<button class="btn${p.id === next ? '' : ' quiet'} block" data-a="session.start" data-plan="${p.id}">${ic('play')}${esc(p.name)} starten</button>${tuneBtn(p.id)}`}</article>`;
+        ${act ? (act.plan === p.id ? `<a class="btn block" href="#/training/session">Training fortsetzen</a>` : '') : `${recHint(p)}<button class="btn${p.id === next ? '' : ' quiet'} block" data-a="session.start" data-plan="${p.id}">${ic('play')}${esc(p.name)} starten</button>${tuneBtn(p.id)}`}</article>`;
     }).join('');
     const legend = `<div class="legend" style="margin:-8px 0 18px"><span><span class="sw" style="background:var(--c2)"></span>Haltung</span><span><span class="sw" style="background:var(--c1)"></span>Aufbau</span><span class="muted">Supersatz: die Übungen abwechselnd, Pause erst nach beiden.</span></div>`;
     const r = S.training.routines;
     const lastRun = S.training.runs.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
     return `${act ? `<div class="note info" style="margin-bottom:18px">${ic('timer')}<div class="grow">${esc(act.name)} läuft.</div><a class="btn sm" href="#/training/session">Fortsetzen</a></div>` : ''}
-      ${coachPlanNote()}${legend}<div class="two-col">${plans}</div>
+      ${coachPlanNote()}${act ? '' : recoveryPanel()}${legend}<div class="two-col">${plans}</div>
       <h2 class="block-title">Aufwärmen vor jedem Training, ca. 5 Minuten</h2>
       <div class="panel"><ul class="checklist warm">${S.training.warmup.map(w => `<li><div class="check-body"><div class="check-name">${esc(w.name)} <span class="muted num">${esc(w.dose)}</span></div><div class="check-meta">${esc(w.cue)}</div></div></li>`).join('')}</ul></div>
       <h2 class="block-title">Zwischendurch</h2>
@@ -738,7 +738,7 @@
       // Finished or skipped exercises fold to one line (2.22); the one just finished stays open for the reserve answer
       if (exFolded(a, e, ei)) return foldedBlock(a, e, ei, ex);
       const rows = e.sets.map((st, si) => `
-        <span class="set-no${st.done ? ' set-done' : ''}"><span class="sl">Satz </span>${si + 1}</span>
+        <span class="set-no${st.done ? ' set-done' : ''}"><span class="sl">Satz </span>${si + 1}${st.done && st.pr ? `<span class="set-pr" title="Neuer Bestwert" aria-label="neuer Bestwert">${ic('trophy')}</span>` : ''}</span>
         <span class="${st.done ? 'set-done' : ''}">${time ? holdBtn(ei, si, st, +st.reps || sg.reps) : `<input class="num-in" type="number" inputmode="decimal" step="0.5" min="0" value="${st.kg === '' || st.kg == null ? '' : st.kg}" placeholder="${sg.kg || 0}" data-i="set.kg" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} Gewicht in kg">`}</span>
         <span class="${st.done ? 'set-done' : ''}"><input class="num-in" type="number" inputmode="numeric" min="0" value="${st.reps == null ? '' : st.reps}" placeholder="${sg.reps}" data-i="set.reps" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} ${time ? 'Sekunden' : 'Wiederholungen'}"></span>
         <button class="check" data-a="set.done" data-e="${ei}" data-s="${si}" aria-pressed="${!!st.done}" aria-label="Satz ${si + 1} ${st.done ? 'erledigt' : 'abhaken'}">${ic('check')}</button>
@@ -1165,7 +1165,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1219,12 +1219,12 @@
 
   // ---------- Toast, dialogs ----------
   let toastTimer = null;
-  function toast(msg, undo) {
-    const t = $('#toast');
-    t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button data-a="toast.undo">Rückgängig</button>' : ''}`;
-    t.classList.remove('hidden');
+  function toast(msg, undo, opts) {
+    const t = $('#toast'); opts = opts || {};
+    t.innerHTML = `${opts.icon ? `<span class="toast-ic" aria-hidden="true">${ic(opts.icon)}</span>` : ''}<span>${esc(msg)}</span>${undo ? '<button data-a="toast.undo">Rückgängig</button>' : ''}`;
+    t.classList.remove('hidden'); t.classList.toggle('pr', !!opts.pr);
     ui.undo = undo || null;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), undo ? 6000 : 3500);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), undo ? 6000 : opts.ms || 3500);
   }
   function openDialog(html) { const d = $('#dlg'); d.innerHTML = `<div class="sheet-inner">${html}</div>`; if (!d.open) d.showModal(); const f = d.querySelector('[autofocus]'); if (f) f.focus(); return d; }
   function closeDialog() { const d = $('#dlg'); if (d.open) d.close(); }
@@ -1475,7 +1475,7 @@
     if (!entries.length) { confirmDlg('Training verwerfen?', 'Du hast noch keinen Satz abgehakt. Soll das Training ohne Speichern beendet werden?', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); location.hash = '#/training'; render(); }, true); return; }
     const prs = entries.filter(e => { const ex = exById(e.ex); if (!ex || ex.type === 'time') return false; const prev = E.series(S, e.ex); const best = Math.max(0, ...prev.map(p => E.e1rm(p.kg, p.reps))); return prev.length && Math.max(...e.sets.map(s => E.e1rm(s.kg, s.reps))) > best + 0.01; }).length;
     const secs = Math.max(60, Math.round((Date.now() - a.start) / 1000)), skipped = a.entries.filter(e => e.skip && !e.sets.some(x => x.done)).map(e => e.ex);
-    const sess = Object.assign({ id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round(secs / 60)), secs, entries }, skipped.length ? { skipped } : {});
+    const sess = Object.assign({ id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round(secs / 60)), secs, end: Date.now(), entries }, skipped.length ? { skipped } : {});
     if (hold.e >= 0) holdStop(false);
     S.training.sessions.push(sess); S.training.active = null; save(); stopRest(); wakeOff();
     const st = E.sessionStats(sess, S.training.exercises);
@@ -1591,7 +1591,10 @@
         const nextIdx = +el.dataset.e + 1, partner = a.entries[nextIdx];
         const inSs = e.ss && partner && partner.ss === e.ss;
         startRest(inSs ? ((S.coach && S.coach.ssRest) || 20) : ex.rest || 90, ex.name);
-      }
+        // New record right away (2.23, K70)
+        const rec = GY.liveRecord(S, a, +el.dataset.e, +el.dataset.s);
+        if (rec) { st.pr = rec.kinds; recordToast(ex, rec); } else delete st.pr;
+      } else delete st.pr;
       save(); render(); sessionScrollNext(a);
     },
     'set.add': el => { const e = S.training.active.entries[+el.dataset.e]; const lastS = e.sets[e.sets.length - 1]; e.sets.push({ kg: lastS ? lastS.kg : 0, reps: null, done: false }); save(); render(); },

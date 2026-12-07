@@ -305,6 +305,80 @@
     for (const h of out) { h.pr = h.e1rm > best + 0.01 && best >= 0; if (h.e1rm > best) best = h.e1rm; }
     return out;
   }
+  // ---------- Live record while ticking a set (2.23, K70) ----------
+  // Compares the set just ticked with every earlier set of this exercise (history incl. import, and the other
+  // ticked sets of this session). Kinds: kg = heaviest weight, reps = most reps at this weight, vol = biggest
+  // set volume (kg × reps), time = longest hold. No record on the very first time an exercise is done.
+  function liveRecord(S, a, ei, si) {
+    const e = a && a.entries[ei], st = e && e.sets[si], ex = e && S.training.exercises[e.ex];
+    if (!st || !ex || !(+st.reps > 0)) return null;
+    const pool = [];
+    for (const h of exHistory(S, e.ex)) if (h.id !== a.id) pool.push(...h.sets);
+    if (!pool.length) return null;
+    a.entries.forEach((x, i) => { if (x.ex === e.ex) x.sets.forEach((y, j) => { if (!(i === ei && j === si) && y.done && +y.reps > 0) pool.push({ kg: +y.kg || 0, reps: +y.reps }); }); });
+    const reps = +st.reps;
+    if (ex.type === 'time') {
+      const prev = Math.max(...pool.map(x => x.reps));
+      return reps > prev ? { kinds: ['time'], reps, prev: { time: prev } } : null;
+    }
+    const kg = +st.kg || 0, kinds = [], prev = {};
+    const maxKg = Math.max(...pool.map(x => x.kg));
+    if (kg > 0 && kg > maxKg + 0.01) { kinds.push('kg'); prev.kg = maxKg; }
+    const same = pool.filter(x => Math.abs(x.kg - kg) < 0.01);
+    if (same.length) { const m = Math.max(...same.map(x => x.reps)); if (reps > m) { kinds.push('reps'); prev.reps = m; } }
+    const maxVol = Math.max(...pool.map(x => x.kg * x.reps));
+    if (kg > 0 && kg * reps > maxVol + 0.01) { kinds.push('vol'); prev.vol = Math.round(maxVol); }
+    return kinds.length ? { kinds, kg, reps, vol: Math.round(kg * reps), prev } : null;
+  }
+
+  // ---------- Recovery per muscle (2.23, K71) ----------
+  // Estimate from the sets of the last 7 days: a set counts fully for the main muscles and half for the helpers.
+  // Each session leaves fatigue that fades linearly; more sets take longer (36 h plus 8 h per set, at most 96 h).
+  // Still at least 2 sets' worth: heavily loaded; at least 0.75: recovering; below: fresh.
+  const REC = { base: 36, per: 8, max: 96, heavy: 2, part: 0.75, days: 7 };
+  const recHours = s => Math.min(REC.max, REC.base + REC.per * s);
+  function sessionTime(S, s, now) {
+    if (s.end) return s.end;
+    const P = profile(S), h = { morgens: 8, mittags: 13, abends: 19 }[P.trainTime] || 18;
+    const [y, m, d] = String(s.date).split('-').map(Number);
+    const t = new Date(y, m - 1, d, h).getTime();
+    return now != null ? Math.min(t, now) : t;
+  }
+  function recLoad(ev, T) { let n = 0; for (const x of ev) if (x.t <= T) n += x.s * Math.max(0, 1 - (T - x.t) / 3600e3 / recHours(x.s)); return n; }
+  const recState = n => n >= REC.heavy ? 'stark' : n >= REC.part ? 'erholt' : 'frisch';
+  function recovery(S, now) {
+    now = now == null ? Date.now() : now;
+    const lib = S.training.exercises, ev = {}, last = {}, week = {};
+    MUSCLES.forEach(([k]) => { ev[k] = []; week[k] = 0; });
+    for (const s of S.training.sessions) {
+      const t = sessionTime(S, s, now); if (t > now) continue;
+      const per = {};
+      for (const e of s.entries) {
+        const n = e.sets.filter(x => x.done !== false && +x.reps > 0).length; if (!n) continue;
+        const m = musclesOf(lib[e.ex]);
+        m.p.forEach(k => { per[k] = (per[k] || 0) + n; });
+        m.s.forEach(k => { per[k] = (per[k] || 0) + n / 2; });
+      }
+      for (const k of Object.keys(per)) {
+        if (!ev[k]) continue;
+        if (!last[k] || t > last[k]) last[k] = t;
+        if (now - t <= REC.days * 864e5) { ev[k].push({ t, s: per[k] }); week[k] += per[k]; }
+      }
+    }
+    const muscles = MUSCLES.map(([k, l]) => {
+      const load = recLoad(ev[k], now), state = recState(load);
+      let freshAt = null, heavyUntil = null;
+      if (state !== 'frisch') for (let h = 1; h <= REC.max + 1; h++) { const n = recLoad(ev[k], now + h * 3600e3); if (heavyUntil == null && n < REC.heavy) heavyUntil = now + h * 3600e3; if (n < REC.part) { freshAt = now + h * 3600e3; break; } }
+      return { k, l, load: Math.round(load * 10) / 10, state, sets: Math.round(week[k] * 10) / 10, last: last[k] || null, freshAt, heavyUntil: state === 'stark' ? heavyUntil : null };
+    });
+    return { now, muscles, by: Object.fromEntries(muscles.map(m => [m.k, m])), trained: muscles.some(m => m.sets > 0) };
+  }
+  // Main muscles of a plan that are still heavily loaded
+  function planHeavy(S, items, rec) {
+    const lib = S.training.exercises, out = [];
+    for (const it of items) for (const k of musclesOf(lib[it.ex] || CAT_BY_KEY[String(it.ex).replace(/^g_/, '')] || null).p) if (rec.by[k] && rec.by[k].state === 'stark' && !out.includes(k)) out.push(k);
+    return out;
+  }
   function stats(s, lib) {
     let sets = 0, reps = 0, vol = 0;
     for (const e of s.entries) for (const st of e.sets) if (st.done !== false) { sets++; const ex = lib[e.ex]; if (!ex || ex.type !== 'time') { reps += +st.reps || 0; vol += (+st.kg || 0) * (+st.reps || 0); } }
@@ -845,7 +919,7 @@
   }
 
   const api = { MUSCLES, MUSCLE_NAME, POSTURE, VOL, musclesOf, kindOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
-    planAdd, planReplace, planRemove, planMove, inPlans, tune, exHistory, summary, sessionSecs: secsOf, history, volume, volState, alternatives, tips, weightTrend,
+    planAdd, planReplace, planRemove, planMove, inPlans, tune, exHistory, summary, liveRecord, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

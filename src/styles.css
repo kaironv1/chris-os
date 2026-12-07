@@ -1199,3 +1199,30 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
 .sum-d { display: block; }
 @media (max-width: 600px) { .sum-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #hist-chart .table-view { display: none; }
+
+/* ---------- Live record and recovery map (2.23) ---------- */
+:root { --rec0: #B7C28A; --rec1: #E0A978; --rec2: #A9452F; }
+:root[data-theme="dark"] { --rec0: #66763A; --rec1: #C98A4E; --rec2: #F0907A; }
+.toast { max-width: calc(100vw - 24px); }
+.toast.pr { background: var(--olive); color: #fff; width: max-content; max-width: min(520px, calc(100vw - 24px)); }
+:root[data-theme="dark"] .toast.pr { color: #161a0c; }
+.toast .toast-ic svg { width: 22px; height: 22px; display: block; }
+.set-pr { display: inline-flex; margin-left: 4px; color: var(--olive); vertical-align: -2px; }
+.set-pr svg { width: 15px; height: 15px; }
+.rec-panel { margin-bottom: 18px; }
+.rec-figs { display: flex; justify-content: center; gap: 8px; margin: 4px 0 6px; }
+.rec-figs figure { margin: 0; flex: 0 1 170px; min-width: 0; text-align: center; }
+.rec-figs .mus-fig { width: 100%; height: auto; max-height: 300px; display: block; margin: 0 auto; }
+.rec-figs figcaption { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.mus-fig .mus path { fill-opacity: .92; }
+.mus-fig .mus[data-a] { cursor: pointer; }
+.rec-legend { justify-content: center; flex-wrap: wrap; margin-bottom: 10px; }
+.rec-list { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; font-size: 14px; }
+.rec-list li { display: flex; gap: 8px; align-items: baseline; }
+.rec-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; transform: translateY(1px); }
+.rec-erholt .rec-dot { background: var(--rec1); }
+.rec-stark .rec-dot { background: var(--rec2); }
+.rec-how { margin: 0; }
+.rec-hint { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; padding: 8px 10px; border-radius: var(--r-s); background: var(--cognac-wash); color: var(--ink); font-size: 14px; }
+.rec-hint > svg { width: 18px; height: 18px; flex: none; color: var(--cognac); }
+.rec-hint .btn { flex: none; }

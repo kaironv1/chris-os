@@ -264,4 +264,51 @@ ok(G.summary(S, 's1').first && G.summary(S, 's1').prev === null, 'erstes Trainin
 eq(G.summary(S, 'imp'), null, 'Import hat keine Zusammenfassung');
 eq(G.sessionSecs({ minutes: 3 }), 180);
 
+// 16. Bestwert beim Abhaken (2.23, K70)
+// Verlauf Reverse Fly aus Abschnitt 15: 8×12, 10×12, 10×11, 12×10, 12×9, 12×12, 12×11; bestes Volumen 144
+const act = (sets, ex) => ({ id: 'live', entries: [{ ex: ex || 'revfly', sets: sets.map(x => Object.assign({ done: true }, x)) }] });
+eq(G.liveRecord(S, act([{ kg: 12, reps: 11 }]), 0, 0), null, 'kein Bestwert bei gleicher Leistung');
+let lv = G.liveRecord(S, act([{ kg: 12, reps: 13 }]), 0, 0);
+eq([lv.kinds, lv.prev], [['reps', 'vol'], { reps: 12, vol: 144 }], 'mehr Wiederholungen bei 12 kg und größtes Volumen');
+lv = G.liveRecord(S, act([{ kg: 14, reps: 6 }]), 0, 0);
+eq([lv.kinds, lv.prev.kg], [['kg'], 12], 'schwerstes Gewicht');
+eq(G.liveRecord(S, act([{ kg: 12, reps: 13 }, { kg: 12, reps: 13 }]), 0, 1), null, 'zweiter gleicher Satz ist kein neuer Bestwert');
+eq(G.liveRecord(S, act([{ kg: 11, reps: 9 }]), 0, 0), null, 'neues Gewicht ohne Vergleich zählt nur, wenn es schwerer ist');
+eq(G.liveRecord(S, act([{ kg: 40, reps: 10 }], 'legpress'), 0, 0), null, 'erstes Mal ohne Bestwert');
+eq(G.liveRecord(S, act([{ kg: 12, reps: 0 }]), 0, 0), null, 'ohne Wiederholungen nichts');
+const pl = Object.keys(S.training.exercises).find(k => S.training.exercises[k].type === 'time');
+S.training.sessions.push({ id: 'pt', date: '2026-11-20', plan: 'B', name: 'Plan B', entries: [{ ex: pl, sets: [{ kg: 0, reps: 40, done: true }] }] });
+eq(G.liveRecord(S, act([{ kg: 0, reps: 45 }], pl), 0, 0).kinds, ['time'], 'längste Zeit');
+eq(G.liveRecord(S, act([{ kg: 0, reps: 40 }], pl), 0, 0), null, 'gleiche Zeit ist kein Bestwert');
+
+// 17. Erholung je Muskel (2.23, K71)
+S = state();
+const NOW = new Date(2026, 10, 30, 20).getTime(), H = 3600e3;
+S.training.sessions = [
+  { id: 'r1', date: '2026-11-30', end: NOW - 2 * H, plan: 'B', name: 'B', entries: [{ ex: 'revfly', sets: [{ kg: 10, reps: 12, done: true }, { kg: 10, reps: 12, done: true }, { kg: 10, reps: 12, done: true }] }] },
+  { id: 'r2', date: '2026-11-28', plan: 'B', name: 'B', entries: [{ ex: 'tricep', sets: [{ kg: 10, reps: 12, done: true }, { kg: 10, reps: 12, done: true }] }] },
+  { id: 'r3', date: '2026-11-10', plan: 'B', name: 'B', entries: [{ ex: 'bicep', sets: [{ kg: 10, reps: 12, done: true }] }] }
+];
+let rc = G.recovery(S, NOW);
+const hs = G.musclesOf(S.training.exercises.revfly);
+eq(rc.muscles.length, 13, 'alle 13 Muskeln');
+eq(rc.by[hs.p[0]].state, 'stark', 'Hauptmuskel nach 3 Sätzen vor 2 Stunden stark belastet');
+ok(rc.by[hs.p[0]].freshAt > NOW && rc.by[hs.p[0]].heavyUntil > NOW && rc.by[hs.p[0]].heavyUntil < rc.by[hs.p[0]].freshAt, 'frisch erst nach stark');
+eq(rc.by[hs.p[0]].sets, 3);
+if (hs.s.length) eq(rc.by[hs.s[0]].sets, 1.5, 'Hilfsmuskel zählt halb');
+// Trizeps vor zwei Tagen (Uhrzeit aus dem Profil: abends 19 Uhr), 2 Sätze: 52 h Erholung, nach 49 h fast frisch
+eq(G.sessionTime(S, S.training.sessions[1]), new Date(2026, 10, 28, 19).getTime(), 'ohne Endzeit gilt die Trainingszeit aus dem Profil');
+eq(rc.by.trizeps.state, 'frisch', 'Trizeps nach 49 Stunden wieder frisch');
+eq(rc.by.bizeps.sets, 0, 'älter als 7 Tage zählt nicht');
+eq(rc.by.bizeps.state, 'frisch');
+ok(rc.by.bizeps.last === G.sessionTime(S, S.training.sessions[2]), 'zuletzt trainiert bleibt bekannt');
+eq(G.recovery(S, NOW + 4 * 24 * H).muscles.filter(m => m.state !== 'frisch').length, 0, 'nach 4 Tagen alles frisch');
+eq(G.recovery(S, NOW - 3 * H).by[hs.p[0]].sets, 0, 'Training in der Zukunft zählt nicht');
+eq(G.sessionTime(S, { date: '2026-11-30' }, new Date(2026, 10, 30, 9).getTime()), new Date(2026, 10, 30, 9).getTime(), 'heute ohne Endzeit höchstens jetzt');
+const PB2 = S.training.plans.find(p => p.id === 'B');
+ok(G.planHeavy(S, PB2.items, rc).includes(hs.p[0]), 'Plan B trifft den belasteten Muskel');
+eq(G.planHeavy(S, [{ ex: 'calf' }], rc), [], 'Waden frisch');
+S.training.sessions = [];
+ok(!G.recovery(S, NOW).trained, 'ohne Training alles frisch');
+
 console.log('gym_test: ' + n + ' Prüfungen grün');

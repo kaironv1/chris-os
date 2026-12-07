@@ -543,6 +543,77 @@
     if (p && c.vol < p.vol * 0.85) return 'Ein leichterer Tag zählt auch. Wer dranbleibt, gewinnt, nicht wer jedes Mal alles gibt.';
     return 'Gut gemacht. Jedes Training, das du machst, schlägt das perfekte Training, das du auslässt.';
   }
+  // ---------- Live record (2.23, K70) ----------
+  function recordText(ex, r) {
+    const u = ex.unit === 'kg je Hand' ? ' kg je Hand' : ' kg';
+    const T = {
+      kg: `schwerstes Gewicht, ${n0(r.kg)}${u} (bisher ${n0(r.prev.kg)})`,
+      reps: `meiste Wiederholungen mit ${r.kg ? n0(r.kg) + u : 'Körpergewicht'}, ${r.reps} (bisher ${r.prev.reps})`,
+      vol: `größtes Satzvolumen, ${n0(r.vol, 0)} kg (bisher ${n0(r.prev.vol, 0)})`,
+      time: `längste Zeit, ${r.reps} s (bisher ${r.prev.time} s)`
+    };
+    const SHORT = { kg: 'schwerstes Gewicht', reps: 'meiste Wiederholungen', vol: 'größtes Satzvolumen' };
+    const [first, ...more] = r.kinds;
+    return `Neuer Bestwert bei ${ex.name}: ${T[first]}${more.length ? ', dazu ' + more.map(k => SHORT[k]).join(' und ') : ''}.`;
+  }
+  function recordToast(ex, r) {
+    toast(recordText(ex, r), null, { icon: 'trophy', pr: true, ms: 5000 });
+    try { if (navigator.vibrate) navigator.vibrate([30, 40, 30]); } catch (e) { /* not everywhere */ }
+  }
+
+  // ---------- Recovery map on the figure (2.23, K71) ----------
+  const REC_WORD = { frisch: 'frisch', erholt: 'erholt sich', stark: 'stark belastet' };
+  const REC_FILL = { frisch: 'var(--rec0)', erholt: 'var(--rec1)', stark: 'var(--rec2)' };
+  // "heute Abend", "morgen früh", "Mittwochabend"
+  function recWhen(ms) {
+    const d = new Date(ms), day = E.iso(d), h = d.getHours(), t = E.today();
+    const part = h < 11 ? 'früh' : h < 17 ? 'Mittag' : 'Abend';
+    if (day === t) return 'heute ' + (part === 'früh' ? 'früh' : part);
+    if (day === E.addDays(t, 1)) return 'morgen ' + (part === 'früh' ? 'früh' : part);
+    const wd = E.WD_LONG[d.getDay()];
+    return part === 'früh' ? wd + ' früh' : wd + part.toLowerCase();
+  }
+  function recAgo(ms) {
+    const n = E.diffDays(E.iso(new Date(ms)), E.today());
+    return n <= 0 ? 'heute' : n === 1 ? 'gestern' : 'vor ' + n + ' Tagen';
+  }
+  function recLine(m) {
+    if (m.state === 'frisch') return m.last ? 'frisch, zuletzt ' + recAgo(m.last) : 'frisch, noch nicht trainiert';
+    return REC_WORD[m.state] + (m.freshAt ? ', frisch etwa ' + recWhen(m.freshAt) : '');
+  }
+  function recFigs(rec) {
+    const F = window.Figure; if (!F || !F.muscles) return '';
+    const fill = k => REC_FILL[(rec.by[k] || {}).state || 'frisch'];
+    const title = k => { const m = rec.by[k]; return m ? m.l + ': ' + recLine(m) : k; };
+    return `<div class="rec-figs">${['vorne', 'hinten'].map(v => `<figure>${F.muscles(v, fill, title, { label: 'Erholung der Muskeln, Figur von ' + v, attr: k => `data-a="rec.m" data-m="${k}"` })}<figcaption>${v === 'vorne' ? 'Vorne' : 'Hinten'}</figcaption></figure>`).join('')}</div>`;
+  }
+  function recoveryPanel() {
+    const rec = GY.recovery(S), busy = rec.muscles.filter(m => m.state !== 'frisch').sort((a, b) => b.load - a.load);
+    const sum = !rec.trained ? 'In den letzten 7 Tagen kein Training' : busy.length ? busy.filter(m => m.state === 'stark').length + ' stark belastet, ' + busy.filter(m => m.state === 'erholt').length + ' erholen sich' : 'Alle Muskeln sind frisch';
+    const body = () => `${recFigs(rec)}
+      <div class="legend rec-legend">${['frisch', 'erholt', 'stark'].map(k => `<span><span class="sw" style="background:${REC_FILL[k]}"></span>${capF(REC_WORD[k])}</span>`).join('')}</div>
+      ${busy.length ? `<ul class="rec-list">${['stark', 'erholt'].map(st => { const L = busy.filter(m => m.state === st); if (!L.length) return ''; const at = Math.max(...L.map(m => m.freshAt || 0));
+        return `<li class="rec-${st}"><span class="rec-dot" aria-hidden="true"></span><span><b>${capF(REC_WORD[st])}:</b> ${esc(L.map(m => m.l).join(', '))}.${at ? ' Frisch ' + (L.length > 1 ? 'spätestens ' : 'etwa ') + esc(recWhen(at)) + '.' : ''}</span></li>`; }).join('')}</ul>` : `<p class="small ink2">${rec.trained ? 'Alle Muskeln sind frisch. Du kannst jeden Plan trainieren.' : 'In den letzten 7 Tagen hast du kein Training eingetragen; alle Muskeln sind frisch.'}</p>`}
+      <p class="small muted rec-how">Geschätzt aus deinen Sätzen der letzten 7 Tage: Ein Satz zählt für die Hauptmuskeln ganz, für die Hilfsmuskeln halb. Je mehr Sätze, desto länger dauert die Erholung, etwa 1½ bis 4 Tage. Wie du dich fühlst, zählt mehr als die Farbe.</p>`;
+    return `<div class="rec-panel">${fold('rec', 'Erholung deiner Muskeln', esc(sum), '', body)}</div>`;
+  }
+  // Plan card: main muscles of this plan that are still heavily loaded, with a shortcut to leave them out
+  function recHint(p) {
+    const rec = GY.recovery(S), ks = GY.planHeavy(S, p.items, rec); if (!ks.length) return '';
+    const until = Math.max(...ks.map(k => rec.by[k].heavyUntil || 0));
+    return `<div class="rec-hint">${ic('info')}<span class="grow">Noch stark belastet: ${esc(mNames(ks))}${until ? ', besser ab ' + esc(recWhen(until)) : ''}.</span><button class="btn sm ghost" data-a="rec.off" data-plan="${esc(p.id)}" data-m="${ks.join(',')}">Auslassen</button></div>`;
+  }
+  Object.assign(A, {
+    'rec.m': el => { const m = GY.recovery(S).by[el.dataset.m]; if (m) toast(m.l + ': ' + recLine(m) + '.'); },
+    'rec.off': el => {
+      if (S.training.active) { location.hash = '#/training/session'; return; }
+      const k = tuneKept(), ms = String(el.dataset.m || '').split(',').filter(Boolean);
+      const off = [...new Set([...(k ? k.off : []), ...ms])];
+      ui.tune = { plan: el.dataset.plan, off, focus: (k ? k.focus : []).filter(x => !off.includes(x)), keep: 0 };
+      tuneDialog();
+    }
+  });
+
   function summaryDialog(id) {
     const r = GY.summary(S, id); if (!r) return;
     const c = r.cur, p = r.prev, av = r.avg;
