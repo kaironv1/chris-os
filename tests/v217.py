@@ -142,7 +142,7 @@ async def app(p):
     notes = await pg.evaluate('window.__notes')
     assert notes and notes[0][0] == 'Pause vorbei' and 'Beinpresse' in notes[0][1], notes
     await pg.evaluate("() => { delete document.hidden; }")
-    await pg.click('[data-a="session.finish"] >> nth=0'); await pg.wait_for_timeout(300)
+    await pg.click('[data-a="session.finish"] >> nth=0'); await pg.wait_for_timeout(300); await pg.evaluate("(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); })()")  # 2.22: Zusammenfassung schließen
     s = await st(pg); e0 = s['training']['sessions'][-1]['entries'][0]
     assert e0['ex'] == 'legpress' and e0['rir'] == 4 and e0['pain'] is True, e0
     # Vorschlag rechnet mit der Reserve: 4 Wiederholungen übrig heißt eine Stufe schwerer

@@ -50,7 +50,7 @@ async def main():
         await pg.click('button[data-a="set.done"][data-e="7"][data-s="0"]'); await pg.wait_for_timeout(80)
         await pg.screenshot(path='tests/i_session.png', full_page=False)
         await pg.click('button[data-a="rest.stop"]')
-        await pg.click('.session-head button[data-a="session.finish"]'); await pg.wait_for_timeout(500)
+        await pg.click('.session-head button[data-a="session.finish"]'); await pg.wait_for_timeout(500); await pg.evaluate("(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); })()")  # 2.22: Zusammenfassung schließen
         out.append(('sessions', await st(pg, 'S.training.sessions.map(s=>[s.name, s.entries.map(e=>e.ex+":"+e.sets.map(x=>x.kg+"x"+x.reps).join("/")).join(" | ")])')))
         out.append(('toast', await pg.text_content('#toast')))
         out.append(('next plan', await st(pg, 'window.HaltungDebug.E.nextPlan(S)')))

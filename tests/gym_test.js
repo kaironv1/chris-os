@@ -240,4 +240,28 @@ ok(tu.added.length === 1 && tu.added[0] !== 'chestpress', 'abgelehnte Übung kom
 const allM = G.MUSCLES.map(m => m[0]);
 eq(G.tune(S, PB.items, { off: allM, today: TODAY }).items, [], 'alles ausgelassen');
 
+// 15. Verlauf je Übung und Zusammenfassung (2.22)
+S = state();
+S.training.sessions = [
+  { id: 's1', date: '2026-11-16', plan: 'B', name: 'Plan B', minutes: 50, entries: [{ ex: 'revfly', sets: [{ kg: 10, reps: 12, done: true }, { kg: 10, reps: 11, done: true }] }] },
+  { id: 'imp', date: '2026-11-10', plan: 'import', name: 'Import', imported: true, entries: [{ ex: 'revfly', sets: [{ kg: 8, reps: 12, done: true }] }] },
+  { id: 's2', date: '2026-11-23', plan: 'B', name: 'Plan B', minutes: 55, secs: 3300, entries: [{ ex: 'revfly', sets: [{ kg: 12, reps: 10, done: true }, { kg: 12, reps: 9, done: true }] }, { ex: 'tricep', sets: [{ kg: 20, reps: 12, done: true }] }] },
+  { id: 's3', date: '2026-11-30', plan: 'B', name: 'Plan B', minutes: 45, secs: 2700, skipped: ['bicep'], entries: [{ ex: 'revfly', sets: [{ kg: 12, reps: 12, done: true }, { kg: 12, reps: 11, done: true }] }, { ex: 'tricep', sets: [{ kg: 20, reps: 10, done: true }] }] }
+];
+let hh = G.exHistory(S, 'revfly');
+eq(hh.map(h => h.date), ['2026-11-10', '2026-11-16', '2026-11-23', '2026-11-30'], 'Verlauf alt nach neu, mit Import');
+eq([hh[3].top, hh[3].reps, hh[0].imported], [{ kg: 12, reps: 12 }, 23, true]);
+eq(hh.map(h => h.pr), [false, true, true, true], 'Bestwerte im Verlauf');
+let sm = G.summary(S, 's3');
+eq([sm.cur.secs, sm.cur.sets, sm.cur.reps, sm.cur.vol], [2700, 3, 33, 476]);
+eq([sm.prev.date, sm.prev.secs, sm.prev.vol], ['2026-11-23', 3300, 468]);
+eq([sm.avg.n, sm.avg.sets], [2, 3]);
+eq(sm.prs.map(x => x.ex), ['revfly'], 'Bestwert Reverse Fly');
+eq(sm.better.map(x => [x.ex, x.kg, x.reps, x.pkg, x.preps]), [['revfly', 12, 12, 12, 10]], 'stärker als letztes Mal');
+eq(sm.skipped, [S.training.exercises.bicep.name]);
+eq([sm.week.n, sm.first, sm.next && sm.next.id], [1, false, 'A']);
+ok(G.summary(S, 's1').first && G.summary(S, 's1').prev === null, 'erstes Training des Plans');
+eq(G.summary(S, 'imp'), null, 'Import hat keine Zusammenfassung');
+eq(G.sessionSecs({ minutes: 3 }), 180);
+
 console.log('gym_test: ' + n + ' Prüfungen grün');

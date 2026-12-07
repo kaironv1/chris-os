@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.21';
+  const VERSION = '2.22';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -42,7 +42,7 @@
     wash: '<path d="M4 9h16l-1.6 9.2a2 2 0 0 1-2 1.8H7.6a2 2 0 0 1-2-1.8L4 9zM8.5 9l2-4.5M15.5 9l-2-4.5"/>',
     camera: '<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10.5H4z"/><circle cx="12" cy="13.5" r="3.3"/>',
     upload: '<path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 15v4.5h14V15"/>', download: '<path d="M12 4.5V15M7.5 10.5L12 15l4.5-4.5M5 15v4.5h14V15"/>',
-    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>', alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>', chart: '<path d="M4 4v16h16"/><path d="M7.5 15l3.5-4.5 3 2.5 4.5-6"/>', skip: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 15.5l7-7"/>', trophy: '<path d="M8 4h8v5a4 4 0 01-8 0V4z"/><path d="M8 6H5v1.5A3 3 0 008 10.5M16 6h3v1.5a3 3 0 01-3 3M12 13v3.5M8.5 20h7M10 16.5h4"/>', alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
     edit: '<path d="M4.5 19.5l1-4.5L15.5 5l3.5 3.5-10 10z"/>', trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7"/>',
     ext: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14v5.5H4.5V7H10"/>', swap: '<path d="M7 7h12l-3.5-3.5M17 17H5l3.5 3.5"/>',
     run: '<path d="M3.5 16.5c0-3 1-6.5 2.5-9l3 1.5 1.5-1.5 2 2.5c2.5 1.8 5.5 2.6 8 3.6v2.9z"/><path d="M3.5 18.5h17"/>',
@@ -720,8 +720,9 @@
   function viewSession() {
     const a = S.training.active;
     if (!a) return `<div class="page"><div class="empty">Gerade läuft kein Training. <a href="#/training">Zum Plan</a></div></div>`;
-    const done = a.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
-    const total = a.entries.reduce((n, e) => n + e.sets.length, 0);
+    const live = a.entries.filter(e => !e.skip);
+    const done = live.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
+    const total = live.reduce((n, e) => n + e.sets.length, 0);
     const warmDone = Object.keys(a.warm || {}).length;
     const WU = warmupFor(a);
     let prevSs = null;
@@ -734,6 +735,8 @@
       const origAlts = (exById(e.orig || e.ex).alts || []);
       const swapOpts = [e.orig || e.ex, e.ex, ...origAlts.filter(id => exById(id)), ...GY.alternatives(S, e.orig || e.ex).slice(0, 4).map(x => x.id)].filter((v, i, arr) => arr.indexOf(v) === i);
       const time = ex.type === 'time';
+      // Finished or skipped exercises fold to one line (2.22); the one just finished stays open for the reserve answer
+      if (exFolded(a, e, ei)) return foldedBlock(a, e, ei, ex);
       const rows = e.sets.map((st, si) => `
         <span class="set-no${st.done ? ' set-done' : ''}"><span class="sl">Satz </span>${si + 1}</span>
         <span class="${st.done ? 'set-done' : ''}">${time ? holdBtn(ei, si, st, +st.reps || sg.reps) : `<input class="num-in" type="number" inputmode="decimal" step="0.5" min="0" value="${st.kg === '' || st.kg == null ? '' : st.kg}" placeholder="${sg.kg || 0}" data-i="set.kg" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} Gewicht in kg">`}</span>
@@ -742,6 +745,7 @@
         <span class="set-last">${last && last.sets[si] ? 'zuletzt ' + (time ? last.sets[si].reps + ' s' : n0(last.sets[si].kg) + ' × ' + last.sets[si].reps) : ''}</span>`).join('');
       return `<article class="exb${e.ss ? ' ss' : ''}" id="ex-${ei}">
         <div class="exb-head"><div class="grow"><h2 class="exb-name">${esc(ex.name)}</h2><p class="small muted">${esc(ex.where)}, ${doseText(ex)}${e.optional ? ', optional' : ''}${ssStart ? ', Supersatz mit der nächsten Übung' : ''}</p></div>
+          <button class="icon-btn" data-a="hist.open" data-id="${ex.id}" aria-label="Verlauf von ${esc(ex.name)}" title="Verlauf">${ic('chart')}</button>
           <a class="icon-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' Ausführung')}" target="_blank" rel="noopener" aria-label="Video zur Ausführung suchen" title="Video zur Ausführung">${ic('ext')}</a></div>
         <p class="exb-cue">${esc(ex.cue || '')}</p>
         <div class="sugg${sg.state === 'up' ? ' up' : ''}">${sg.state === 'up' ? ic('up') : ic('info')}<span>Vorschlag: <b>${time ? sg.reps + ' s' : kgText(sg.kg, ex) + ' × ' + sg.reps}</b>. ${esc(sg.why)}</span></div>
@@ -751,13 +755,16 @@
           <button class="btn sm ghost" data-a="rest.pick" data-e="${ei}" aria-label="Pause nach ${esc(ex.name)}: ${restText(ex.rest || 90)}">${ic('timer')}Pause ${restText(ex.rest || 90)}</button>
           <button class="btn sm ghost" data-a="set.add" data-e="${ei}">${ic('plus')}Satz</button>
           ${e.sets.length > 1 ? `<button class="btn sm ghost" data-a="set.remove" data-e="${ei}">${ic('minus')}Satz</button>` : ''}
+          <button class="btn sm ghost" data-a="ex.skip" data-e="${ei}" aria-label="${esc(ex.name)} heute nicht machen">${ic('skip')}Nicht machen</button>
           ${swapOpts.length > 1 ? `<label class="btn sm ghost" style="gap:6px">${ic('swap')}<span class="sr">Übung tauschen</span><select data-c="ex.swap" data-e="${ei}" style="border:0;background:transparent;font-weight:560" aria-label="Übung tauschen">${swapOpts.map(id => `<option value="${id}"${id === e.ex ? ' selected' : ''}>${id === e.ex ? 'Übung tauschen' : esc(exName(id))}</option>`).join('')}</select></label>` : ''}
         </div>
+        ${exJustDone(a, ei) ? `<div class="exb-next"><button class="btn sm block" data-a="ex.fold" data-e="${ei}">${ic('check')}Fertig, zur nächsten Übung</button></div>` : ''}
       </article>`;
     }).join('');
     return `<div class="page">
-      <div class="session-head"><div class="grow"><h1 class="session-title">${esc(a.name)}</h1><p class="small muted"><span data-clock class="num">${minText(+clockText())}</span>, ${done} von ${total} Sätzen</p></div>
+      <div class="session-head"><div class="grow"><h1 class="session-title">${esc(a.name)}</h1><p class="sx-head"><span class="sx-clock num" data-sclock aria-label="Trainingszeit">${hms((Date.now() - a.start) / 1000)}</span><span class="small muted">${done} von ${total} Sätzen</span></p></div>
         <button class="btn ghost sm" data-a="session.discard">Verwerfen</button><button class="btn" data-a="session.finish">Training beenden</button></div>
+      ${sessionBar(a, done, total)}
       ${sessionTools(a)}
       <details class="panel" style="margin-bottom:14px"${warmDone < WU.length ? ' open' : ''}><summary style="cursor:pointer;font-weight:620">Aufwärmen <span class="muted small num">${warmDone} von ${WU.length}</span></summary>
         <ul class="checklist" style="margin-top:8px">${WU.map((w, i) => `<li class="${a.warm && a.warm[i] ? 'done' : ''}"><button class="check" data-a="warm" data-i="${i}" aria-pressed="${!!(a.warm && a.warm[i])}" aria-label="${esc(w.name)}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(w.name)} <span class="muted num">${esc(w.dose)}</span></div><div class="check-meta">${esc(w.cue)}</div></div></li>`).join('')}</ul></details>
@@ -785,7 +792,7 @@
         const st = E.sessionStats(x.s, S.training.exercises);
         return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--c1)">${ic('training')}</span><div class="check-body"><div class="check-name">${esc(x.s.name)}</div><div class="check-meta">${E.fmtDate(x.date)}, ${st.sets} Sätze, Volumen ${n0(st.vol, 0)} kg${x.s.minutes ? ', ' + x.s.minutes + ' Min.' : ''}</div>
           <details class="how"><summary>Details</summary><table class="tbl"><tbody>${x.s.entries.filter(e => e.sets.some(s => s.done)).map(e => `<tr><td>${esc((exById(e.ex) || { name: e.ex }).name)}</td><td class="r">${e.sets.filter(s => s.done).map(s => (exById(e.ex) || {}).type === 'time' ? s.reps + ' s' : n0(s.kg) + ' × ' + s.reps).join(', ')}</td></tr>`).join('')}</tbody></table></details></div>
-          ${x.s.imported ? '' : `<button class="icon-btn" data-a="session.delete" data-id="${x.s.id}" aria-label="Training löschen">${ic('trash')}</button>`}</li>`;
+          ${x.s.imported ? '' : `<button class="icon-btn" data-a="summary.open" data-id="${x.s.id}" aria-label="Zusammenfassung ansehen" title="Zusammenfassung">${ic('trophy')}</button><button class="icon-btn" data-a="session.delete" data-id="${x.s.id}" aria-label="Training löschen">${ic('trash')}</button>`}</li>`;
       }
       if (x.kind === 'run') return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--c2)">${ic('run')}</span><div class="check-body"><div class="check-name">Laufen</div><div class="check-meta">${E.fmtDate(x.date)}, ${x.r.min} Min.${x.r.km ? ', ' + n0(x.r.km) + ' km' : ''}${x.r.feel ? ', ' + esc(x.r.feel) : ''}</div></div><button class="icon-btn" data-a="run.delete" data-id="${x.r.id}" aria-label="Lauf löschen">${ic('trash')}</button></li>`;
       // The stretching player logs 'dehnen' for the morning and evening programmes, which have no routine of their own
@@ -1158,7 +1165,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1238,7 +1245,7 @@
       <label class="field"><span>${time ? 'Sekunden' : 'Wiederholungen'} von</span><input name="repMin" type="number" inputmode="numeric" min="1" max="90" value="${ex.repMin}"></label>
       <label class="field"><span>bis</span><input name="repMax" type="number" inputmode="numeric" min="1" max="90" value="${ex.repMax}"></label></form>
       ${ui.exCtx ? exPlanActions(id) : ''}
-      <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="ex.save" data-id="${esc(id)}">Speichern</button></div>`);
+      <div class="sheet-foot"><button class="btn quiet" data-a="hist.open" data-id="${esc(id)}">${ic('chart')}Verlauf</button><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="ex.save" data-id="${esc(id)}">Speichern</button></div>`);
   }
   const dlgHead = t => `<div class="sheet-head"><h2 class="sheet-title">${esc(t)}</h2><button class="icon-btn" data-a="dlg.close" aria-label="Schließen">${ic('x')}</button></div>`;
   function confirmDlg(title, text, okLabel, fn, danger) {
@@ -1460,19 +1467,21 @@
   function finishSession() {
     const a = S.training.active; if (!a) return;
     // Effort per set (2.19); the entry keeps the last set's answer for the trainer rules
-    const entries = a.entries.map(e => {
+    const entries = a.entries.filter(e => !e.skip || e.sets.some(x => x.done)).map(e => {
       const sets = e.sets.filter(s => s.done).map(s => Object.assign({ kg: +s.kg || 0, reps: +s.reps || 0, done: true }, s.rir != null ? { rir: s.rir } : {}, s.res != null ? { res: s.res } : {}));
       const lastOf = k => { for (let i = sets.length - 1; i >= 0; i--) if (sets[i][k] != null) return sets[i][k]; return e[k] != null ? e[k] : null; };
       return Object.assign({ ex: e.ex, sets }, lastOf('rir') != null ? { rir: lastOf('rir') } : {}, lastOf('res') != null ? { res: lastOf('res') } : {}, e.pain ? { pain: true } : {});
     }).filter(e => e.sets.length);
     if (!entries.length) { confirmDlg('Training verwerfen?', 'Du hast noch keinen Satz abgehakt. Soll das Training ohne Speichern beendet werden?', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); location.hash = '#/training'; render(); }, true); return; }
     const prs = entries.filter(e => { const ex = exById(e.ex); if (!ex || ex.type === 'time') return false; const prev = E.series(S, e.ex); const best = Math.max(0, ...prev.map(p => E.e1rm(p.kg, p.reps))); return prev.length && Math.max(...e.sets.map(s => E.e1rm(s.kg, s.reps))) > best + 0.01; }).length;
-    const sess = { id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round((Date.now() - a.start) / 60000)), entries };
+    const secs = Math.max(60, Math.round((Date.now() - a.start) / 1000)), skipped = a.entries.filter(e => e.skip && !e.sets.some(x => x.done)).map(e => e.ex);
+    const sess = Object.assign({ id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round(secs / 60)), secs, entries }, skipped.length ? { skipped } : {});
     if (hold.e >= 0) holdStop(false);
     S.training.sessions.push(sess); S.training.active = null; save(); stopRest(); wakeOff();
     const st = E.sessionStats(sess, S.training.exercises);
     location.hash = '#/training'; render();
-    toast('Gespeichert: ' + st.sets + ' Sätze in ' + minText(sess.minutes) + (prs ? ', ' + prs + (prs === 1 ? ' neuer Bestwert' : ' neue Bestwerte') : '') + '.');
+    void st; void prs;
+    summaryDialog(sess.id); // the rewarding summary with comparison and next goals (2.22)
   }
 
   // ---------- Dialog content ----------
@@ -1575,6 +1584,7 @@
     'set.done': el => {
       const a = S.training.active, e = a.entries[+el.dataset.e], st = e.sets[+el.dataset.s], ex = exById(e.ex);
       st.done = !st.done;
+      sessionDoneMark(a, +el.dataset.e);
       if (st.done) {
         if (st.reps == null || st.reps === '') st.reps = (e.sugg || E.suggestion(S, ex)).reps;
         if ((st.kg === '' || st.kg == null) && ex.type !== 'time') st.kg = (e.sugg || E.suggestion(S, ex)).kg;
@@ -1582,7 +1592,7 @@
         const inSs = e.ss && partner && partner.ss === e.ss;
         startRest(inSs ? ((S.coach && S.coach.ssRest) || 20) : ex.rest || 90, ex.name);
       }
-      save(); render();
+      save(); render(); sessionScrollNext(a);
     },
     'set.add': el => { const e = S.training.active.entries[+el.dataset.e]; const lastS = e.sets[e.sets.length - 1]; e.sets.push({ kg: lastS ? lastS.kg : 0, reps: null, done: false }); save(); render(); },
     'set.remove': el => { const e = S.training.active.entries[+el.dataset.e]; if (e.sets.length > 1) e.sets.pop(); save(); render(); },

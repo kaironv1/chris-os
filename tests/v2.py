@@ -181,7 +181,7 @@ async def main():
         out.append(('home warmup', await pg.eval_on_selector_all('.warm .check-name, details .check-name', 'els => els.map(e => e.textContent.trim()).slice(0, 6)')))
         await pg.click('button[data-a="set.done"][data-e="0"][data-s="0"]'); await pg.wait_for_timeout(150)
         await pg.click('button[data-a="rest.stop"]'); await pg.wait_for_timeout(100)
-        await pg.click('.session-head button[data-a="session.finish"]'); await pg.wait_for_timeout(400)
+        await pg.click('.session-head button[data-a="session.finish"]'); await pg.wait_for_timeout(400); await pg.evaluate("(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); })()")  # 2.22: Zusammenfassung schließen
         out.append(('weekCounts', await st(pg, 'JSON.stringify(E.weekCounts(S, E.today()))')))
         # ---------- Stretching player ----------
         await go(pg, '#/training/zuhause', 300)

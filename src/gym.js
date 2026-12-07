@@ -283,6 +283,74 @@
     return parts.join(', ') + '.';
   }
 
+  // ---------- Exercise history and session summary (2.22) ----------
+  const secsOf = s => s.secs || (s.minutes || 0) * 60;
+  const realSessions = S => S.training.sessions.map((s, i) => ({ s, i })).filter(x => !x.s.imported)
+    .sort((a, b) => a.s.date < b.s.date ? -1 : a.s.date > b.s.date ? 1 : a.i - b.i).map(x => x.s);
+  function topSet(sets) {
+    const done = sets.filter(x => x.done !== false && +x.reps > 0);
+    return done.length ? done.reduce((a, b) => (+b.kg > +a.kg || (+b.kg === +a.kg && +b.reps > +a.reps)) ? b : a) : null;
+  }
+  // All sessions with this exercise, oldest first: date, sets, heaviest set, estimated max
+  function exHistory(S, exId) {
+    const all = S.training.sessions.map((s, i) => ({ s, i })).sort((a, b) => a.s.date < b.s.date ? -1 : a.s.date > b.s.date ? 1 : a.i - b.i);
+    const out = [];
+    for (const { s } of all) {
+      const e = s.entries.find(x => x.ex === exId); if (!e) continue;
+      const sets = e.sets.filter(x => x.done !== false && +x.reps > 0); if (!sets.length) continue;
+      const top = topSet(sets);
+      out.push({ id: s.id, date: s.date, sets: sets.map(x => ({ kg: +x.kg || 0, reps: +x.reps })), top: { kg: +top.kg || 0, reps: +top.reps }, e1rm: Math.max(...sets.map(x => E.e1rm(+x.kg || 0, +x.reps))), reps: sets.reduce((n, x) => n + +x.reps, 0), imported: !!s.imported });
+    }
+    let best = -1;
+    for (const h of out) { h.pr = h.e1rm > best + 0.01 && best >= 0; if (h.e1rm > best) best = h.e1rm; }
+    return out;
+  }
+  function stats(s, lib) {
+    let sets = 0, reps = 0, vol = 0;
+    for (const e of s.entries) for (const st of e.sets) if (st.done !== false) { sets++; const ex = lib[e.ex]; if (!ex || ex.type !== 'time') { reps += +st.reps || 0; vol += (+st.kg || 0) * (+st.reps || 0); } }
+    return { secs: secsOf(s), sets, reps, vol: Math.round(vol) };
+  }
+  // Summary after a session: what was done, records, comparison with the last session of this plan and the
+  // average of the last four, the week against the goal, and what comes next time
+  function summary(S, sessId) {
+    const lib = S.training.exercises, list = realSessions(S), k = list.findIndex(x => x.id === sessId);
+    if (k < 0) return null;
+    const s = list[k], before = list.slice(0, k), same = before.filter(x => x.plan === s.plan);
+    const cur = stats(s, lib), prevS = same[same.length - 1] || null;
+    const lastN = same.slice(-4), avg = lastN.length ? ['secs', 'sets', 'reps', 'vol'].reduce((o, f) => { o[f] = Math.round(lastN.reduce((n, x) => n + stats(x, lib)[f], 0) / lastN.length); return o; }, { n: lastN.length }) : null;
+    const prs = [], better = [];
+    for (const e of s.entries) {
+      const ex = lib[e.ex]; if (!ex) continue;
+      const sets = e.sets.filter(x => x.done !== false && +x.reps > 0); if (!sets.length) continue;
+      const time = ex.type === 'time', top = topSet(sets);
+      const old = []; for (const b of before) { const be = b.entries.find(x => x.ex === e.ex); if (be) old.push(be); }
+      for (const b of S.training.sessions) if (b.imported && b.date <= s.date) { const be = b.entries.find(x => x.ex === e.ex); if (be) old.push(be); }
+      if (!old.length) continue;
+      const oldSets = [].concat(...old.map(x => x.sets.filter(y => y.done !== false && +y.reps > 0)));
+      if (time) {
+        const bestOld = Math.max(0, ...oldSets.map(y => +y.reps)), now = Math.max(...sets.map(y => +y.reps));
+        if (now > bestOld) prs.push({ ex: e.ex, name: ex.name, time: true, reps: now, prev: bestOld });
+      } else {
+        const bestOld = Math.max(0, ...oldSets.map(y => E.e1rm(+y.kg || 0, +y.reps))), now = Math.max(...sets.map(y => E.e1rm(+y.kg || 0, +y.reps)));
+        if (now > bestOld + 0.01) prs.push({ ex: e.ex, name: ex.name, kg: +top.kg, reps: +top.reps });
+      }
+      const lastE = old.length ? (() => { for (let i = before.length - 1; i >= 0; i--) { const be = before[i].entries.find(x => x.ex === e.ex && x.sets.some(y => y.done !== false)); if (be) return be; } return null; })() : null;
+      const lt = lastE && topSet(lastE.sets);
+      if (lt && !time && (+top.kg > +lt.kg || (+top.kg === +lt.kg && +top.reps > +lt.reps))) better.push({ ex: e.ex, name: ex.name, kg: +top.kg, reps: +top.reps, pkg: +lt.kg, preps: +lt.reps });
+    }
+    const ws = E.weekStart(s.date), we = E.addDays(ws, 6);
+    const week = { n: list.filter(x => x.date >= ws && x.date <= we).length, goal: ((S.settings || {}).goals || {}).gym || 0 };
+    const goals = [];
+    for (const e of s.entries) {
+      const ex = lib[e.ex]; if (!ex) continue;
+      const sg = E.suggestion(S, ex);
+      if (sg && sg.state === 'up') goals.push({ ex: e.ex, name: ex.name, kg: sg.kg, reps: sg.reps, time: ex.type === 'time' });
+    }
+    const nextPlan = S.training.plans.find(p => p.id === E.nextPlan(S));
+    return { id: s.id, name: s.name, plan: s.plan, date: s.date, cur, prev: prevS ? Object.assign(stats(prevS, lib), { date: prevS.date }) : null, avg,
+      prs, better, week, goals: goals.slice(0, 4), skipped: (s.skipped || []).map(id => (lib[id] || { name: id }).name), next: nextPlan ? { id: nextPlan.id, name: nextPlan.name } : null, first: !same.length };
+  }
+
   // ---------- Muscles before a session (2.20) ----------
   // Pure: the plan's items for today. off = muscles to leave out (exercises whose main muscle it is drop away),
   // focus = muscles for more work (up to two exercises with that main muscle get a set more, otherwise a fitting
@@ -777,7 +845,7 @@
   }
 
   const api = { MUSCLES, MUSCLE_NAME, POSTURE, VOL, musclesOf, kindOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
-    planAdd, planReplace, planRemove, planMove, inPlans, tune, history, volume, volState, alternatives, tips, weightTrend,
+    planAdd, planReplace, planRemove, planMove, inPlans, tune, exHistory, summary, sessionSecs: secsOf, history, volume, volState, alternatives, tips, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

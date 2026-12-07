@@ -1163,3 +1163,39 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
 .tune-kept { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; }
 .tune-kept svg { flex-shrink: 0; width: 16px; height: 16px; }
 .tune-kept + .tune-btn { margin-top: 6px; }
+/* ---------- Session overview, history per exercise, summary (2.22) ---------- */
+.sx-head { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
+.sx-clock { font-size: 22px; font-weight: 680; font-stretch: 85%; color: var(--ink); letter-spacing: .01em; }
+.sx-bar { margin: 0 0 14px; }
+.sx-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.sx-track { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.sx-track span { display: block; height: 100%; background: var(--olive); border-radius: 3px; transition: width .3s; }
+.sx-chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+.sx-chips::-webkit-scrollbar { display: none; }
+.sx-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 11px; border-radius: 17px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.sx-chip svg { width: 14px; height: 14px; }
+.sx-chip.fin { background: var(--olive-wash); border-color: transparent; color: var(--olive); }
+.sx-chip.skip { color: var(--ink-3, var(--ink-2)); text-decoration: line-through; opacity: .75; }
+.sx-chip.next { border-color: var(--ink); color: var(--ink); font-weight: 620; }
+.exb.folded { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--surface-2); }
+.exb.folded .exb-name { font-size: 15.5px; }
+.exb.folded p { overflow-wrap: anywhere; }
+.fold-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--olive-wash); color: var(--olive); }
+.fold-ic svg { width: 16px; height: 16px; }
+.exb.folded.skipped .fold-ic { background: var(--surface); color: var(--ink-2); }
+.exb.folded.skipped .exb-name { color: var(--ink-2); }
+.exb-next { margin-top: 12px; }
+.hist-wrap { overflow-x: auto; }
+.hist-tbl td:first-child { white-space: nowrap; }
+.hist-tbl td { vertical-align: top; }
+.sum-head { text-align: center; margin-bottom: 8px; }
+.sum-ic { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--olive-wash); color: var(--olive); margin-bottom: 6px; }
+.sum-ic svg { width: 28px; height: 28px; }
+.sum-mot { font-size: 16px; line-height: 1.45; text-align: center; margin: 4px 0 14px; color: var(--ink); }
+.sum-tiles { margin-bottom: 6px; }
+.sum-list { list-style: none; padding: 0; margin: 0 0 6px; display: grid; gap: 6px; }
+.sum-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; }
+.sum-list svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--olive); }
+.sum-d { display: block; }
+@media (max-width: 600px) { .sum-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#hist-chart .table-view { display: none; }

@@ -452,6 +452,130 @@
     S.training.plans.forEach(p => p.items.forEach((it, i) => { if (it.ex === from && GY.planReplace(S, p.id, i, to)) n++; }));
     return n;
   }
+  // ---------- Session overview, history per exercise, summary (2.22) ----------
+  // Training time as m:ss (h:mm:ss from an hour on)
+  function hms(sec) {
+    sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+  }
+  const durWords = sec => { const m = Math.round(sec / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min'; };
+  ui.exOpen = {}; ui.exJust = null;
+  const exKey = (a, ei) => a.id + ':' + ei;
+  const exFin = e => e.sets.length > 0 && e.sets.every(x => x.done);
+  function exJustDone(a, ei) { return ui.exJust === exKey(a, ei) && exFin(a.entries[ei]); }
+  function exFolded(a, e, ei) { return (e.skip || exFin(e)) && !ui.exOpen[exKey(a, ei)] && !exJustDone(a, ei); }
+  // After a tick: the exercise just finished stays open (reserve for the last set), any other tick folds it
+  function sessionDoneMark(a, ei) {
+    const e = a.entries[ei], k = exKey(a, ei);
+    if (ui.exJust && ui.exJust !== k) ui.exJust = null;
+    if (exFin(e)) { ui.exJust = k; delete ui.exOpen[k]; } else if (ui.exJust === k) ui.exJust = null;
+  }
+  function nextOpen(a) { return a.entries.findIndex(e => !e.skip && !exFin(e)); }
+  let scrollNext = false;
+  // The answer for the last set of a finished exercise folds it and moves on to the next open one
+  function foldAfterAnswer(a, ei, si, v) {
+    const e = a.entries[ei];
+    if (v != null && exFin(e) && si === e.sets.length - 1 && ui.exJust === exKey(a, ei)) { ui.exJust = null; scrollNext = true; }
+  }
+  function sessionScrollNext(a) {
+    if (!scrollNext) return; scrollNext = false;
+    const i = nextOpen(a), el = i >= 0 && document.getElementById('ex-' + i);
+    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  function foldedBlock(a, e, ei, ex) {
+    const time = ex.type === 'time', dn = e.sets.filter(x => x.done);
+    const txt = e.skip && !dn.length ? 'Heute nicht gemacht' : dn.map(x => time ? (+x.reps || 0) + ' s' : n0(+x.kg || 0) + ' × ' + (+x.reps || 0)).join(', ');
+    return `<article class="exb folded${e.skip ? ' skipped' : ''}" id="ex-${ei}">
+      <span class="fold-ic" aria-hidden="true">${ic(e.skip ? 'skip' : 'check')}</span>
+      <div class="grow"><h2 class="exb-name">${esc(ex.name)}</h2><p class="small muted num">${esc(txt)}</p></div>
+      ${e.skip ? `<button class="btn sm ghost" data-a="ex.unskip" data-e="${ei}" aria-label="${esc(ex.name)} doch machen">Doch machen</button>` : `<button class="btn sm ghost" data-a="ex.unfold" data-e="${ei}" aria-label="${esc(ex.name)} aufklappen">Öffnen</button>`}
+    </article>`;
+  }
+  // The bar under the title: training time, progress and every exercise as a chip to jump to
+  function sessionBar(a, done, total) {
+    const live = a.entries.filter(e => !e.skip), fin = live.filter(exFin).length, ni = nextOpen(a);
+    const prev = (() => { const L = S.training.sessions.filter(x => !x.imported && x.plan === a.plan); const x = L[L.length - 1]; return x ? GY.sessionSecs(x) : 0; })();
+    const chips = a.entries.map((e, ei) => { const ex = exById(e.ex); const st = e.skip ? 'skip' : exFin(e) ? 'fin' : ei === ni ? 'next' : 'open';
+      return `<button class="sx-chip ${st}" data-a="ex.goto" data-e="${ei}" aria-label="${esc(ex.name)}: ${st === 'fin' ? 'fertig' : st === 'skip' ? 'nicht gemacht' : st === 'next' ? 'als Nächstes' : 'offen'}">${st === 'fin' ? ic('check') : st === 'skip' ? ic('skip') : ''}${esc(ex.name)}</button>`; }).join('');
+    return `<div class="sx-bar" id="sx-bar">
+      <div class="sx-top"><span class="small"><b class="num">${fin} von ${live.length}</b> Übungen fertig</span>${prev ? `<span class="small muted">Letztes Mal ${durWords(prev)}</span>` : ''}</div>
+      <div class="sx-track" role="progressbar" aria-label="Sätze" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${total ? Math.round(done / total * 100) : 0}%"></span></div>
+      <div class="sx-chips">${chips}</div></div>`;
+  }
+  setInterval(() => { const a = S && S.training && S.training.active; if (a) document.querySelectorAll('[data-sclock]').forEach(c => { c.textContent = hms((Date.now() - a.start) / 1000); }); }, 1000);
+
+  // History of one exercise: line chart (weight or repetitions of the heaviest set) and every session as a table
+  ui.hist = null;
+  function histDialog() {
+    const H = ui.hist, ex = exById(H.id); if (!ex) return;
+    const time = ex.type === 'time', rows = GY.exHistory(S, ex.id), m = time ? 'reps' : H.m;
+    const pts = rows.map(r => ({ x: E.fmtShort(r.date), y: m === 'kg' ? r.top.kg : r.top.reps, tip: time ? r.top.reps + ' s' : n0(r.top.kg) + ' kg × ' + r.top.reps + (r.imported ? ' (importiert)' : '') }));
+    const best = rows.reduce((b, r) => !b || r.e1rm > b.e1rm || (time && r.top.reps > b.top.reps) ? r : b, null);
+    const setTxt = r => r.sets.map(x => time ? x.reps + ' s' : n0(x.kg) + ' × ' + x.reps).join(', ');
+    const seg = time ? '' : `<div class="seg sm" role="group" aria-label="Was die Linie zeigt" style="margin-bottom:10px">${[['kg', 'Gewicht'], ['reps', 'Wiederholungen']].map(([v, t]) => `<button data-a="hist.m" data-v="${v}" aria-pressed="${m === v}">${t}</button>`).join('')}</div>`;
+    openDialog(`${dlgHead('Verlauf: ' + ex.name)}
+      ${rows.length ? `<p class="small muted" style="margin:-6px 0 10px">${rows.length} ${rows.length === 1 ? 'Training' : 'Trainings'} seit ${E.fmtDate(rows[0].date)}${best ? `. Bestwert: ${time ? best.top.reps + ' s' : n0(best.top.kg) + ' kg × ' + best.top.reps}, ${E.fmtDate(best.date)}` : ''}.</p>
+      ${seg}<p class="small ink2" style="margin-bottom:4px">${time ? 'Längste Haltezeit je Training, in Sekunden' : m === 'kg' ? 'Schwerster Satz je Training, in kg' : 'Wiederholungen im schwersten Satz je Training'}</p>
+      <div id="hist-chart">${lineChart('hist', pts, { label: ex.name + ', Verlauf', unit: time ? 's' : m === 'kg' ? 'kg' : '', col: 'Schwerster Satz' })}</div>
+      <h3 class="mini-h">Alle Trainings</h3>
+      <div class="hist-wrap"><table class="tbl hist-tbl"><thead><tr><th>Datum</th><th>Sätze</th></tr></thead><tbody>${rows.slice().reverse().map(r => `<tr><td class="num">${E.fmtShort(r.date)}${r.imported ? ' <span class="muted small">importiert</span>' : ''}</td><td class="num">${esc(setTxt(r))}${r.pr ? ' <span class="tag olive">Bestwert</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty small">Für diese Übung gibt es noch keine Trainings.</div>'}
+      <div class="sheet-foot"><button class="btn" data-a="dlg.close">Schließen</button></div>`);
+    wireCharts();
+  }
+
+  // Summary at the end (2.22): reward, comparison with the last sessions, what is next
+  const pct = (a, b) => b ? Math.round((a - b) / b * 100) : 0;
+  function cmpTxt(cur, ref, kind) {
+    if (!ref) return '';
+    if (kind === 'secs') { const d = Math.round((cur - ref) / 60); return d === 0 ? 'gleich lang' : Math.abs(d) + ' min ' + (d > 0 ? 'länger' : 'kürzer'); }
+    const d = cur - ref; if (!d) return 'gleich';
+    return kind === 'vol' ? (d > 0 ? '+' : '−') + Math.abs(pct(cur, ref)) + ' %' : (d > 0 ? '+' : '−') + Math.abs(d);
+  }
+  function motivation(r) {
+    const c = r.cur, p = r.prev;
+    if (r.first) return 'Der erste Eintrag für diesen Plan. Ab dem nächsten Mal siehst du hier, wie du dich steigerst.';
+    if (r.prs.length >= 2) return r.prs.length + ' Bestwerte in einem Training. Genau so entsteht Fortschritt: kleine Schritte, die sich summieren.';
+    if (r.prs.length === 1) return 'Ein neuer Bestwert bei ' + r.prs[0].name + '. Dranbleiben lohnt sich.';
+    if (p && c.vol > p.vol) return 'Mehr bewegt als letztes Mal. Dein Körper bekommt den Reiz, den er zum Wachsen braucht.';
+    if (r.better.length) return 'Bei ' + r.better.length + (r.better.length === 1 ? ' Übung' : ' Übungen') + ' warst du stärker als zuletzt. Weiter so.';
+    if (r.week.goal && r.week.n >= r.week.goal) return 'Wochenziel erreicht. Regelmäßigkeit bringt mehr als jedes einzelne harte Training.';
+    if (p && c.vol < p.vol * 0.85) return 'Ein leichterer Tag zählt auch. Wer dranbleibt, gewinnt, nicht wer jedes Mal alles gibt.';
+    return 'Gut gemacht. Jedes Training, das du machst, schlägt das perfekte Training, das du auslässt.';
+  }
+  function summaryDialog(id) {
+    const r = GY.summary(S, id); if (!r) return;
+    const c = r.cur, p = r.prev, av = r.avg;
+    const tile = (lbl, val, sub) => `<div class="tile"><span class="tile-l">${lbl}</span><b class="num">${val}</b>${sub ? `<span class="tile-s">${esc(sub)}</span>` : ''}</div>`;
+    const cmpRows = p ? [['Dauer', durWords(c.secs), durWords(p.secs), av ? durWords(av.secs) : '', cmpTxt(c.secs, p.secs, 'secs')],
+      ['Sätze', c.sets, p.sets, av ? av.sets : '', cmpTxt(c.sets, p.sets)],
+      ['Wiederholungen', c.reps, p.reps, av ? av.reps : '', cmpTxt(c.reps, p.reps)],
+      ['Bewegtes Gewicht', n0(c.vol, 0) + ' kg', n0(p.vol, 0) + ' kg', av ? n0(av.vol, 0) + ' kg' : '', cmpTxt(c.vol, p.vol, 'vol')]] : [];
+    const weekTxt = r.week.goal ? `${r.week.n} von ${r.week.goal} Trainings diese Woche${r.week.n >= r.week.goal ? ', Wochenziel erreicht' : ''}` : `${r.week.n} ${r.week.n === 1 ? 'Training' : 'Trainings'} diese Woche`;
+    openDialog(`<div class="sum-head"><span class="sum-ic" aria-hidden="true">${ic('trophy')}</span><h2 class="sheet-title">Training geschafft</h2><p class="small muted">${esc(r.name)}, ${E.fmtDate(r.date)}</p></div>
+      <p class="sum-mot">${esc(motivation(r))}</p>
+      <div class="tiles4 sum-tiles">${tile('Trainingszeit', hms(c.secs), p ? cmpTxt(c.secs, p.secs, 'secs') : '')}${tile('Sätze', c.sets, p ? cmpTxt(c.sets, p.sets) + ' zum letzten Mal' : '')}${tile('Wiederholungen', c.reps, '')}${tile('Bewegtes Gewicht', n0(c.vol, 0) + ' kg', p ? cmpTxt(c.vol, p.vol, 'vol') : '')}</div>
+      ${r.prs.length ? `<h3 class="mini-h">Neue Bestwerte</h3><ul class="sum-list">${r.prs.map(x => `<li>${ic('trophy')}<span><b>${esc(x.name)}</b>: ${x.time ? x.reps + ' s' : n0(x.kg) + ' kg × ' + x.reps}</span></li>`).join('')}</ul>` : ''}
+      ${r.better.length ? `<h3 class="mini-h">Stärker als letztes Mal</h3><ul class="sum-list">${r.better.map(x => `<li>${ic('up')}<span><b>${esc(x.name)}</b>: ${n0(x.kg)} × ${x.reps} statt ${n0(x.pkg)} × ${x.preps}</span></li>`).join('')}</ul>` : ''}
+      ${p ? `<h3 class="mini-h">Im Vergleich</h3><div class="hist-wrap"><table class="tbl sum-tbl"><thead><tr><th></th><th class="r">Heute</th><th class="r">Letztes Mal</th>${av && av.n > 1 ? `<th class="r">Schnitt ${av.n}</th>` : ''}</tr></thead><tbody>${cmpRows.map(x => `<tr><td>${x[0]}</td><td class="r num"><b>${x[1]}</b><span class="small muted sum-d">${esc(x[4])}</span></td><td class="r num">${x[2]}</td>${av && av.n > 1 ? `<td class="r num">${x[3]}</td>` : ''}</tr>`).join('')}</tbody></table></div><p class="small muted">Letztes Mal: ${E.fmtDate(p.date)}${av && av.n > 1 ? `; Schnitt der letzten ${av.n} Trainings mit diesem Plan` : ''}.</p>` : ''}
+      <h3 class="mini-h">Diese Woche</h3><p class="small">${esc(weekTxt)}.</p>
+      ${r.skipped.length ? `<p class="small muted">Heute nicht gemacht: ${esc(r.skipped.join(', '))}.</p>` : ''}
+      <h3 class="mini-h">Fürs nächste Training</h3>
+      <ul class="sum-list">${r.next ? `<li>${ic('play')}<span>Als Nächstes: <b>${esc(r.next.name)}</b></span></li>` : ''}${r.goals.length ? r.goals.map(g => `<li>${ic('up')}<span><b>${esc(g.name)}</b>: ${g.time ? g.reps + ' s' : n0(g.kg) + ' kg × ' + g.reps}</span></li>`).join('') : `<li>${ic('info')}<span>Versuch bei den Übungen je eine Wiederholung mehr als heute. Schaffst du das obere Ende der Spanne, schlägt die App mehr Gewicht vor.</span></li>`}</ul>
+      <div class="sheet-foot"><button class="btn" data-a="dlg.close">Weiter</button></div>`);
+  }
+
+  Object.assign(A, {
+    'hist.open': el => { ui.hist = { id: el.dataset.id, m: 'kg' }; histDialog(); },
+    'hist.m': el => { if (!ui.hist) return; ui.hist.m = el.dataset.v; histDialog(); },
+    'summary.open': el => summaryDialog(el.dataset.id),
+    'ex.skip': el => { const a = S.training.active, ei = +el.dataset.e, e = a.entries[ei]; e.skip = true; if (ui.exJust === exKey(a, ei)) ui.exJust = null; delete ui.exOpen[exKey(a, ei)]; save(); render(); toast(exName(e.ex) + ': heute nicht', () => { delete e.skip; }); },
+    'ex.unskip': el => { const e = S.training.active.entries[+el.dataset.e]; delete e.skip; save(); render(); },
+    'ex.unfold': el => { const a = S.training.active; ui.exOpen[exKey(a, +el.dataset.e)] = true; render(); const n = document.getElementById('ex-' + el.dataset.e); if (n) n.scrollIntoView({ block: 'start' }); },
+    'ex.fold': el => { const a = S.training.active, k = exKey(a, +el.dataset.e); if (ui.exJust === k) ui.exJust = null; delete ui.exOpen[k]; scrollNext = true; render(); sessionScrollNext(a); },
+    'ex.goto': el => { const a = S.training.active, ei = +el.dataset.e, e = a.entries[ei]; if (e && (e.skip || exFin(e))) ui.exOpen[exKey(a, ei)] = true; render(); const n = document.getElementById('ex-' + ei); if (n) n.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  });
+
   // ---------- Muscles before a session (2.20) ----------
   // Leave out muscle groups or train some more, only for this session; the plan stays as it is.
   ui.tune = null;
@@ -536,8 +660,8 @@
     },
     'rest.pick': el => restDialog(+el.dataset.e),
     'rest.set': el => { const a = S.training.active; if (!a) return; const ex = exById(a.entries[ui.coach.restE].ex); ex.rest = +el.dataset.v; save(); closeDialog(); render(); toast('Pause nach ' + ex.name + ': ' + restText(ex.rest)); },
-    'ex.rir': el => { const st = S.training.active.entries[+el.dataset.e].sets[+el.dataset.s], v = +el.dataset.v; st.rir = st.rir === v ? null : v; save(); render(); },
-    'ex.res': el => { const st = S.training.active.entries[+el.dataset.e].sets[+el.dataset.s], v = +el.dataset.v; st.res = st.res === v ? null : v; save(); render(); },
+    'ex.rir': el => { const a = S.training.active, ei = +el.dataset.e, e = a.entries[ei], si = +el.dataset.s, st = e.sets[si], v = +el.dataset.v; st.rir = st.rir === v ? null : v; foldAfterAnswer(a, ei, si, st.rir); save(); render(); sessionScrollNext(a); },
+    'ex.res': el => { const a = S.training.active, ei = +el.dataset.e, e = a.entries[ei], si = +el.dataset.s, st = e.sets[si], v = +el.dataset.v; st.res = st.res === v ? null : v; foldAfterAnswer(a, ei, si, st.res); save(); render(); sessionScrollNext(a); },
     'hold.go': el => {
       const ei = +el.dataset.e, si = +el.dataset.s;
       if (hold.e === ei && hold.s === si) { holdStop(true); return; }

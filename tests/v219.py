@@ -35,7 +35,7 @@ async def main():
         s = await st(pg); sets = s['training']['active']['entries'][0]['sets']
         assert sets[0].get('rir') == 3 and sets[1].get('rir') == 1 and sets[2].get('rir') is None, sets
         o = await pg.evaluate("document.documentElement.scrollWidth"); assert o <= W + 1, o
-        await pg.click('[data-a="session.finish"] >> nth=0'); await pg.wait_for_timeout(300)
+        await pg.click('[data-a="session.finish"] >> nth=0'); await pg.wait_for_timeout(300); await pg.evaluate("(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); })()")  # 2.22: Zusammenfassung schließen
         e0 = (await st(pg))['training']['sessions'][-1]['entries'][0]
         assert e0['rir'] == 1 and [x.get('rir') for x in e0['sets']] == [3, 1], e0
         # 2. Plank mit Timer (Plan B)
@@ -56,7 +56,7 @@ async def main():
         eff = await pg.inner_text(f'{ex} .effort')
         assert 'Wie viel länger wäre in Satz 1 gegangen?' in eff and '+20 s' in eff, eff
         await pg.click(f'{ex} [data-a="ex.res"][data-v="20"]'); await pg.wait_for_timeout(100)
-        await pg.click('[data-a="session.finish"] >> nth=0'); await pg.wait_for_timeout(300)
+        await pg.click('[data-a="session.finish"] >> nth=0'); await pg.wait_for_timeout(300); await pg.evaluate("(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); })()")  # 2.22: Zusammenfassung schließen
         s = await st(pg); pe = [e for e in s['training']['sessions'][-1]['entries'] if e['ex'] == 'plank'][0]
         assert pe['res'] == 20 and pe['sets'][0]['res'] == 20, pe
         sg = await pg.evaluate("(() => { const D = window.HaltungDebug; return D.E.suggestion(D.state, D.state.training.exercises.plank); })()")
