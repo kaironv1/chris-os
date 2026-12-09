@@ -50,8 +50,11 @@ async def taps(pg, n=7):
 
 async def no_secrets(pg, where):
     s = await pg.evaluate(STORE)
+    # Chiffrat, IV und Salz sind Base64; darin steht ein kurzes Wort wie „Mia“ ab und zu zufällig (am 09.12. einmal
+    # nach dem Reset). Deshalb lange Base64-Folgen vor der Suche entfernen (2.25).
+    plain = re.sub(r'[A-Za-z0-9+/=]{12,}', '', s)
     for w in SECRETS:
-        assert w not in s, f'{w} steht im Klartext im Speicher ({where})'
+        assert w not in plain, f'{w} steht im Klartext im Speicher ({where})'
     assert '"vault"' in s
 
 

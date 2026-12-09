@@ -161,4 +161,55 @@ i = one('Eiskaffee'); ok(i.fl.includes('k') && i.kcal > 200, 'Eiskaffee mit Eis 
 i = one('Kokoswasser'); ok(i.kcal > 40 && i.fl.includes('w'), 'Kokoswasser hat Kalorien');
 ok(F.count >= 410, 'mindestens 410 Lebensmittel und Gerichte');
 
+// 2.25: plant-based alternatives instead of meat, dairy only with "vegan", December and everyday gaps
+i = one('vegane Bratwurst'); eq([i.key, i.g], ['f:vegane_bratwurst', 100]);
+const meat = one('Bratwurst');
+ok(i.f < meat.f && i.p > meat.p, 'vegane Bratwurst mit weniger Fett und mehr Eiweiß als Schweinebratwurst');
+i = one('Bratwurst vegan'); eq([i.key, i.name], ['f:vegane_bratwurst', 'Bratwurst vegan']);
+i = one('2 vegane Bratwürste'); eq([i.key, i.g], ['f:vegane_bratwurst', 200], 'Menge bleibt');
+eq(P('Veggie Bratwurst').unknown, [], 'veggie bleibt nicht als unerkannt stehen');
+i = one('Hackfleisch vegetarisch'); eq([i.key, i.name], ['f:veganes_hack', 'Hackfleisch vegetarisch']);
+eq([keyOf('veganes Hack'), keyOf('Erbsenhack'), keyOf('Lupinenhack'), keyOf('Sojahack')], ['f:veganes_hack', 'f:veganes_hack', 'f:veganes_hack', 'f:sojaschnetzel'], 'Sojahack bleibt Trockenware');
+eq([keyOf('vegane Mortadella'), keyOf('Salami vegan'), keyOf('Schnitzel vegetarisch'), keyOf('vegane Frikadellen'), keyOf('Gyros vegan'), keyOf('Seitan Gyros')],
+  ['f:veganer_aufschnitt', 'f:veganer_aufschnitt', 'f:veggie_schnitzel', 'f:veggie_burger', 'f:fleischalternative', 'f:fleischalternative']);
+i = one('6 vegane Nuggets'); eq([i.key, i.g], ['f:vegane_nuggets', 108], 'Stückgewicht wie bei Nuggets');
+eq([keyOf('Tofuwurst'), keyOf('Sojawürstchen'), keyOf('Tofuschnitzel'), keyOf('Veganwurst')], ['f:vegane_würstchen', 'f:vegane_würstchen', 'f:veggie_schnitzel', 'f:vegane_würstchen'], 'der Wortanfang sagt es');
+i = one('Tofuwurst'); eq(i.name, 'Tofuwurst', 'kein doppeltes vegan im Namen');
+eq(keyOf('Hähnchen in Sojasoße'), 'f:hähnchenbrust+f:sojasosse', 'Soja in einem anderen Wort macht kein Hähnchen vegan');
+eq([keyOf('vegetarischer Käse'), keyOf('veganer Käse'), keyOf('Feta vegan'), keyOf('Sojakäse')], ['f:käse', 'f:veganer_käse', 'f:veganer_käse', 'f:veganer_käse'], 'vegetarisch heißt mit Milch');
+eq([keyOf('Joghurt vegan'), keyOf('veganer Joghurt'), keyOf('Sojajoghurt'), keyOf('Hafer Joghurt'), keyOf('vegetarischer Joghurt')], ['f:sojajoghurt', 'f:sojajoghurt', 'f:sojajoghurt', 'f:haferjoghurt', 'f:joghurt']);
+eq([keyOf('Kaffee mit veganer Milch'), keyOf('Kaffee mit Pflanzenmilch'), keyOf('Kaffee mit Milch')], ['f:kaffee+f:haferdrink', 'f:kaffee+f:haferdrink', 'f:kaffee+f:milch']);
+ok(one('veganer Käse').p < 3, 'veganer Käse hat kaum Eiweiß');
+eq(keyOf('Bratwurst mit veganem Kartoffelsalat'), 'f:bratwurst+f:kartoffelsalat', 'vegan gilt nur für seinen Teil');
+eq(keyOf('Pizza mit veganer Salami'), 'f:pizza+f:veganer_aufschnitt');
+eq([keyOf('Veggie Burger mit Käse'), keyOf('vegetarische Lasagne'), keyOf('Beyond Burger')], ['f:veggie_burger+f:käse', 'f:lasagne', 'f:veggie_burger']);
+eq([P('vegetarisches Chili').unknown, P('selbstgemachte Pizza').unknown, P('hausgemachter Kuchen').unknown], [[], [], []], 'Adjektive bleiben nicht als unerkannt stehen');
+// Two words for one food are one entry
+eq([keyOf('Thüringer Bratwurst'), keyOf('Thüringer Rostbratwurst'), keyOf('Thüringer Klöße'), keyOf('Nürnberger Lebkuchen'), keyOf('3 Nürnberger')],
+  ['f:bratwurst', 'f:bratwurst', 'f:kartoffelknödel', 'f:lebkuchen', 'f:nürnberger']);
+eq([keyOf('Couscous Salat'), keyOf('Linsensalat'), keyOf('Taboulé'), keyOf('Berliner Weiße'), keyOf('Berliner'), keyOf('Frankfurter Brenten')],
+  ['f:bulgursalat', 'f:bulgursalat', 'f:bulgursalat', 'f:bier', 'f:berliner', 'f:marzipankartoffeln']);
+eq([P('weißer Glühwein').unknown, P('Karpfen blau').unknown, P('Forelle Müllerin').unknown, P('Spaghetti Aglio e Olio').unknown], [[], [], [], []]);
+// A "Schoppen" in Hessen is a glass of cider; before another drink it is only the glass
+i = one('ein Schoppen'); eq([i.key, i.g], ['f:apfelwein', 300]);
+eq([keyOf('2 Schoppen'), keyOf('Schoppen Apfelwein'), keyOf('ein Schoppen Wein')], ['f:apfelwein', 'f:apfelwein', 'f:wein']);
+eq(one('2 Schoppen').g, 600);
+// December and everyday gaps
+eq([keyOf('Quarkbällchen'), keyOf('Schmalzkuchen'), keyOf('Mutzen'), keyOf('Florentiner'), keyOf('Linzer Augen'), keyOf('Husarenkrapfen'), keyOf('Krapfen')],
+  ['f:quarkbällchen', 'f:quarkbällchen', 'f:quarkbällchen', 'f:florentiner', 'f:keks', 'f:keks', 'f:berliner']);
+eq(one('3 Quarkbällchen').g, 75);
+eq([keyOf('Donauwelle'), keyOf('Linzer Torte'), keyOf('Tafelspitz'), keyOf('Heringsstipp'), keyOf('Krakauer'), keyOf('Debreziner')],
+  ['f:kuchen', 'f:kuchen', 'f:braten', 'f:matjes', 'f:bratwurst', 'f:würstchen']);
+eq([keyOf('Paneer'), keyOf('Palak Paneer'), keyOf('Paneer Tikka Masala'), keyOf('Bibimbap'), keyOf('Mango Lassi'), keyOf('Acai Bowl'), keyOf('Smoothie Bowl'), keyOf('Smoothie')],
+  ['f:paneer', 'f:curry', 'f:curry', 'f:bowl', 'f:lassi', 'f:acai_bowl', 'f:acai_bowl', 'f:smoothie']);
+eq([keyOf('Protein Milchreis'), keyOf('Proteinmilchreis'), keyOf('Milchreis'), keyOf('Golden Milk'), keyOf('Kurkuma Latte'), keyOf('Red Bull')],
+  ['f:protein_milchreis', 'f:protein_milchreis', 'f:pudding', 'f:chai_latte', 'f:chai_latte', 'f:energy_drink']);
+eq([keyOf('Granatapfel'), keyOf('Sommerrolle'), keyOf('Bruschetta'), keyOf('getrocknete Tomaten'), keyOf('Tomaten'), keyOf('getrocknete Aprikosen')],
+  ['f:granatapfel', 'f:sommerrolle', 'f:bruschetta', 'f:getrocknete_tomaten', 'f:tomate', 'f:rosinen']);
+ok(one('Protein Milchreis').p >= 18, 'Protein-Milchreis mit viel Eiweiß');
+// Supplements are not food: nothing to log, and nothing turns into food ("Eis" stays ice cream)
+eq([P('Kreatin').items.length, P('Magnesium').items.length, P('Vitamin D3').items.length, P('Omega 3').items.length], [0, 0, 0, 0]);
+eq([P('Kreatin').unknown, keyOf('Shake mit Kreatin'), keyOf('Eis')], [[], 'f:proteinshake', 'f:eis']);
+ok(F.count >= 430, 'mindestens 430 Lebensmittel und Gerichte');
+
 console.log('food_test: ' + n + ' Prüfungen bestanden (' + F.count + ' Lebensmittel und Gerichte)');

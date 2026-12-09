@@ -40,6 +40,7 @@
     ['Feta|Schafskäse|Hirtenkäse|Fetakäse|Salatkäse', 265, 16, 0.7, 21, 0, 50, 'pk:200,s:40', 'milch', ''],
     ['Parmesan|Grana Padano|Parmigiano|Hartkäse|Pecorino', 400, 33, 0, 29, 0, 10, 'el:7,tl:3,s:10', 'milch', ''],
     ['Halloumi|Grillkäse', 320, 22, 2, 25, 0, 100, 'pk:225,sch:30', 'milch', ''],
+    ['Paneer', 300, 18, 3, 24, 0, 100, 'po:100,s:80', 'milch', ''],
     ['Camembert|Brie|Weichkäse', 300, 20, 0.1, 24, 0, 30, 'st:30,s:30', 'milch', ''],
     ['Handkäs|Handkäse|Mainzer Käse|Harzer|Harzer Käse|Quargel', 130, 30, 0, 0.5, 0, 50, 'st:50,x:50,s:50', 'milch', ''],
     ['Kochkäse|Kochkäs', 180, 16, 2, 12, 0, 60, 'po:60,el:20,s:40', 'milch', ''],
@@ -50,7 +51,9 @@
     ['Sahne|Schlagsahne|Rahm|süße Sahne', 292, 2.4, 3.2, 30, 0, 30, 'el:15,s:30,h:15', 'milch', 'd'],
     ['saure Sahne|Sauerrahm|Schmand|Crème fraîche|Creme fraiche|Schmant', 180, 2.8, 3.5, 17, 0, 30, 'el:15,s:30', 'milch', ''],
     ['Kefir|Ayran|Buttermilch|Dickmilch|Sauermilch', 50, 3.4, 4, 2, 0, 250, 'gl:250,be:250,x:250', 'milch', 'd'],
+    ['Lassi|Mango Lassi|Mangolassi', 85, 2.8, 14, 2, 0.3, 300, 'gl:300,be:300,x:300', 'milch', 'd'],
     ['Proteinpudding|High-Protein-Pudding|Eiweißpudding|Protein-Pudding', 75, 10, 6, 1.3, 0, 200, 'be:200,x:200', 'protein', ''],
+    ['Protein-Milchreis|Proteinmilchreis|High-Protein-Milchreis|Milchreis Protein', 77, 10, 8, 0.5, 0.3, 200, 'be:200,el:20', 'protein', ''],
     ['Pudding|Vanillepudding|Schokopudding|Schokoladenpudding|Grießpudding|Grießbrei|Milchreis', 115, 3.3, 18, 3, 0.3, 150, 'be:125,x:150,s:100', 'suess', ''],
     ['Götterspeise|Wackelpudding|Wackelpeter', 70, 1.5, 16, 0, 0, 150, 'be:125,po:150', 'suess', ''],
     ['Rote Grütze|Grütze', 110, 0.8, 26, 0.3, 1.5, 150, 'be:150,po:150,s:100', 'suess', ''],
@@ -129,10 +132,10 @@
     ['Schweinebauch|Pork Belly|Wammerl|Bauchfleisch', 350, 18, 0, 31, 0, 200, 'po:200,st:150,sch:50', 'fleisch', ''],
     ['Spareribs|Ribs|Schälrippchen|Schälrippe', 290, 20, 5, 21, 0, 250, 'po:250,x:250', 'fleisch', ''],
     ['Schnitzel|Wiener Schnitzel|Schweineschnitzel|paniertes Schnitzel|Jägerschnitzel|Rahmschnitzel|Cordon bleu|Schnitzel paniert|Schnitzel Wiener Art', 230, 18, 11, 13, 0.5, 180, 'st:180,po:180', 'fleisch', ''],
-    ['Braten|Schweinebraten|Rinderbraten|Sauerbraten|Krustenbraten|Rollbraten|Kasseler|Rinderroulade|Roulade|Rouladen|Spanferkel', 200, 25, 1, 11, 0, 150, 'sch:60,po:150', 'fleisch', ''],
-    ['Bratwurst|Grillwurst|Rostbratwurst|Thüringer|Bratwürste|Grillwürstchen|Rote Wurst|Weißwurst|Weißwürste', 300, 13, 0.5, 27, 0, 100, 'st:100,po:100', 'fleisch', ''],
+    ['Braten|Schweinebraten|Rinderbraten|Sauerbraten|Krustenbraten|Rollbraten|Kasseler|Rinderroulade|Roulade|Rouladen|Spanferkel|Tafelspitz|Siedfleisch', 200, 25, 1, 11, 0, 150, 'sch:60,po:150', 'fleisch', ''],
+    ['Bratwurst|Grillwurst|Rostbratwurst|Thüringer|Bratwürste|Grillwürstchen|Rote Wurst|Weißwurst|Weißwürste|Thüringer Bratwurst|Thüringer Rostbratwurst|Krakauer', 300, 13, 0.5, 27, 0, 100, 'st:100,po:100', 'fleisch', ''],
     ['Nürnberger|Nürnberger Würstchen|Nürnberger Rostbratwürstchen|Rostbratwürstchen', 300, 13, 0.5, 27, 0, 75, 'st:25', 'fleisch', ''],
-    ['Würstchen|Wiener|Wiener Würstchen|Frankfurter|Frankfurter Würstchen|Bockwurst|Würstel|Wienerle|Geflügelwürstchen|Wurst|Würste', 270, 13, 1, 24, 0, 100, 'st:50,po:100', 'fleisch', ''],
+    ['Würstchen|Wiener|Wiener Würstchen|Frankfurter|Frankfurter Würstchen|Bockwurst|Würstel|Wienerle|Geflügelwürstchen|Wurst|Würste|Debreziner', 270, 13, 1, 24, 0, 100, 'st:50,po:100', 'fleisch', ''],
     ['Currywurst', 230, 10, 8, 18, 0.5, 200, 'st:200,po:200', 'gericht', ''],
     ['Currywurst mit Pommes|Currywurst Pommes|Currywurst mit Fritten', 255, 7, 23, 15, 2, 400, 'po:400,x:400', 'gericht', ''],
     ['Salami|Salamischeiben|Chorizo|Pfefferbeißer|Mettwurst|Cervelatwurst|Landjäger|Kabanossi', 380, 22, 1, 32, 0, 30, 'sch:10,st:10,s:20', 'fleisch', ''],
@@ -163,12 +166,12 @@
     ['Räucherlachs|geräucherter Lachs|Graved Lachs|Gravlax|Stremellachs|Lachs geräuchert', 180, 21, 0, 10.5, 0, 50, 'sch:20,pk:100,s:40', 'fisch', ''],
     ['Thunfisch|Thun|Tunfisch|Thunfisch im eigenen Saft|Thunfisch natur|Thunfischsteak', 110, 25, 0, 1, 0, 140, 'do:140,s:70', 'fisch', ''],
     ['Thunfisch in Öl', 200, 24, 0, 11.5, 0, 140, 'do:140,s:70', 'fisch', ''],
-    ['Forelle|Saibling|Forellenfilet|Räucherforelle|Regenbogenforelle|Zander|Barsch|Karpfen', 110, 20, 0, 3.5, 0, 125, 'st:125,po:125', 'fisch', ''],
+    ['Forelle|Saibling|Forellenfilet|Räucherforelle|Regenbogenforelle|Zander|Barsch|Karpfen|Karpfen blau|Forelle blau|Forelle Müllerin|Forelle Müllerinart', 110, 20, 0, 3.5, 0, 125, 'st:125,po:125', 'fisch', ''],
     ['Fisch|Fischfilet|Kabeljau|Dorsch|Seelachs|Alaska-Seelachs|Pangasius|Rotbarsch|Scholle|Seehecht|Schellfisch|Tilapia|weißer Fisch|Heilbutt|Dorade|Wolfsbarsch|Loup de Mer|Seebarsch|Branzino', 85, 18.5, 0, 1, 0, 150, 'st:150,po:150', 'fisch', ''],
     ['Backfisch|Fisch paniert|Schlemmerfilet|Fischfilet paniert', 210, 13, 15, 11, 1, 150, 'st:150', 'fisch', ''],
     ['Fischstäbchen', 200, 12, 18, 9, 1, 150, 'st:30,x:30', 'fisch', ''],
     ['Garnelen|Shrimps|Shrimp|Krabben|Scampi|Gambas|Crevetten|Nordseekrabben|Riesengarnelen|Prawns', 85, 19, 0.5, 1, 0, 100, 'st:15,po:100,s:80', 'fisch', ''],
-    ['Matjes|Hering|Bismarckhering|Brathering|Rollmops|Heringsfilet|Matjesfilet|Heringe', 250, 16, 1, 20, 0, 75, 'st:60,x:60', 'fisch', ''],
+    ['Matjes|Hering|Bismarckhering|Brathering|Rollmops|Heringsfilet|Matjesfilet|Heringe|Heringsstipp|Heringstopf', 250, 16, 1, 20, 0, 75, 'st:60,x:60', 'fisch', ''],
     ['Sardinen|Ölsardinen|Sardellen|Anchovis', 220, 24, 0, 14, 0, 90, 'do:90', 'fisch', ''],
     ['Makrele|Räuchermakrele|Makrelenfilet|Bückling|Sprotten', 230, 19, 0, 17, 0, 100, 'st:100', 'fisch', ''],
     ['Tintenfisch|Calamari|Kalamari|Tintenfischringe|Oktopus', 150, 15, 8, 6, 0.3, 150, '', 'fisch', ''],
@@ -181,9 +184,18 @@
     ['Tempeh', 190, 19, 9, 11, 5, 100, 'pk:200', 'pflanze', ''],
     ['Seitan|Weizeneiweiß', 150, 25, 6, 2, 1, 100, 'pk:200', 'pflanze', ''],
     ['Sojaschnetzel|Sojagranulat|Sojahack|Soja-Hack', 340, 50, 13, 1, 15, 40, '', 'pflanze', ''],
-    ['Veggie Burger|Veggieburger|vegetarischer Burger|veganer Burger|Gemüsebratling|Bratling|Gemüsefrikadelle', 220, 15, 12, 12, 4, 100, 'st:100,x:100', 'pflanze', ''],
+    ['Veggie Burger|Veggieburger|vegetarischer Burger|veganer Burger|Gemüsebratling|Bratling|Gemüsefrikadelle|Beyond Burger', 220, 15, 12, 12, 4, 100, 'st:100,x:100', 'pflanze', ''],
     ['Veggie-Schnitzel|vegetarisches Schnitzel|veganes Schnitzel|Sojaschnitzel|Seitanschnitzel|Gemüseschnitzel', 220, 15, 16, 10, 4, 120, 'st:120,x:120', 'pflanze', ''],
     ['vegane Würstchen|vegetarische Würstchen|Tofuwürstchen|Veggie-Würstchen', 230, 18, 6, 15, 2, 100, 'st:50,x:50', 'pflanze', ''],
+    // Plant-based alternatives (2.25); "Bratwurst vegan" or "Hack vegetarisch" also lead here (VEG_OF below)
+    ['vegane Bratwurst|vegetarische Bratwurst|Veggie Bratwurst|vegane Grillwurst|vegetarische Grillwurst|Tofubratwurst|Sojabratwurst', 230, 17, 5, 15, 3, 100, 'st:100,x:100,po:100', 'pflanze', ''],
+    ['veganes Hack|vegetarisches Hack|Veggie Hack|Erbsenhack|pflanzliches Hack|veganes Hackfleisch|vegetarisches Hackfleisch', 200, 18, 4, 12, 4, 125, 'pk:180,po:125,s:80', 'pflanze', ''],
+    ['veganer Aufschnitt|vegetarischer Aufschnitt|Aufschnitt vegan|Aufschnitt vegetarisch|Veggie Aufschnitt|vegane Salami|vegetarische Salami|vegane Mortadella|vegetarische Mortadella|veganer Schinken|vegetarischer Schinken|vegane Fleischwurst|vegane Lyoner', 190, 16, 5, 12, 2, 30, 'sch:15,st:15,s:20,pk:80', 'pflanze', ''],
+    ['vegane Nuggets|vegetarische Nuggets|Veggie Nuggets|Sojanuggets|Tofunuggets', 220, 14, 18, 10, 3, 120, 'st:18', 'pflanze', ''],
+    ['Fleischalternative|Fleischersatz|vegane Fleischalternative|veganes Gyros|vegetarisches Gyros|Seitan Gyros|Seitangyros|Sojagyros|Veggie Gyros|vegane Hähnchenstreifen|veganes Hähnchen|vegetarisches Hähnchen|Sojamedaillons', 190, 18, 6, 10, 3, 150, 'po:150,pk:180,s:100', 'pflanze', ''],
+    ['veganer Käse|pflanzlicher Käse|Käsealternative|veganer Reibekäse', 290, 1.5, 20, 23, 0, 25, 'sch:20,st:25,s:20,pk:200', 'pflanze', ''],
+    ['Sojajoghurt|Sojaghurt|veganer Joghurt|pflanzlicher Joghurt', 54, 4, 2.5, 2.6, 1, 150, 'be:150,el:20,s:100', 'pflanze', ''],
+    ['Haferjoghurt|Haferghurt', 80, 1, 10, 3.8, 1.5, 150, 'be:150,el:20,s:100', 'pflanze', ''],
     ['Linsen|rote Linsen|Berglinsen|Tellerlinsen|Belugalinsen|Linsen gekocht|gekochte Linsen|Dosenlinsen', 116, 9, 17, 0.4, 8, 200, 'do:265,po:200,s:150', 'pflanze', ''],
     ['Linsen roh|Linsen trocken|rohe Linsen|getrocknete Linsen', 340, 24, 48, 1.5, 17, 70, '', 'pflanze', ''],
     ['Kichererbsen|Kichererbsen gekocht', 140, 8, 20, 2.5, 7, 150, 'do:240,po:150,s:100', 'pflanze', ''],
@@ -226,6 +238,7 @@
     ['Spinat|Blattspinat|Babyspinat|Spinatblätter|Mangold', 23, 2.9, 0.6, 0.4, 2.2, 150, 'po:150,hv:30,s:100', 'gem', ''],
     ['Rahmspinat|Cremespinat|Spinat mit Sahne', 60, 3, 3, 4, 2, 150, 'po:150,s:150', 'gem', ''],
     ['Tomate|Tomaten|Rispentomate|Rispentomaten|Strauchtomate|Strauchtomaten|Fleischtomate', 18, 0.9, 2.6, 0.2, 1.2, 100, 'st:100,x:100,s:60', 'gem', ''],
+    ['getrocknete Tomaten|Tomaten getrocknet|Trockentomaten', 210, 4, 12, 15, 6, 30, 'el:15,st:8,s:20', 'gem', ''],
     ['Cherrytomaten|Kirschtomaten|Cocktailtomaten|Datteltomaten|Cherrytomate|Kirschtomate|Cocktailtomate|Snacktomaten|Minitomaten', 20, 1, 2.9, 0.3, 1.3, 100, 'st:15,x:15,hv:60,s:60', 'gem', ''],
     ['Gurke|Gurken|Salatgurke|Salatgurken|Schlangengurke', 12, 0.6, 1.8, 0.2, 0.5, 100, 'x:400,st:50,sch:8,s:60', 'gem', ''],
     ['Essiggurke|Essiggurken|Gewürzgurke|Gewürzgurken|saure Gurke|saure Gurken|Cornichons', 25, 0.5, 4.5, 0.2, 1, 50, 'st:40,x:40', 'gem', ''],
@@ -233,6 +246,7 @@
     ['Karotte|Karotten|Möhre|Möhren|Mohrrübe|Mohrrüben|gelbe Rübe|gelbe Rüben|Rüebli|Babykarotten', 36, 0.9, 6.7, 0.2, 3, 100, 'st:80,x:80,s:75', 'gem', ''],
     ['Zucchini|Zucchinis|Zucchino', 19, 1.6, 2.2, 0.4, 1.1, 150, 'st:250,x:250,s:100', 'gem', ''],
     ['Salat|gemischter Salat|Beilagensalat|Salatteller|Salat mit Dressing', 50, 1.3, 3, 3.5, 1.5, 150, 'po:150,s:100', 'gem', ''],
+    ['Bulgursalat|Couscoussalat|Taboulé|Tabouleh|Taboule|Quinoasalat|Linsensalat|Kichererbsensalat|Graupensalat', 145, 5, 17, 5.5, 4, 200, 'po:200,s:100', 'gericht', ''],
     ['Rucola|Rauke|Feldsalat|Eisbergsalat|Kopfsalat|Blattsalat|Salatblätter|Römersalat|Romanasalat|Pflücksalat|Eichblattsalat|Lollo Rosso|Chicorée|Radicchio', 16, 1.4, 1.6, 0.3, 1.5, 50, 'hv:25,s:40', 'gem', ''],
     ['Champignons|Pilze|Champignon|Steinpilze|Pfifferlinge|Austernpilze|Kräuterseitlinge|Shiitake', 22, 3, 0.6, 0.3, 2, 100, 'po:100,s:75', 'gem', ''],
     ['Zwiebel|Zwiebeln|rote Zwiebel|rote Zwiebeln|Frühlingszwiebel|Frühlingszwiebeln|Lauchzwiebel|Lauchzwiebeln|Schalotte|Schalotten', 30, 1.2, 5, 0.2, 1.8, 50, 'st:80,x:80,s:30', 'gem', 'z'],
@@ -266,6 +280,7 @@
 
     // Fruit
     ['Apfel|Äpfel|Apfelstücke|Apfelschnitze', 52, 0.3, 11.5, 0.2, 2.4, 150, 'st:150,x:150,s:75', 'obst', ''],
+    ['Granatapfel|Granatäpfel|Granatapfelkerne', 83, 1.7, 15, 1.2, 4, 100, 'st:150,x:150,hv:40,el:15,s:30', 'obst', ''],
     ['Banane|Bananen', 93, 1.1, 21, 0.2, 2, 120, 'st:120,x:120,s:60', 'obst', ''],
     ['Birne|Birnen', 55, 0.4, 12.5, 0.3, 3.3, 160, 'st:160,x:160,s:80', 'obst', ''],
     ['Orange|Orangen|Apfelsine|Apfelsinen|Blutorange|Grapefruit|Pampelmuse', 45, 1, 9, 0.2, 2, 150, 'st:150,x:150,s:75', 'obst', ''],
@@ -301,13 +316,15 @@
     ['Schokoweihnachtsmann|Schokonikolaus|Schokoladenweihnachtsmann|Schokoladennikolaus|Schokohase|Schokoladenhase|Osterhase', 535, 7, 57, 31, 2, 100, 'st:100,x:100', 'suess', ''],
     ['Überraschungsei|Überraschungseier|Schokoei|Schokoeier|Schokoladenei|Schokoladeneier', 550, 8, 53, 34, 1, 20, 'st:20,x:20', 'suess', ''],
     ['Rumkugeln|Rumkugel', 430, 5, 55, 21, 3, 30, 'st:15,x:15', 'suess', ''],
-    ['Kuchen|Rührkuchen|Marmorkuchen|Streuselkuchen|Zitronenkuchen|Nusskuchen|Gugelhupf|Bienenstich|Schokokuchen|Schokoladenkuchen|Kuchenstück', 350, 5, 45, 17, 1.5, 100, 'st:100,x:100', 'suess', ''],
+    ['Kuchen|Rührkuchen|Marmorkuchen|Streuselkuchen|Zitronenkuchen|Nusskuchen|Gugelhupf|Bienenstich|Schokokuchen|Schokoladenkuchen|Kuchenstück|Donauwelle|Linzer Torte', 350, 5, 45, 17, 1.5, 100, 'st:100,x:100', 'suess', ''],
     ['Käsekuchen|Quarkkuchen|Cheesecake|Käsesahne', 230, 8, 24, 11, 0.5, 120, 'st:120,x:120', 'suess', ''],
     ['Torte|Sahnetorte|Schwarzwälder Kirschtorte|Buttercremetorte|Obsttorte|Frankfurter Kranz|Sachertorte', 290, 4, 31, 17, 1, 120, 'st:120,x:120', 'suess', ''],
     ['Obstkuchen|Apfelkuchen|Pflaumenkuchen|Zwetschgenkuchen|Erdbeerkuchen|Kirschkuchen|Rhabarberkuchen|Apfelstrudel|Strudel', 220, 3.5, 32, 8, 2, 120, 'st:120,x:120', 'suess', ''],
-    ['Keks|Kekse|Butterkeks|Butterkekse|Plätzchen|Cookies|Cookie|Doppelkeks|Spekulatius|Vanillekipferl|Zimtsterne|Butterplätzchen|Weihnachtsplätzchen|Spitzbuben|Makronen|Kokosmakronen|Spritzgebäck|Pfeffernüsse|Amarettini|Cantuccini|Cantucci', 470, 7, 68, 19, 2, 30, 'st:10,x:10,hv:30', 'suess', ''],
+    ['Keks|Kekse|Butterkeks|Butterkekse|Plätzchen|Cookies|Cookie|Doppelkeks|Spekulatius|Vanillekipferl|Zimtsterne|Butterplätzchen|Weihnachtsplätzchen|Spitzbuben|Makronen|Kokosmakronen|Spritzgebäck|Pfeffernüsse|Amarettini|Cantuccini|Cantucci|Linzer Augen|Linzer Auge|Engelsaugen|Husarenkrapfen|Heidesand', 470, 7, 68, 19, 2, 30, 'st:10,x:10,hv:30', 'suess', ''],
     ['Löffelbiskuit|Löffelbiskuits', 390, 8.5, 80, 4, 1, 30, 'st:6,x:6,hv:30', 'suess', ''],
     ['Berliner|Krapfen|Kreppel|Donut|Donuts|Berliner Pfannkuchen', 370, 6, 48, 17, 1.5, 70, 'st:70,x:70', 'suess', ''],
+    ['Quarkbällchen|Quarkballen|Schmalzkuchen|Schmalzgebäck|Mutzen|Mutzenmandeln', 365, 7.5, 45, 17, 1.2, 100, 'st:25,x:25,pk:150,po:100', 'suess', ''],
+    ['Florentiner', 500, 8, 48, 31, 3, 20, 'st:20,x:20', 'suess', ''],
     ['Nussecke|Nussecken|Nussschnitte', 470, 7, 48, 28, 3, 100, 'st:100,x:100', 'suess', ''],
     ['Amerikaner', 365, 6, 64, 9, 1.5, 80, 'st:80,x:80', 'suess', ''],
     ['Germknödel|Dampfnudel|Dampfnudeln|Hefeknödel|Hefeklöße|Hefekloß|Rohrnudeln', 260, 6, 40, 8, 1.5, 180, 'st:180,x:180', 'suess', ''],
@@ -326,10 +343,10 @@
     ['Kakao|heiße Schokolade|Trinkschokolade|Kakaogetränk|Schokomilch|Kakaomilch', 80, 3.5, 11, 2.5, 0.5, 250, 'ta:250,gl:250,be:300,x:250', 'getraenk', 'dh'],
     ['Milchshake|Milkshake|Bananenshake|Erdbeershake|Schokoshake|Bananenmilch', 110, 3.5, 17, 3, 0, 300, 'be:300,gl:300,x:300', 'getraenk', 'd'],
     ['Stollen|Christstollen|Weihnachtsstollen|Butterstollen|Mandelstollen|Quarkstollen|Marzipanstollen|Mohnstollen|Stollenkonfekt', 400, 6, 55, 17, 2.5, 50, 'sch:50,st:50,x:50', 'suess', ''],
-    ['Lebkuchen|Elisenlebkuchen|Pfefferkuchen|Honigkuchen|Printen|Aachener Printen|Lebkuchenherz|Magenbrot', 380, 6, 65, 10, 3, 40, 'st:40,x:40', 'suess', ''],
+    ['Lebkuchen|Elisenlebkuchen|Pfefferkuchen|Honigkuchen|Printen|Aachener Printen|Lebkuchenherz|Magenbrot|Nürnberger Lebkuchen', 380, 6, 65, 10, 3, 40, 'st:40,x:40', 'suess', ''],
     ['Dominosteine|Dominostein', 380, 4.5, 65, 11, 2.5, 36, 'st:12,x:12', 'suess', ''],
     ['Marzipan|Marzipanbrot|Marzipanriegel|Marzipanschwein', 460, 8, 50, 25, 3, 50, 'st:50,x:50,ri:40', 'suess', ''],
-    ['Marzipankartoffeln|Marzipankugeln|Bethmännchen', 460, 8, 50, 25, 3, 50, 'st:10,x:10', 'suess', ''],
+    ['Marzipankartoffeln|Marzipankugeln|Bethmännchen|Brenten|Frankfurter Brenten', 460, 8, 50, 25, 3, 50, 'st:10,x:10', 'suess', ''],
     ['Zimtschnecke|Cinnamon Roll|Kanelbulle|Zimtknoten|Nussschnecke|Puddingschnecke|Rosinenschnecke|Mohnschnecke', 360, 6, 50, 15, 2, 90, 'st:90,x:90', 'suess', ''],
     ['Apfeltasche|Kirschtasche|Quarktasche|Plunder|Plunderstück|Plundergebäck|Puddingbrezel|Puddingteilchen|Teilchen|Hefeteilchen|Blätterteigtasche|Kopenhagener', 330, 4.5, 38, 17.5, 1.5, 100, 'st:100,x:100', 'suess', ''],
     ['Tiramisu|Tiramisù', 280, 5, 28, 16.5, 0.5, 150, 'po:150,st:150,x:150', 'suess', ''],
@@ -349,24 +366,24 @@
     ['Cappuccino|Cappu|Flat White|Cortado', 43, 2.2, 3.2, 2.3, 0, 150, 'ta:150,be:250,x:150', 'getraenk', 'dhk'],
     ['Latte Macchiato|Latte|Milchkaffee|Café au Lait|Caffè Latte|Kaffee Latte', 50, 2.6, 3.8, 2.8, 0, 300, 'gl:300,ta:300,be:350,x:300', 'getraenk', 'dhk'],
     ['Eiskaffee', 95, 2, 11, 4.8, 0, 300, 'gl:300,be:300,x:300', 'getraenk', 'dk'],
-    ['Chai Latte|Matcha Latte', 70, 2.5, 10, 2.5, 0, 300, 'gl:300,ta:300,x:300', 'getraenk', 'dh'],
+    ['Chai Latte|Matcha Latte|Golden Milk|Golden Latte|Kurkuma Latte|Kurkumalatte', 70, 2.5, 10, 2.5, 0, 300, 'gl:300,ta:300,x:300', 'getraenk', 'dh'],
     ['Tee|Kräutertee|Früchtetee|grüner Tee|schwarzer Tee|Pfefferminztee|Ingwertee|Kamillentee|Rooibos|Rooibostee|Fencheltee|Salbeitee|Earl Grey', 1, 0, 0.2, 0, 0, 250, 'ta:250,be:300,gl:250,kanne:1000,x:250', 'getraenk', 'dhw'],
     ['Orangensaft|O-Saft|Saft|Fruchtsaft|Multivitaminsaft|Multisaft|Grapefruitsaft|Direktsaft|Ananassaft|Mangosaft', 45, 0.7, 9.5, 0.2, 0.2, 200, 'gl:200,fl:1000,x:200', 'getraenk', 'd'],
     ['Apfelsaft|Apfeldirektsaft|naturtrüber Apfelsaft', 46, 0.1, 11, 0.1, 0.1, 200, 'gl:200,fl:1000,x:200', 'getraenk', 'd'],
     ['Apfelschorle|Schorle|Saftschorle|Fruchtschorle|Johannisbeerschorle|Rhabarberschorle|Apfelsaftschorle', 24, 0, 5.5, 0, 0, 300, 'gl:300,fl:500,x:300', 'getraenk', 'dw'],
     ['Cola|Limo|Limonade|Spezi|Eistee|Softdrink|Brause|Orangenlimonade|Zitronenlimonade|Ginger Ale|Tonic|Tonic Water|Bitter Lemon|Fassbrause|Fanta|Sprite|Mezzo Mix|Mezzomix|Seven Up|Almdudler|Bionade|Ginger Beer|Ingwerbier', 42, 0, 10.6, 0, 0, 330, 'do:330,gl:250,fl:500,x:330', 'getraenk', 'd'],
     ['Cola Zero|Cola light|Cola zuckerfrei|Limo zuckerfrei|zuckerfreie Limo|Light-Limo|Zero|Coke Zero|Pepsi Max|Fanta Zero|Sprite Zero', 0.3, 0, 0.1, 0, 0, 330, 'do:330,gl:250,fl:500,x:330', 'getraenk', 'd'],
-    ['Energy Drink|Energydrink|Energy', 45, 0, 11, 0, 0, 250, 'do:250,x:250', 'getraenk', 'd'],
-    ['Bier|Pils|Pilsener|~Helles|~Weizen|Weißbier|Hefeweizen|~Export|Kölsch|Altbier|~Lager|~Dunkles|Bockbier|Märzen|Weizenbier|Pale Ale|IPA|Craft Beer|Craftbeer', 43, 0.5, 3.1, 0, 0, 500, 'gl:300,fl:500,do:500,x:500', 'getraenk', 'da'],
+    ['Energy Drink|Energydrink|Energy|Red Bull', 45, 0, 11, 0, 0, 250, 'do:250,x:250', 'getraenk', 'd'],
+    ['Bier|Pils|Pilsener|~Helles|~Weizen|Weißbier|Hefeweizen|~Export|Kölsch|Altbier|~Lager|~Dunkles|Bockbier|Märzen|Weizenbier|Pale Ale|IPA|Craft Beer|Craftbeer|Berliner Weiße', 43, 0.5, 3.1, 0, 0, 500, 'gl:300,fl:500,do:500,x:500', 'getraenk', 'da'],
     ['Radler|Alster|Alsterwasser|Panaché', 40, 0.3, 6, 0, 0, 500, 'gl:300,fl:500,x:500', 'getraenk', 'da'],
     ['alkoholfreies Bier|Bier alkoholfrei|alkoholfrei|alkoholfreies Weizen|Weizen alkoholfrei|Pils alkoholfrei', 25, 0.4, 5.5, 0, 0, 500, 'gl:300,fl:500,x:500', 'getraenk', 'd'],
     ['Malzbier|Malztrunk|Karamalz|Vitamalz', 45, 0.4, 10.5, 0, 0, 330, 'fl:330,gl:250,do:330,x:330', 'getraenk', 'd'],
     ['alkoholfreier Wein|Wein alkoholfrei|alkoholfreier Sekt|Sekt alkoholfrei|alkoholfreier Prosecco|Prosecco alkoholfrei|Kindersekt', 25, 0, 6, 0, 0, 200, 'gl:200,fl:750,x:200', 'getraenk', 'd'],
     ['alkoholfreier Cocktail|Mocktail|Mocktails|Virgin Cocktail|alkoholfreier Drink|alkoholfreier Longdrink', 50, 0.1, 12, 0, 0.2, 250, 'gl:250,x:250', 'getraenk', 'd'],
     ['Wein|Rotwein|Weißwein|~Rosé|Roséwein|Sekt|Prosecco|Champagner|Cava|Riesling|Grauburgunder|Weißburgunder|Spätburgunder|Federweißer|Crémant', 75, 0.1, 2.5, 0, 0, 200, 'gl:200,fl:750,x:200', 'getraenk', 'da'],
-    ['Glühwein|Punsch|Grog|Jagertee|Jägertee|Feuerzangenbowle', 100, 0, 12, 0, 0, 200, 'ta:200,gl:200,x:200', 'getraenk', 'dah'],
+    ['Glühwein|Punsch|Grog|Jagertee|Jägertee|Feuerzangenbowle|weißer Glühwein|Glühwein weiß', 100, 0, 12, 0, 0, 200, 'ta:200,gl:200,x:200', 'getraenk', 'dah'],
     ['Weinschorle|Weißweinschorle|Rotweinschorle|Gespritzter', 38, 0, 1.3, 0, 0, 250, 'gl:250,x:250', 'getraenk', 'da'],
-    ['Apfelwein|Ebbelwoi|Äppler|Äppelwoi|Ebbelwei|Stöffche|Cidre|Cider', 45, 0, 2, 0, 0, 300, 'gl:300,fl:1000,x:300', 'getraenk', 'da'],
+    ['Apfelwein|Ebbelwoi|Äppler|Äppelwoi|Ebbelwei|Stöffche|Cidre|Cider|~Schoppen', 45, 0, 2, 0, 0, 300, 'gl:300,fl:1000,x:300', 'getraenk', 'da'],
     ['Schnaps|Wodka|Whisky|Whiskey|Gin|Rum|Obstler|Tequila|Ouzo|Grappa|~Kurzer|~Klarer|~Shot|~Shots|Brandy|Likör|Amaretto|Weinbrand|Cognac|Sambuca|Calvados|Jägermeister|Kräuterlikör|Kräuterschnaps|Doppelkorn|Kornbrand|Campari', 230, 0, 2, 0, 0, 20, 'gl:20,x:20', 'getraenk', 'da'],
     ['Cocktail|Aperol Spritz|Spritz|Hugo|Mojito|Caipirinha|Gin Tonic|Longdrink|Lillet|Lillet Wild Berry|Martini|Aperol|Cuba Libre|Pina Colada|Moscow Mule|Negroni|Espresso Martini|White Russian|Daiquiri', 90, 0, 9, 0, 0, 250, 'gl:250,x:250', 'getraenk', 'da'],
     ['Erdbeerbowle|Maibowle|Pfirsichbowle|Sangria', 80, 0.1, 8, 0, 0.1, 200, 'gl:200,x:200', 'getraenk', 'da'],
@@ -382,7 +399,7 @@
     ['Spaghetti Bolognese|Nudeln Bolognese|Pasta Bolognese|Bolognese|Spaghetti Bolo|Nudeln mit Bolognese|Spaghetti mit Bolognese|Pasta mit Bolognese|Nudeln mit Hackfleischsoße|Spaghetti mit Hackfleischsoße', 140, 7, 17, 4.5, 1.7, 450, 'po:450,x:450', 'gericht', ''],
     ['Nudeln mit Tomatensoße|Spaghetti mit Tomatensoße|Pasta mit Tomatensoße|Nudeln mit Tomatensauce|Spaghetti Napoli|Pasta Napoli|Pasta Arrabbiata|Penne Arrabbiata|Spaghetti Pomodoro|Pasta Pomodoro', 120, 4, 22, 1.8, 2.2, 450, 'po:450,x:450', 'gericht', ''],
     ['Carbonara|Spaghetti Carbonara|Pasta Carbonara|Nudeln Carbonara|Nudeln mit Sahnesoße|Pasta mit Sahnesoße|Nudeln mit Lachs|Tagliatelle mit Lachs', 200, 8, 22, 9, 1.5, 400, 'po:400,x:400', 'gericht', ''],
-    ['Pesto-Nudeln|Nudeln mit Pesto|Pasta mit Pesto|Spaghetti mit Pesto|Pasta Pesto', 220, 6.5, 26, 10, 2, 400, 'po:400,x:400', 'gericht', 'z'],
+    ['Pesto-Nudeln|Nudeln mit Pesto|Pasta mit Pesto|Spaghetti mit Pesto|Pasta Pesto|Aglio e Olio|Spaghetti Aglio e Olio|Pasta Aglio e Olio|Aglio Olio', 220, 6.5, 26, 10, 2, 400, 'po:400,x:400', 'gericht', 'z'],
     ['Lasagne|Lasagna|Gemüselasagne|Spinatlasagne', 150, 8, 12, 7.5, 1.2, 400, 'po:400,st:400,x:400', 'gericht', ''],
     ['Chili con Carne|Chili|Chili sin Carne', 105, 7.5, 9, 4, 3.5, 400, 'po:400,x:400', 'gericht', ''],
     ['Gulasch|Rindergulasch|Gulaschsuppe|Schweinegulasch|Geschnetzeltes|Züricher Geschnetzeltes|Stroganoff', 130, 14, 4, 6.5, 0.5, 300, 'po:300,x:300', 'gericht', ''],
@@ -392,9 +409,10 @@
     ['Kartoffelsalat', 140, 2, 13, 9, 1.5, 200, 'po:200,s:200', 'gericht', ''],
     ['Nudelsalat', 210, 5, 20, 12, 1.5, 200, 'po:200,s:200', 'gericht', ''],
     ['Eiersalat|Thunfischsalat|Fleischsalat|Wurstsalat|Geflügelsalat|Hähnchensalat|Heringssalat|Salat mit Mayonnaise', 220, 9, 3, 19, 0.5, 100, 'po:150,el:30,s:50', 'gericht', ''],
-    ['Curry|Thai-Curry|Hähnchencurry|Gemüsecurry|rotes Curry|grünes Curry|Butter Chicken|Tikka Masala|Chicken Tikka Masala|Chicken Curry|Korma|Tofucurry|Kokoscurry', 130, 8, 6, 8.5, 1.5, 350, 'po:350,x:350', 'gericht', ''],
+    ['Curry|Thai-Curry|Hähnchencurry|Gemüsecurry|rotes Curry|grünes Curry|Butter Chicken|Tikka Masala|Chicken Tikka Masala|Chicken Curry|Korma|Tofucurry|Kokoscurry|Palak Paneer|Paneer Tikka|Paneer Tikka Masala|Matar Paneer|Shahi Paneer|Kadai Paneer', 130, 8, 6, 8.5, 1.5, 350, 'po:350,x:350', 'gericht', ''],
     ['gebratener Reis|Bratreis|gebratene Nudeln|Bami Goreng|Nasi Goreng|Asia-Nudeln|Asianudeln|Mie-Nudeln|Pad Thai|Chow Mein|Wokgericht|gebratene Reisnudeln|Biryani|Reispfanne', 165, 6, 22, 6, 1.5, 400, 'po:400,x:400', 'gericht', ''],
-    ['Bowl|Poke|Poke Bowl|Pokebowl|Buddha Bowl|Burrito Bowl|Reisbowl|Salatbowl', 130, 7, 15, 4.5, 2.5, 450, 'po:450,x:450', 'gericht', ''],
+    ['Bowl|Poke|Poke Bowl|Pokebowl|Buddha Bowl|Burrito Bowl|Reisbowl|Salatbowl|Bibimbap', 130, 7, 15, 4.5, 2.5, 450, 'po:450,x:450', 'gericht', ''],
+    ['Acai Bowl|Açaí Bowl|Smoothie Bowl|Smoothiebowl', 105, 2, 17, 3, 3.5, 350, 'po:350,x:350', 'obst', ''],
     ['Burrito|Enchilada|Enchiladas|Quesadilla|Quesadillas|Fajita|Fajitas', 190, 9, 22, 7.5, 2.5, 300, 'st:300,x:300', 'gericht', ''],
     ['Taco|Tacos', 210, 9, 20, 10, 2.5, 200, 'st:100,x:100', 'gericht', ''],
     ['Auflauf|Nudelauflauf|Kartoffelauflauf|Gratin|Kartoffelgratin|Gemüseauflauf|Moussaka', 150, 6, 12, 8.5, 1.5, 350, 'po:350,x:350', 'gericht', ''],
@@ -421,6 +439,8 @@
     ['Pide', 250, 11, 32, 8.5, 1.5, 350, 'st:350,x:350', 'gericht', ''],
     ['Börek|Burek|Sigara Börek|Spinatbörek|Käsebörek|Hackbörek', 300, 9, 28, 17, 1.5, 150, 'st:150,x:150', 'gericht', ''],
     ['Frühlingsrolle|Frühlingsrollen|Spring Rolls|Minifrühlingsrollen|Samosa|Samosas', 230, 5, 25, 12, 2, 120, 'st:60,x:60', 'gericht', ''],
+    ['Sommerrolle|Reispapierrolle|Glücksrolle', 120, 5, 20, 2, 1.5, 150, 'st:75,x:75', 'gericht', ''],
+    ['Bruschetta', 200, 5.5, 28, 7, 2, 100, 'st:50,x:50', 'gericht', ''],
     ['Gyoza|Dumplings|Dim Sum|Wan Tan|Wantan|Wontons|Jiaozi|Teigtaschen|Momos', 200, 8, 25, 7.5, 1.5, 150, 'st:25,x:25,po:150', 'gericht', ''],
     ['Quiche|Quiche Lorraine|Gemüsequiche|Lauchquiche|Spinatquiche', 270, 9, 18, 18, 1, 150, 'st:150,x:150', 'gericht', ''],
     ['Zwiebelkuchen', 235, 7, 22, 13, 1.5, 150, 'st:150,x:150', 'gericht', 'z'],
@@ -450,7 +470,7 @@
     ['Guacamole|Avocadocreme|Avocadodip', 150, 2, 4, 13, 5, 50, 'el:20,s:40', 'fett', ''],
 
     // Spices and the like: recognised, but nothing worth logging
-    ['Salz|Pfeffer|Gewürze|Kräuter|Petersilie|Schnittlauch|Basilikum|Zimt|Paprikapulver|Oregano|Thymian|Rosmarin|Dill|Koriander|Kurkuma|Chiliflocken|Muskat|Ingwer|Zitronensaft|Limettensaft|Süßstoff|Stevia|Eiswürfel|Ingwershot|Ingwer-Shot|Zitrone|Limette|Vanille|Hefe|Backpulver', 0, 0, 0, 0, 0, 1, '', 'gewuerz', 'i']
+    ['Salz|Pfeffer|Gewürze|Kräuter|Petersilie|Schnittlauch|Basilikum|Zimt|Paprikapulver|Oregano|Thymian|Rosmarin|Dill|Koriander|Kurkuma|Chiliflocken|Muskat|Ingwer|Zitronensaft|Limettensaft|Süßstoff|Stevia|Eiswürfel|Ingwershot|Ingwer-Shot|Zitrone|Limette|Vanille|Hefe|Backpulver|Kreatin|Creatin|Magnesium|Vitamin D|Vitamin D3|Vitamin B12|Vitamin C|Omega 3|Zink|Multivitamin|Nahrungsergänzung|Nahrungsergänzungsmittel|Brausetablette', 0, 0, 0, 0, 0, 1, '', 'gewuerz', 'i']
   ];
 
   // ---------- Text helpers ----------
@@ -485,7 +505,11 @@
     'gekocht', 'gekochte', 'gekochter', 'gekochtes', 'gekochten', 'gebraten', 'gebratene', 'gebratener', 'gebratenes', 'gebratenen', 'gegrillt', 'gegrillte', 'gegrillter', 'gegrilltes', 'gegrillten',
     'gedünstet', 'gedünstete', 'gedünstetes', 'gebacken', 'gebackene', 'gebackener', 'überbacken', 'überbackene', 'roh', 'rohe', 'roher', 'rohes', 'gedämpft', 'gedämpfte', 'frittiert', 'frittierte',
     'paniert', 'panierte', 'geröstet', 'geröstete', 'warm', 'warme', 'warmer', 'warmes', 'kalt', 'kalte', 'kalter', 'kaltes', 'heiss', 'heisse', 'heisser', 'heisses', 'scharf', 'scharfe',
-    'mein', 'meine', 'meinen', 'meinem', 'unser', 'unsere', 'omas', 'mamas', 'papas', 'mager', 'magere', 'vegan', 'vegane', 'veganer', 'veganes', 'vegetarisch', 'vegetarische', 'hausgemacht', 'hausgemachte', 'fettarm', 'fettarme', 'fettarmer', 'light', 'leicht', 'leichte', 'stück', 'stücke']);
+    'mein', 'meine', 'meinen', 'meinem', 'unser', 'unsere', 'omas', 'mamas', 'papas', 'mager', 'magere', 'vegan', 'vegane', 'veganer', 'veganes', 'vegetarisch', 'vegetarische', 'hausgemacht', 'hausgemachte', 'hausgemachter', 'hausgemachtes', 'hausgemachten', 'veganen', 'veganem', 'vegetarischer',
+    'vegetarisches', 'vegetarischen', 'vegetarischem', 'veggie', 'pflanzlich', 'pflanzliche', 'pflanzlicher', 'pflanzliches', 'pflanzlichen', 'pflanzlichem', 'fleischlos',
+    'fleischlose', 'fleischloser', 'fleischloses', 'fleischlosen', 'fleischfrei', 'fleischfreie', 'fleischfreier', 'fleischfreies', 'selbstgemachte', 'selbstgemachter',
+    'selbstgemachtes', 'selbstgemachten', 'selbstgebacken', 'selbstgebackene', 'selbstgebackener', 'selbstgebackenes', 'selbstgebackenen', 'selbstgekocht', 'selbstgekochte',
+    'selbstgekochter', 'selbstgekochtes', 'selbstgekochten', 'fettarm', 'fettarme', 'fettarmer', 'light', 'leicht', 'leichte', 'stück', 'stücke']);
 
   // ---------- Index ----------
   function parseUnits(s) {
@@ -615,12 +639,35 @@
   const AF_OF = { 'f:bier': 'f:alkoholfreies_bier', 'f:radler': 'f:alkoholfreies_bier', 'f:wein': 'f:alkoholfreier_wein', 'f:weinschorle': 'f:alkoholfreier_wein',
     'f:glühwein': 'f:kinderpunsch', 'f:apfelwein': 'f:apfelschorle', 'f:schnaps': 'f:wasser' };
   const isAlc = h => h.f.fl.includes('a');
+  // "vegane Bratwurst", "Hack vegetarisch", "Gyros vegan": the plant-based food instead of the meat (2.25). Before, "vegan"
+  // and "vegetarisch" were skipped, so a vegan sausage counted as pork sausage with almost twice the fat. Cheese, yoghurt
+  // and milk change only with "vegan" or "pflanzlich", because vegetarian food may contain dairy.
+  const VEG = /\b(?:vegan\w*|vegetarisch\w*|veggie|pflanzlich\w*|fleischlos\w*|fleischfrei\w*)/;
+  const VEGAN = /\b(?:vegan\w*|pflanzlich\w*)/;
+  const VEG_OF = { 'f:bratwurst': 'f:vegane_bratwurst', 'f:würstchen': 'f:vegane_würstchen', 'f:hackfleisch': 'f:veganes_hack', 'f:rinderhack': 'f:veganes_hack',
+    'f:salami': 'f:veganer_aufschnitt', 'f:fleischwurst': 'f:veganer_aufschnitt', 'f:kochschinken': 'f:veganer_aufschnitt', 'f:schnitzel': 'f:veggie_schnitzel',
+    'f:frikadelle': 'f:veggie_burger', 'f:chicken_nuggets': 'f:vegane_nuggets', 'f:gyros': 'f:fleischalternative', 'f:hähnchenbrust': 'f:fleischalternative' };
+  const VEGAN_OF = { 'f:käse': 'f:veganer_käse', 'f:emmentaler': 'f:veganer_käse', 'f:camembert': 'f:veganer_käse', 'f:feta': 'f:veganer_käse',
+    'f:joghurt': 'f:sojajoghurt', 'f:fruchtjoghurt': 'f:sojajoghurt', 'f:milch': 'f:haferdrink', 'f:fettarme_milch': 'f:haferdrink' };
+  // "Tofuwurst", "Sojawürstchen", "Pflanzenmilch": the first part of the word says it (only for the word itself, so
+  // "Hähnchen in Sojasoße" stays chicken)
+  const VEG_PRE = /^(?:tofu|soja|seitan|lupinen|erbsen|veggie|vegan|vegetar|pflanzen)\S/i;
+  function plant(r, text) {
+    const veg = VEG.test(text), vegan = VEGAN.test(text), word = vegan || !/vegetar/.test(text) ? ' vegan' : ' vegetarisch';
+    r.hits.forEach(h => {
+      const pre = VEG_PRE.test(h.syn);
+      if (!veg && !pre) return;
+      const to = byKey.get(VEG_OF[h.f.key] || ((vegan || pre) && VEGAN_OF[h.f.key]) || '');
+      if (to) { h.f = to; if (!/vegan|vegetar|veggie|pflanz|tofu|soja|seitan|lupinen|erbsen/i.test(h.syn)) h.syn = h.syn + word; }
+    });
+    return r;
+  }
   function scan(text, idxs, af) {
     const r = scanText(text, idxs);
-    if (!r.hits.some(isAlc) || !(af || AF.test(text))) return r;
+    if (!r.hits.some(isAlc) || !(af || AF.test(text))) return plant(r, text);
     const r2 = scanText(text.replace(AF_G, ' '), idxs);
     r2.hits.forEach(h => { if (isAlc(h)) { h.f = byKey.get(AF_OF[h.f.key] || 'f:alkoholfreier_cocktail'); h.syn = h.syn + ' alkoholfrei'; } });
-    return r2;
+    return plant(r2, text);
   }
   function scanText(text, idxs) {
     const toks = tokenize(text).filter(t => !/^%/.test(t)), stems = toks.map(stem);

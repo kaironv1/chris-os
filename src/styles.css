@@ -287,8 +287,8 @@ details.how[open] summary { margin-bottom: 6px; }
 .g-art { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
 .g-art svg { width: 100%; height: 100%; overflow: visible; }
 .g-art img { width: 100%; height: 100%; object-fit: contain; border-radius: 12px; background: var(--surface); }
-.g-cap { margin-top: 4px; font-size: 13px; font-weight: 560; line-height: 1.25; }
-.g-sub { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.g-cap { margin-top: 4px; font-size: 13px; font-weight: 560; line-height: 1.25; overflow-wrap: anywhere; }
+.g-sub { font-size: 12px; color: var(--muted); line-height: 1.3; overflow-wrap: anywhere; }
 .g-sub.g-brand { color: var(--ink-2); font-weight: 560; }
 .g.unknown .g-art svg { opacity: .55; }
 .g .g-wash { position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; border-radius: 8px; border: 0; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; opacity: .8; transition: opacity .12s; }
@@ -322,12 +322,13 @@ details.how[open] summary { margin-bottom: 6px; }
    dialog and the packing list pushed „Hinzufügen“ out of the page (2.15) */
 .search.grow { min-width: 0; }
 .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.wcard { border: 0; padding: 10px 10px 12px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left; position: relative; display: flex; flex-direction: column; }
+.wcard { min-width: 0; border: 0; padding: 10px 10px 12px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left; position: relative; display: flex; flex-direction: column; }
 .wcard:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .wcard .g-art { background: var(--board); border-radius: 10px; padding: 10px; }
 .wcard .g-art img { background: transparent; }
-.wcard-name { margin-top: 8px; font-weight: 600; font-size: 14px; line-height: 1.25; }
-.wcard-sub { font-size: 12.5px; color: var(--muted); }
+/* Long brands without spaces break inside the card instead of widening the page at 360 px (2.25) */
+.wcard-name { margin-top: 8px; font-weight: 600; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.wcard-sub { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .wcard-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .wcard.laundry .g-art { opacity: .55; }
 .wcard.wish { box-shadow: inset 0 0 0 1px var(--line-strong); background: transparent; border: 1px dashed var(--line-strong); }
@@ -769,7 +770,7 @@ button.g-art.g-pick:focus-visible { outline: 2px solid var(--denim); outline-off
 button.fig-name { cursor: pointer; border-radius: 4px; }
 button.fig-name:hover { color: var(--denim); }
 button.fig-name:focus-visible { outline: 2px solid var(--denim); outline-offset: 2px; }
-.fig-meta { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+.fig-meta { font-size: 12.5px; color: var(--muted); line-height: 1.3; overflow-wrap: anywhere; }
 .fig-swap { width: 34px; height: 34px; border-radius: 9px; border: 0; background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; transition: color .12s, box-shadow .12s; }
 .fig-swap svg { width: 17px; height: 17px; }
 .fig-swap:hover, .fig-swap:focus-visible { color: var(--denim); box-shadow: inset 0 0 0 1.5px var(--denim); outline: none; }
@@ -1116,9 +1117,12 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
 .meals { list-style: none; margin: 0; padding: 0; }
 .meals li { padding: 10px 0; border-top: 1px solid var(--line); }
 .meal-h { display: flex; gap: 10px; align-items: baseline; }
+/* Long meal names from the AI wrap next to the time instead of below it (2.25) */
+.meals .meal-h { flex-wrap: nowrap; }
+.meals .meal-h b { min-width: 0; overflow-wrap: anywhere; }
 .shop .checklist li { padding: 6px 0; }
 .ai-chat { display: grid; gap: 8px; max-height: 420px; overflow: auto; margin-bottom: 10px; padding-right: 2px; }
-.ai-msg { padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; }
+.ai-msg { min-width: 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .ai-msg.user { background: var(--denim-wash); justify-self: end; max-width: 90%; }
 .ai-msg.assistant { background: var(--surface-2); }
 .ai-msg p { margin: 0 0 6px; } .ai-msg p:last-child { margin: 0; }

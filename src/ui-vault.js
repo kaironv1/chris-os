@@ -18,12 +18,12 @@
   const lines = t => esc(t || '').replace(/\n/g, '<br>');
 
   function vaultEnter() {
-    ui.vault = Object.assign(ui.vault, { on: true, route: route().top + '/' + route().sub, tab: 'start', sel: null, edit: null, q: '', msg: '', busy: false, reset: null, prep: null, draft: '', draftCtx: '', day: 0, hint: '' });
+    ui.vault = Object.assign(ui.vault, { on: true, route: route().top + '/' + route().sub, tab: 'start', sel: null, edit: null, q: '', msg: '', busy: false, reset: null, prep: null, draft: '', draftCtx: '', day: 0, hint: '', secOpen: null, secNew: '' });
     render();
   }
   function vaultLock(rerender) {
     // A preparation saves itself on leaving (back, status, tab): closing the room counts as leaving too (2.15)
-    if (vOpen()) vtPrepKeep();
+    if (vOpen()) { vtPrepKeep(); vtSecKeep(); vtFieldKeep(); }
     rtTimers.splice(0).forEach(clearTimeout);
     clearTimeout(vHideTimer); vHideTimer = null;
     vsess = null; vc = null;
@@ -161,9 +161,9 @@
     const q = ui.vault.q.trim().toLowerCase();
     const L = VT.sortedEntries(vc).reverse().filter(e => !q || [e.title, e.narrative, e.insight, e.trigger, e.dynamics].join(' ').toLowerCase().includes(q));
     return `<div class="row wrap" style="gap:8px;margin-bottom:12px"><input class="search grow" placeholder="Suchen" value="${esc(ui.vault.q)}" data-i="vt.q" aria-label="Chronik durchsuchen"><button class="btn sm" data-a="vt.entry.new">${ic('plus')}Eintrag</button></div>
-      <details class="vt-sections" ${vc.sections.length ? '' : 'open'}><summary>Ausgangslage (${vc.sections.length})</summary>
+      <details class="vt-sections" ${(ui.vault.secOpen != null ? ui.vault.secOpen : !vc.sections.length) ? 'open' : ''}><summary>Ausgangslage (${vc.sections.length})</summary>
         ${vc.sections.slice().sort((a, b) => a.order - b.order).map(s => `<div class="panel" style="margin-top:10px"><label class="field"><span>${esc(s.title)}</span><textarea data-c="vt.section" data-id="${s.id}" rows="5">${esc(s.content)}</textarea></label></div>`).join('')}
-        <div class="row" style="gap:8px;margin-top:10px"><input class="search grow" placeholder="Neuer Abschnitt, z. B. Grundzustand" id="vt-sec" data-enter="vt.section.new" aria-label="Neuer Abschnitt"><button class="btn sm quiet" data-a="vt.section.new">Anlegen</button></div></details>
+        <div class="row" style="gap:8px;margin-top:10px"><input class="search grow" placeholder="Neuer Abschnitt, z. B. Grundzustand" id="vt-sec" value="${esc(ui.vault.secNew || '')}" data-enter="vt.section.new" aria-label="Neuer Abschnitt"><button class="btn sm quiet" data-a="vt.section.new">Anlegen</button></div></details>
       ${L.length ? `<ol class="vt-list">${L.map(e => `<li><button class="vt-row" data-a="vt.entry" data-id="${e.id}"><span class="tag">${esc(VT.kindLabel(e.kind))}</span><span class="grow"><strong>${esc(e.title)}</strong><br><span class="small muted">${vfmt(e.date)}${e.patterns && e.patterns.length ? ', ' + e.patterns.length + ' Muster' : ''}</span></span>${ic('chev')}</button></li>`).join('')}</ol>` : `<div class="empty" style="margin-top:14px">${q ? 'Nichts gefunden.' : 'Noch keine Einträge.'}</div>`}`;
   }
   function vtEntry(e) {
@@ -201,9 +201,38 @@
   // is written into the preparation itself and saved, as when leaving it.
   function vtKeep() {
     vtPrepKeep();
+    vtSecKeep();
+    vtFieldKeep();
     if ($('#vt-entry')) vtEntrySync();
     const pf = $('#vt-pattern'), ed = ui.vault.edit;
     if (pf && ed && ed.type === 'pattern') { const d = new FormData(pf); ['name', 'summary', 'description', 'guideline'].forEach(k => { ed.v[k] = String(d.get(k) || ''); }); }
+  }
+  // A field typed in since it was drawn (only those are kept on a rebuild or when the room closes)
+  const vtTyped = el => el.value !== el.defaultValue;
+  // The sections of the starting point save on leaving the field; what is typed without leaving it (another app for
+  // more than a minute, a rebuild) is written into the section and saved too, like a preparation (2.25). Before, the
+  // text was lost, and every rebuild folded the sections away, also right after adding the first one.
+  function vtSecKeep() {
+    if (!vc) return;
+    const sd = $('#view details.vt-sections'); if (sd) ui.vault.secOpen = sd.open;
+    const ns = $('#vt-sec'); if (ns) ui.vault.secNew = ns.value;
+    let ch = false;
+    document.querySelectorAll('#view textarea[data-c="vt.section"]').forEach(el => { const x = vtTyped(el) && vc.sections.find(y => y.id === +el.dataset.id); if (x && x.content !== el.value) { x.content = el.value; ch = true; } });
+    if (ch) vaultSave();
+  }
+  // Check-in fields and names also save on leaving the field; what is typed without leaving it is kept the same way,
+  // for the day the form shows (data-ciday), not the day a tap is just switching to (2.25). Only fields typed in since
+  // they were drawn count (value differs from the drawn value), so an empty "andere" field next to the chips or an
+  // older drawing after an import never overwrites what is stored.
+  function vtFieldKeep() {
+    if (!vc) return;
+    let ch = false;
+    document.querySelectorAll('#view [data-c="vt.name"]').forEach(el => { const k = el.dataset.k, v = el.value.trim(); if (vtTyped(el) && (vc.names[k] || '') !== v) { vc.names[k] = v; ch = true; } });
+    if (ch) vaultSave();
+    const box = document.querySelector('#view [data-ciday]'); if (!box) return;
+    const d = box.dataset.ciday, c = ciView(d).c;
+    box.querySelectorAll('[data-c="vt.ci.text"]').forEach(el => { const k = el.dataset.k; if (vtTyped(el) && (c[k] || '') !== el.value) ciSet(k, el.value, d); });
+    box.querySelectorAll('[data-c="vt.ci.num"]').forEach(el => { const k = el.dataset.k, v = el.value === '' ? null : +el.value; if (!vtTyped(el) || (v != null && !isFinite(v))) return; if ((c[k] == null ? null : c[k]) !== v) ciSet(k, v, d); });
   }
   function vtEntrySync() {
     const f = $('#vt-entry'); if (!f || !ui.vault.edit) return;
@@ -357,7 +386,7 @@
     const fmtN = v => (v == null ? '' : String(v).replace('.', ','));
     const cell = (w, k, txt) => `<td class="num${w.pre.includes(k) ? ' vt-pre' : ''}">${txt}</td>`;
     return `<div class="row wrap" style="gap:10px;align-items:center;margin-bottom:12px">${seg('Tag', [['0', 'Heute'], ['1', 'Gestern'], ['2', 'Vorgestern']], String(ui.vault.day), { a: 'vt.ci.day' })}<span class="small muted">${E.WD[E.weekday(d)]}, ${E.fmtShort(d)} Jede Angabe speichert sofort.${V.pre.length ? ' Mit „übernommen“ markierte Werte stammen aus „Wie geht’s dir?“; änderst du sie hier, gelten sie nur im Raum.' : ''}</span></div>
-      <div class="panel form-grid">
+      <div class="panel form-grid" data-ciday="${d}">
         <div class="field"><span>Schlaf letzte Nacht (Stunden)${pre('sleepHours')}</span><input type="number" inputmode="decimal" min="0" max="16" step="0.5" value="${c.sleepHours ?? ''}" data-c="vt.ci.num" data-k="sleepHours"></div>
         <div class="field"><span>Schlafqualität${pre('sleepQuality')}</span><div class="schips">${VT.SLEEP_QUALITY.map((l, i) => `<button class="chip" data-a="vt.ci.set" data-k="sleepQuality" data-v="${i + 1}" aria-pressed="${c.sleepQuality === i + 1}">${l}</button>`).join('')}</div></div>
         <div class="field"><span>Energie gerade${pre('energy')}</span>${sc('energy', 'leer', 'voller Akku')}</div>
@@ -373,8 +402,8 @@
       <div class="panel" style="margin-top:14px;overflow-x:auto"><h2 class="sec-title">Letzte 14 Tage</h2><table class="tbl vt-trend" style="margin-top:8px"><thead><tr><th>Tag</th><th>Schlaf</th><th>Energie</th><th>Anspannung</th><th>Me-Time</th><th>Bewegung</th><th>Freunde</th><th>Motiv</th></tr></thead><tbody>${days.map(([x, w]) => { const v = w.c; return `<tr${x === d ? ' class="is-sel"' : ''}><td>${E.WD[E.weekday(x)].slice(0, 2)} ${E.fmtShort(x)}</td>${cell(w, 'sleepHours', fmtN(v.sleepHours))}${cell(w, 'energy', v.energy ? v.energy : '')}<td class="num">${v.stress ? v.stress : ''}</td><td class="num">${v.meTime != null ? v.meTime : ''}</td><td class="num">${v.sport != null ? v.sport : ''}</td><td>${v.social != null ? (v.social ? 'ja' : 'nein') : ''}</td><td>${v.motivationType ? { eigen: 'eigen', gemischt: 'gemischt', angst: 'aus Angst' }[v.motivationType] : ''}</td></tr>`; }).join('')}</tbody></table>${anyPre ? '<p class="small muted" style="margin:8px 0 0">Kursiv: aus „Wie geht’s dir?“ übernommen.</p>' : ''}</div>`;
   }
   function ciDay() { return E.addDays(E.today(), -ui.vault.day); }
-  function ciSet(k, v) {
-    const d = ciDay(), from = ciFrom(d); const c = (vc.checkins[d] = vc.checkins[d] || { motivations: [] });
+  function ciSet(k, v, day) {
+    const d = day || ciDay(), from = ciFrom(d); const c = (vc.checkins[d] = vc.checkins[d] || { motivations: [] });
     const src = (c.src = c.src || {});
     Object.keys(from).forEach(x => { if (x !== k) { c[x] = from[x]; src[x] = 'hc'; } });
     if (CI_FROM.some(f => f[0] === k)) src[k] = 'du';
@@ -469,7 +498,7 @@
       ui.vault.edit = null; ui.vault.sel = { type: 'entry', id: e.id }; vaultSave(); render(); toast('Gespeichert');
     },
     'vt.entry.del': el => confirmDlg('Eintrag löschen?', 'Der Eintrag wird aus der Chronik entfernt.', 'Löschen', () => { vc.entries = vc.entries.filter(x => x.id !== +el.dataset.id); vc.preps.forEach(p => { if (p.entryId === +el.dataset.id) p.entryId = null; }); ui.vault.edit = null; ui.vault.sel = null; vaultSave(); render(); }, true),
-    'vt.section.new': () => { const i = $('#vt-sec'); if (!i || !i.value.trim()) return; vc.sections.push({ id: VT.nextId(vc), slug: VT.slugOf(i.value), title: i.value.trim(), content: '', order: 100 + vc.sections.length }); vaultSave(); render(); },
+    'vt.section.new': () => { const i = $('#vt-sec'); if (!i || !i.value.trim()) return; vc.sections.push({ id: VT.nextId(vc), slug: VT.slugOf(i.value), title: i.value.trim(), content: '', order: 100 + vc.sections.length }); i.value = ''; ui.vault.secNew = ''; ui.vault.secOpen = true; vaultSave(); render(); },
     // Muster
     'vt.pattern': el => { ui.vault.tab = 'muster'; ui.vault.edit = null; ui.vault.sel = { type: 'pattern', id: +el.dataset.id }; render(); },
     'vt.pattern.new': () => { ui.vault.sel = null; ui.vault.edit = { type: 'pattern', id: null, v: { name: '', summary: '', description: '', guideline: '', kind: 'eigen' } }; render(); },
@@ -509,10 +538,10 @@
     'vt.ci.motive': el => { const c = vc.checkins[ciDay()] || { motivations: [] }, m = (c.motivations || []).slice(), i = m.indexOf(el.dataset.v); if (i >= 0) m.splice(i, 1); else m.push(el.dataset.v); ciSet('motivations', m); render(); }
   });
   Object.assign(C, {
-    'vt.section': el => { const s = vc.sections.find(x => x.id === +el.dataset.id); if (s) { s.content = el.value; vaultSave(); } },
-    'vt.ci.num': el => { const v = el.value === '' ? null : +el.value; if (v != null && !isFinite(v)) return; ciSet(el.dataset.k, v); render(); },
-    'vt.ci.text': el => { ciSet(el.dataset.k, el.value); if (el.dataset.k === 'selfCare') render(); },
-    'vt.name': el => { vc.names[el.dataset.k] = el.value.trim(); vaultSave(); },
+    'vt.section': el => { if (!vc) return; const s = vc.sections.find(x => x.id === +el.dataset.id); if (s) { s.content = el.value; vaultSave(); } },
+    'vt.ci.num': el => { if (!vc) return; const v = el.value === '' ? null : +el.value; if (v != null && !isFinite(v)) return; ciSet(el.dataset.k, v); render(); },
+    'vt.ci.text': el => { if (!vc) return; ciSet(el.dataset.k, el.value); if (el.dataset.k === 'selfCare') render(); },
+    'vt.name': el => { if (!vc) return; vc.names[el.dataset.k] = el.value.trim(); vaultSave(); },
     'vt.replace': el => { ui.vault.replace = el.checked; },
     'vt.import': async el => {
       const f = el.files && el.files[0]; if (!f || !vOpen()) return;

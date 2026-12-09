@@ -300,7 +300,7 @@ async def gh_part(p, dark=False):
     s = await pg.evaluate("JSON.parse(localStorage.getItem('haltung.v1')).settings.gh")
     assert 'clientId' not in s and 'last' not in s, s
     about = await pg.inner_text('[data-a="about.tap"]')
-    assert 'Version 2.24' in about and 'deinen Puls von deinem Tracker' in about and 'Bestwert meldet sich schon beim Abhaken' in about, about
+    assert 'deinen Puls von deinem Tracker' in about and 'Bestwert meldet sich schon beim Abhaken' in about, about
     assert not real_errors(errs), errs
     await b.close()
 
