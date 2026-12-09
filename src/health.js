@@ -139,7 +139,9 @@
 
   // ---------- Day helpers ----------
   const dayOf = (S, d) => (S.health.days || {})[d] || null;
-  function hasData(day) { return !!day && (day.mood != null || day.energy != null || day.stress != null || day.sleepH != null || day.sleepQ != null || day.breath != null || day.temp != null || Object.keys(day.sym || {}).length > 0 || !!day.none); }
+  // Sleep fetched from Google Health alone (2.24, sleepGh) does not make a day a check-in day, otherwise it would
+  // count as a day without complaints in every evaluation
+  function hasData(day) { return !!day && (day.mood != null || day.energy != null || day.stress != null || (day.sleepH != null && !day.sleepGh) || day.sleepQ != null || day.breath != null || day.temp != null || Object.keys(day.sym || {}).length > 0 || !!day.none); }
   function infScore(day) {
     if (!day || !day.sym) return 0;
     let s = 0, strong = 0;

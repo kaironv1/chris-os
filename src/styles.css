@@ -1226,3 +1226,43 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
 .rec-hint { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; padding: 8px 10px; border-radius: var(--r-s); background: var(--cognac-wash); color: var(--ink); font-size: 14px; }
 .rec-hint > svg { width: 18px; height: 18px; flex: none; color: var(--cognac); }
 .rec-hint .btn { flex: none; }
+
+/* Live pulse and Google Health (2.24) */
+.sx-hr { display: inline-flex; align-items: center; gap: 4px; color: var(--rust); font-size: 18px; font-weight: 680; font-stretch: 85%; }
+.sx-hr svg { width: 17px; height: 17px; fill: currentColor; stroke: none; }
+.pulse-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.pulse-tool .grow { min-width: 0; }
+.pulse-tool .chip svg { color: var(--rust); }
+.pulse-dot { display: inline-flex; color: var(--rust); }
+.pulse-dot svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.pulse-dot.lost { color: var(--muted); }
+.pulse-tool .pulse-how { flex-basis: 100%; margin: 0; }
+.pulse-tool .pulse-how p { margin: 6px 0 0; }
+.set-hr { display: inline-flex; align-items: center; gap: 2px; color: var(--rust); margin-right: 8px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.set-hr svg { width: 12px; height: 12px; fill: currentColor; stroke: none; }
+.rest-hr { font-size: 12.5px; font-weight: 620; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.sum-hr { display: flex; gap: 8px; align-items: flex-start; }
+.sum-hr svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--rust); fill: currentColor; stroke: none; }
+.gh-src { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 8px 0 0; }
+.gh-src svg { width: 16px; height: 16px; flex: none; }
+.gh-row { align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.gh-field { margin-bottom: 6px; }
+.gh-field input { width: 100%; }
+.gh-uri { margin-bottom: 10px; }
+.gh-uri code { word-break: break-all; font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+.gh-acts { gap: 8px; }
+.gh-rep { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.gh-steps { list-style: none; padding: 0; margin: 8px 0 10px; display: grid; gap: 6px; }
+.gh-steps li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.35; }
+.gh-steps li svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.gh-steps li.ok svg { color: var(--olive); }
+.gh-steps li.bad svg { color: var(--rust); }
+.gh-steps li span { min-width: 0; overflow-wrap: anywhere; }
+.ok-txt { color: var(--olive); }
+.bad-txt { color: var(--rust); }
+@media (max-width: 600px) {
+  /* The rest bar spans the screen, so its buttons stay inside it (the last one stuck out at 360 px before 2.24) */
+  .rest { left: 12px; right: 12px; transform: none; padding: 10px 8px 10px 14px; gap: 8px; }
+  .rest > div:first-child { flex: 1; min-width: 0; }
+  .rest .btn { flex: none; padding: 0 10px; }
+}

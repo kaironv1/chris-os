@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.23';
+  const VERSION = '2.24';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -56,7 +56,9 @@
     storm: '<path d="M7.5 14h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 6.1 4 4 0 0 0 7.5 14z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>',
     office: '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5h6v2M3.5 12.5h17"/>',
     home: '<path d="M4 11l8-6.5 8 6.5M6 9.5v10h12v-10"/>', free: '<path d="M5 19C5 11 10 6 19 6c0 9-5 13-13 13M5 19l7-7"/>',
-    chev: '<path d="M9 5l7 7-7 7"/>', minus: '<path d="M5 12h14"/>'
+    chev: '<path d="M9 5l7 7-7 7"/>', minus: '<path d="M5 12h14"/>',
+    heart: '<path d="M12 19.5s-7.5-4.5-7.5-10A4.2 4.2 0 0112 7a4.2 4.2 0 017.5 2.5c0 5.5-7.5 10-7.5 10z"/>',
+    copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 00-1.5-1.5H6A1.5 1.5 0 004.5 6v8A1.5 1.5 0 006 15.5h2.5"/>'
   };
   const ic = (k, cls) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${IC[k] || ''}</svg>`;
 
@@ -742,7 +744,7 @@
         <span class="${st.done ? 'set-done' : ''}">${time ? holdBtn(ei, si, st, +st.reps || sg.reps) : `<input class="num-in" type="number" inputmode="decimal" step="0.5" min="0" value="${st.kg === '' || st.kg == null ? '' : st.kg}" placeholder="${sg.kg || 0}" data-i="set.kg" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} Gewicht in kg">`}</span>
         <span class="${st.done ? 'set-done' : ''}"><input class="num-in" type="number" inputmode="numeric" min="0" value="${st.reps == null ? '' : st.reps}" placeholder="${sg.reps}" data-i="set.reps" data-e="${ei}" data-s="${si}" aria-label="${esc(ex.name)} Satz ${si + 1} ${time ? 'Sekunden' : 'Wiederholungen'}"></span>
         <button class="check" data-a="set.done" data-e="${ei}" data-s="${si}" aria-pressed="${!!st.done}" aria-label="Satz ${si + 1} ${st.done ? 'erledigt' : 'abhaken'}">${ic('check')}</button>
-        <span class="set-last">${last && last.sets[si] ? 'zuletzt ' + (time ? last.sets[si].reps + ' s' : n0(last.sets[si].kg) + ' × ' + last.sets[si].reps) : ''}</span>`).join('');
+        <span class="set-last">${setHr(st)}${last && last.sets[si] ? 'zuletzt ' + (time ? last.sets[si].reps + ' s' : n0(last.sets[si].kg) + ' × ' + last.sets[si].reps) : ''}</span>`).join('');
       return `<article class="exb${e.ss ? ' ss' : ''}" id="ex-${ei}">
         <div class="exb-head"><div class="grow"><h2 class="exb-name">${esc(ex.name)}</h2><p class="small muted">${esc(ex.where)}, ${doseText(ex)}${e.optional ? ', optional' : ''}${ssStart ? ', Supersatz mit der nächsten Übung' : ''}</p></div>
           <button class="icon-btn" data-a="hist.open" data-id="${ex.id}" aria-label="Verlauf von ${esc(ex.name)}" title="Verlauf">${ic('chart')}</button>
@@ -762,7 +764,7 @@
       </article>`;
     }).join('');
     return `<div class="page">
-      <div class="session-head"><div class="grow"><h1 class="session-title">${esc(a.name)}</h1><p class="sx-head"><span class="sx-clock num" data-sclock aria-label="Trainingszeit">${hms((Date.now() - a.start) / 1000)}</span><span class="small muted">${done} von ${total} Sätzen</span></p></div>
+      <div class="session-head"><div class="grow"><h1 class="session-title">${esc(a.name)}</h1><p class="sx-head"><span class="sx-clock num" data-sclock aria-label="Trainingszeit">${hms((Date.now() - a.start) / 1000)}</span>${pulseHead()}<span class="small muted">${done} von ${total} Sätzen</span></p></div>
         <button class="btn ghost sm" data-a="session.discard">Verwerfen</button><button class="btn" data-a="session.finish">Training beenden</button></div>
       ${sessionBar(a, done, total)}
       ${sessionTools(a)}
@@ -790,7 +792,7 @@
     return `<div class="panel" style="padding:4px 20px"><ul class="checklist">${items.map(x => {
       if (x.kind === 'gym') {
         const st = E.sessionStats(x.s, S.training.exercises);
-        return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--c1)">${ic('training')}</span><div class="check-body"><div class="check-name">${esc(x.s.name)}</div><div class="check-meta">${E.fmtDate(x.date)}, ${st.sets} Sätze, Volumen ${n0(st.vol, 0)} kg${x.s.minutes ? ', ' + x.s.minutes + ' Min.' : ''}</div>
+        return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--c1)">${ic('training')}</span><div class="check-body"><div class="check-name">${esc(x.s.name)}</div><div class="check-meta">${E.fmtDate(x.date)}, ${st.sets} Sätze, Volumen ${n0(st.vol, 0)} kg${x.s.minutes ? ', ' + x.s.minutes + ' Min.' : ''}${x.s.hr ? ', Puls im Schnitt ' + x.s.hr.avg : ''}</div>
           <details class="how"><summary>Details</summary><table class="tbl"><tbody>${x.s.entries.filter(e => e.sets.some(s => s.done)).map(e => `<tr><td>${esc((exById(e.ex) || { name: e.ex }).name)}</td><td class="r">${e.sets.filter(s => s.done).map(s => (exById(e.ex) || {}).type === 'time' ? s.reps + ' s' : n0(s.kg) + ' × ' + s.reps).join(', ')}</td></tr>`).join('')}</tbody></table></details></div>
           ${x.s.imported ? '' : `<button class="icon-btn" data-a="summary.open" data-id="${x.s.id}" aria-label="Zusammenfassung ansehen" title="Zusammenfassung">${ic('trophy')}</button><button class="icon-btn" data-a="session.delete" data-id="${x.s.id}" aria-label="Training löschen">${ic('trash')}</button>`}</li>`;
       }
@@ -1151,6 +1153,7 @@
         <div style="display:block"><label class="field"><span>Vorerkrankungen</span><input value="${esc(S.health.record.conditions || '')}" data-c="rec.set" data-k="conditions" placeholder="optional"></label></div>
         <div style="display:block"><label class="field"><span>Nahrungsergänzung</span><input value="${esc(S.health.record.supplements || '')}" data-c="rec.set" data-k="supplements" placeholder="optional"></label><p class="hint" style="margin-top:6px">Steht nur im Bericht für den Arzt und bleibt in diesem Browser.</p></div>
         <div style="display:block"><span class="lbl">Pollen, auf die du reagierst</span><p class="hint" style="margin-bottom:8px">Oben auf Heute erscheint ein Hinweis, sobald eine dieser Arten mäßig oder stärker fliegt; die Verläufe vergleichen deine Beschwerden nur mit ihnen. Hasel und Esche liefert der Wetterdienst nicht.</p>${polChips('in-settings')}</div>
+        ${ghSettings()}
         <div><div><span class="lbl">Gesundheitsdaten als Tabelle</span><p class="hint">Alle Check-ins als CSV, z. B. für Excel.</p></div><button class="btn sm quiet" data-a="rep.csv">${ic('download')}CSV speichern</button></div>
         <div><div><span class="lbl">Erinnerungen auf dem Handy</span><p class="hint">Termine, Vorsorge, Medikamente und Pflege lassen sich als Kalender-Datei speichern. Öffne sie mit Outlook oder importiere sie in den Google Kalender, dann erinnert dich dein Handy auch ohne diese App.</p></div></div>
       </div></div>
@@ -1164,8 +1167,8 @@
       </div></div>
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
-        <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health, das Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers liefert. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1269,6 +1272,7 @@
     const v = Math.max(0, left);
     el.querySelector('.rest-time').textContent = Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0');
     el.querySelector('.rest-label').textContent = rest.over ? 'Pause vorbei, weiter geht’s' : 'Pause nach ' + rest.name;
+    pulseRestPaint();
   }
   function stopRest() { clearInterval(rest.timer); clearTimeout(rest.to); rest.over = false; $('#rest').classList.add('hidden'); }
   function beep() {
@@ -1468,16 +1472,17 @@
     const a = S.training.active; if (!a) return;
     // Effort per set (2.19); the entry keeps the last set's answer for the trainer rules
     const entries = a.entries.filter(e => !e.skip || e.sets.some(x => x.done)).map(e => {
-      const sets = e.sets.filter(s => s.done).map(s => Object.assign({ kg: +s.kg || 0, reps: +s.reps || 0, done: true }, s.rir != null ? { rir: s.rir } : {}, s.res != null ? { res: s.res } : {}));
+      const sets = e.sets.filter(s => s.done).map(s => Object.assign({ kg: +s.kg || 0, reps: +s.reps || 0, done: true }, s.rir != null ? { rir: s.rir } : {}, s.res != null ? { res: s.res } : {}, HRT.plausible(s.hr) ? { hr: s.hr } : {}));
       const lastOf = k => { for (let i = sets.length - 1; i >= 0; i--) if (sets[i][k] != null) return sets[i][k]; return e[k] != null ? e[k] : null; };
       return Object.assign({ ex: e.ex, sets }, lastOf('rir') != null ? { rir: lastOf('rir') } : {}, lastOf('res') != null ? { res: lastOf('res') } : {}, e.pain ? { pain: true } : {});
     }).filter(e => e.sets.length);
     if (!entries.length) { confirmDlg('Training verwerfen?', 'Du hast noch keinen Satz abgehakt. Soll das Training ohne Speichern beendet werden?', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); location.hash = '#/training'; render(); }, true); return; }
     const prs = entries.filter(e => { const ex = exById(e.ex); if (!ex || ex.type === 'time') return false; const prev = E.series(S, e.ex); const best = Math.max(0, ...prev.map(p => E.e1rm(p.kg, p.reps))); return prev.length && Math.max(...e.sets.map(s => E.e1rm(s.kg, s.reps))) > best + 0.01; }).length;
     const secs = Math.max(60, Math.round((Date.now() - a.start) / 1000)), skipped = a.entries.filter(e => e.skip && !e.sets.some(x => x.done)).map(e => e.ex);
-    const sess = Object.assign({ id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round(secs / 60)), secs, end: Date.now(), entries }, skipped.length ? { skipped } : {});
+    const hr = HRT.summary(a.hr); // pulse of the whole session: mean, peak, lowest, one value per minute (2.24)
+    const sess = Object.assign({ id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round(secs / 60)), secs, end: Date.now(), entries }, skipped.length ? { skipped } : {}, hr ? { hr } : {});
     if (hold.e >= 0) holdStop(false);
-    S.training.sessions.push(sess); S.training.active = null; save(); stopRest(); wakeOff();
+    S.training.sessions.push(sess); S.training.active = null; save(); stopRest(); wakeOff(); pulseStop();
     const st = E.sessionStats(sess, S.training.exercises);
     location.hash = '#/training'; render();
     void st; void prs;
@@ -1578,12 +1583,13 @@
     // training
     'session.start': el => { if (S.training.active) { location.hash = '#/training/session'; return; } startSession(el.dataset.plan); },
     'session.finish': () => finishSession(),
-    'session.discard': () => confirmDlg('Training verwerfen?', 'Alle Einträge dieses Trainings gehen verloren.', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); wakeOff(); location.hash = '#/training'; render(); }, true),
+    'session.discard': () => confirmDlg('Training verwerfen?', 'Alle Einträge dieses Trainings gehen verloren.', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); wakeOff(); pulseStop(); location.hash = '#/training'; render(); }, true),
     'session.delete': el => confirmDlg('Training löschen?', 'Der Eintrag wird aus dem Verlauf entfernt.', 'Löschen', () => { S.training.sessions = S.training.sessions.filter(s => s.id !== el.dataset.id); save(); render(); }, true),
     'warm': el => { const a = S.training.active; a.warm = a.warm || {}; if (a.warm[el.dataset.i]) delete a.warm[el.dataset.i]; else a.warm[el.dataset.i] = 1; save(); render(); },
     'set.done': el => {
       const a = S.training.active, e = a.entries[+el.dataset.e], st = e.sets[+el.dataset.s], ex = exById(e.ex);
       st.done = !st.done;
+      pulseSet(a, st); // peak of the set from the live pulse (2.24, K76)
       sessionDoneMark(a, +el.dataset.e);
       if (st.done) {
         if (st.reps == null || st.reps === '') st.reps = (e.sugg || E.suggestion(S, ex)).reps;
@@ -1709,7 +1715,7 @@
         <main id="view" tabindex="-1"></main>
         <nav class="tabbar" aria-label="Hauptnavigation">${nav.map(([k, i, l]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${k === 'einstellungen' ? 'Mehr' : l}</span>${badge(k)}</a>`).join('')}</nav>
       </div>
-      <div class="rest hidden" id="rest" role="timer" aria-live="polite"><div><div class="rest-time">0:00</div><div class="rest-label"></div></div><button class="btn sm" data-a="rest.add" data-v="-15" aria-label="15 Sekunden weniger">−15 s</button><button class="btn sm" data-a="rest.add" data-v="15" aria-label="15 Sekunden mehr">+15 s</button><button class="btn sm" data-a="rest.stop">Weiter</button></div>
+      <div class="rest hidden" id="rest" role="timer" aria-live="polite"><div><div class="rest-time">0:00</div><div class="rest-label"></div><div class="rest-hr hidden"></div></div><button class="btn sm" data-a="rest.add" data-v="-15" aria-label="15 Sekunden weniger">−15 s</button><button class="btn sm" data-a="rest.add" data-v="15" aria-label="15 Sekunden mehr">+15 s</button><button class="btn sm" data-a="rest.stop">Weiter</button></div>
       <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
       <dialog class="sheet" id="dlg"></dialog>`);
     document.addEventListener('click', e => {
@@ -1820,6 +1826,7 @@
     if (ui.update) notice('Neue Version bereit', 'Jetzt laden', ui.update);
   }
   async function boot() {
+    const ghBack = ghTakeReturn(); // back from the Google sign-in (2.24, K75): token out of the address first
     S = load(); applyTheme(); loadWx();
     if (WEB) {
       Lock.init({ appName: 'Chris OS', grace: 60, method: HELLO ? 'Windows Hello' : 'Fingerabdruck', onReset: wipeDevice, keepOpen: trainingKeep, onLimited: () => { if (S && !limitedOk(route())) location.hash = '#/training/session'; } }).then(r => { ui.lockOk = r.supported; if (S && $('#view') && route().top === 'einstellungen' && !ui.vault.on) render(); });
@@ -1828,6 +1835,7 @@
     if (!S) { welcome(); return; }
     await Photos.loadAll();
     start();
+    if (ghBack) ghResume(ghBack);
   }
   window.HaltungDebug = { get state() { return S; }, render, E, H: window.Health, migrate, Gym: window.Gym };
   boot();

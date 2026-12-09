@@ -165,7 +165,7 @@
     const tz = tzSel(d), e = H.entry(x, tz) || tzEmpty;
     const others = H.parts(x).filter(p => p.k !== tz);
     return fold('checkin', 'Wie geht’s dir?', checkinSum(d, x, yx, early) + (xs ? esc(', ' + xs) : ''), meta, () => `
-      <div class="hrow stack"><span class="hlbl">Schlaf letzte Nacht</span>${sleepCtl(d, x.sleepH)}</div>
+      <div class="hrow stack"><span class="hlbl">Schlaf letzte Nacht</span>${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div>
       <div class="hrow stack"><span class="hlbl">Spürst du was?</span>${tzSeg(d, x, tz)}${noneChip(d, tz, e)}<div class="schips">${H.QUICK.map(k => symChip(d, k, e.sym[k], tz)).join('')}</div>
         ${others.length ? `<p class="small ink2 tz-other">Heute schon: ${esc(others.map(p => tzLabel(p.k) + ': ' + H.entryText(p)).join('. '))}.</p>` : ''}</div>
       <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
@@ -278,7 +278,7 @@
         <div class="hrow"><span class="hlbl">Befinden</span>${scaleCtl(d, 'mood', x.mood, 'schlecht', 'sehr gut')}</div>
         <div class="hrow"><span class="hlbl">Energie</span>${scaleCtl(d, 'energy', x.energy, 'leer', 'voll da')}</div>
         <div class="hrow"><span class="hlbl">Stress</span>${scaleCtl(d, 'stress', x.stress, 'entspannt', 'sehr hoch')}</div>
-        <div class="hrow"><span class="hlbl">Schlaf</span>${sleepCtl(d, x.sleepH)}</div>
+        <div class="hrow"><span class="hlbl">Schlaf</span><div class="stack">${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div></div>
         <div class="hrow"><span class="hlbl">Schlafqualität</span>${scaleCtl(d, 'sleepQ', x.sleepQ, 'unruhig', 'erholsam')}</div>
         <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
         <div class="hrow"><span class="hlbl">Temperatur</span><span class="row" style="gap:8px"><input type="text" inputmode="decimal" class="inline-num" value="${x.temp == null ? '' : n0(x.temp)}" placeholder="°C" data-c="hc.temp" data-d="${d}" data-tz="${tz}" aria-label="Körpertemperatur in Grad Celsius"><span class="small muted">nur wenn gemessen</span></span></div>
@@ -801,8 +801,8 @@
     'hc.day': el => { const t = E.today(), v = +el.dataset.v, cur = ui.hDate && ui.hDate <= t && ui.hDate >= H_MIN ? ui.hDate : t; const d = v ? E.addDays(cur, v) : t; ui.hDate = d > t ? t : d < H_MIN ? H_MIN : d; render(); },
     // Time of day for the complaints (2.16); today it holds while the clock stays in that time of day
     'hc.tz': el => { ui.hTz = { d: el.dataset.d, k: el.dataset.v, at: H.tzAt(new Date().getHours()) }; render(); },
-    'hc.set': el => { const x = hEdit(el.dataset.d), k = el.dataset.k, v = +el.dataset.v; x[k] = x[k] === v ? null : v; save(); render(); },
-    'hc.step': el => { const x = hEdit(el.dataset.d), k = el.dataset.k; x[k] = Math.max(0, Math.min(14, (x[k] == null ? 7 : x[k]) + (+el.dataset.v))); save(); render(); },
+    'hc.set': el => { const x = hEdit(el.dataset.d), k = el.dataset.k, v = +el.dataset.v; x[k] = x[k] === v ? null : v; if (k === 'sleepH') delete x.sleepGh; save(); render(); },
+    'hc.step': el => { const x = hEdit(el.dataset.d), k = el.dataset.k; x[k] = Math.max(0, Math.min(14, (x[k] == null ? (x.gh && x.gh.sleepH != null ? x.gh.sleepH : 7) : x[k]) + (+el.dataset.v))); if (k === 'sleepH') delete x.sleepGh; save(); render(); },
     'hc.breath': el => { const x = hEdit(el.dataset.d), v = +el.dataset.v; x.breath = x.breath === v ? null : v; save(); render(); },
     // Complaints land in the entry of the time of day on the chip (2.16); day.sym is recomputed from all entries
     'hc.sym': el => { hcSym(el.dataset.d, el.dataset.tz, el.dataset.k); },

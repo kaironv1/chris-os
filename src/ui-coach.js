@@ -134,7 +134,7 @@
     else { save(); render(); }
   }
   function sessionTools(a) {
-    const out = [];
+    const out = [pulseTool()]; // live pulse over Bluetooth (2.24, K76)
     if (a.tune) out.push(tuneLine(a));
     if (a.deload) out.push(`<div class="note info" style="margin-bottom:12px">${ic('info')}<div class="grow"><b>Leichte Woche:</b> je Übung ein Satz weniger, 3 bis 4 Wiederholungen Reserve.</div></div>`);
     const N = typeof Notification !== 'undefined' ? Notification : null;
@@ -484,7 +484,8 @@
   }
   function foldedBlock(a, e, ei, ex) {
     const time = ex.type === 'time', dn = e.sets.filter(x => x.done);
-    const txt = e.skip && !dn.length ? 'Heute nicht gemacht' : dn.map(x => time ? (+x.reps || 0) + ' s' : n0(+x.kg || 0) + ' × ' + (+x.reps || 0)).join(', ');
+    const hrT = exHrText(e);
+    const txt = e.skip && !dn.length ? 'Heute nicht gemacht' : dn.map(x => time ? (+x.reps || 0) + ' s' : n0(+x.kg || 0) + ' × ' + (+x.reps || 0)).join(', ') + (hrT ? ', ' + hrT : '');
     return `<article class="exb folded${e.skip ? ' skipped' : ''}" id="ex-${ei}">
       <span class="fold-ic" aria-hidden="true">${ic(e.skip ? 'skip' : 'check')}</span>
       <div class="grow"><h2 class="exb-name">${esc(ex.name)}</h2><p class="small muted num">${esc(txt)}</p></div>
@@ -614,6 +615,13 @@
     }
   });
 
+  // Pulse in the summary (2.24, K76): mean, peak and the exercise with the highest set
+  function sumPulse(id) {
+    const s = S.training.sessions.find(x => x.id === id), h = s && s.hr;
+    if (!h) return '';
+    const top = HRT.topSet(s);
+    return `<h3 class="mini-h">Puls</h3><p class="small sum-hr">${ic('heart')}<span>Im Schnitt <b class="num">${h.avg}</b>, Spitze <b class="num">${h.max}</b>${top ? ' bei ' + esc(exName(top.ex)) : ''}, ruhigster Wert <span class="num">${h.min}</span>. Das Teilen der Herzfrequenz zu beenden spart Akku.</span></p>`;
+  }
   function summaryDialog(id) {
     const r = GY.summary(S, id); if (!r) return;
     const c = r.cur, p = r.prev, av = r.avg;
@@ -626,6 +634,7 @@
     openDialog(`<div class="sum-head"><span class="sum-ic" aria-hidden="true">${ic('trophy')}</span><h2 class="sheet-title">Training geschafft</h2><p class="small muted">${esc(r.name)}, ${E.fmtDate(r.date)}</p></div>
       <p class="sum-mot">${esc(motivation(r))}</p>
       <div class="tiles4 sum-tiles">${tile('Trainingszeit', hms(c.secs), p ? cmpTxt(c.secs, p.secs, 'secs') : '')}${tile('Sätze', c.sets, p ? cmpTxt(c.sets, p.sets) + ' zum letzten Mal' : '')}${tile('Wiederholungen', c.reps, '')}${tile('Bewegtes Gewicht', n0(c.vol, 0) + ' kg', p ? cmpTxt(c.vol, p.vol, 'vol') : '')}</div>
+      ${sumPulse(id)}
       ${r.prs.length ? `<h3 class="mini-h">Neue Bestwerte</h3><ul class="sum-list">${r.prs.map(x => `<li>${ic('trophy')}<span><b>${esc(x.name)}</b>: ${x.time ? x.reps + ' s' : n0(x.kg) + ' kg × ' + x.reps}</span></li>`).join('')}</ul>` : ''}
       ${r.better.length ? `<h3 class="mini-h">Stärker als letztes Mal</h3><ul class="sum-list">${r.better.map(x => `<li>${ic('up')}<span><b>${esc(x.name)}</b>: ${n0(x.kg)} × ${x.reps} statt ${n0(x.pkg)} × ${x.preps}</span></li>`).join('')}</ul>` : ''}
       ${p ? `<h3 class="mini-h">Im Vergleich</h3><div class="hist-wrap"><table class="tbl sum-tbl"><thead><tr><th></th><th class="r">Heute</th><th class="r">Letztes Mal</th>${av && av.n > 1 ? `<th class="r">Schnitt ${av.n}</th>` : ''}</tr></thead><tbody>${cmpRows.map(x => `<tr><td>${x[0]}</td><td class="r num"><b>${x[1]}</b><span class="small muted sum-d">${esc(x[4])}</span></td><td class="r num">${x[2]}</td>${av && av.n > 1 ? `<td class="r num">${x[3]}</td>` : ''}</tr>`).join('')}</tbody></table></div><p class="small muted">Letztes Mal: ${E.fmtDate(p.date)}${av && av.n > 1 ? `; Schnitt der letzten ${av.n} Trainings mit diesem Plan` : ''}.</p>` : ''}
