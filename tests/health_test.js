@@ -98,4 +98,26 @@ eq([w.level, w.basedOnYesterday], ['achtung', true], 'Anzeichen von gestern zäh
 eq(w.reasons[0], 'Halskratzen leicht, Laufende Nase leicht (gestern)');
 eq(H.infScore(S2.health.days[add(-1)]), 2, 'Infekt-Wert aus der Tagessumme');
 
+// 2.26: Lippenherpes und „Schnupfen im Anflug“ (Wunsch vom 10.12.)
+const anflug = H.symById('schnupfen_anflug'), herpes = H.symById('lippenherpes');
+eq([anflug.l, anflug.g, anflug.inf, herpes.l, herpes.g, herpes.inf, herpes.fach], ['Schnupfen im Anflug', 'Infekt', 1, 'Lippenherpes', 'Mund', undefined, ['allg', 'haut']]);
+ok(H.QUICK.includes('schnupfen_anflug') && H.QUICK.includes('lippenherpes'), 'beide stehen auf Heute bei den Schnellwahl-Chips');
+eq(H.QUICK.indexOf('schnupfen_anflug'), H.QUICK.indexOf('nase_lauf') - 1, 'der Anflug steht vor der laufenden Nase');
+eq(new Set(H.SYMPTOMS.map(x => x.id)).size, H.SYMPTOMS.length, 'keine Beschwerde doppelt');
+// Der Anflug allein löst die Frühwarnung aus und beginnt eine Episode
+const S3 = state();
+S3.health.days[T] = { sym: { schnupfen_anflug: 1 }, meas: [], f: {} };
+let w3 = H.warning(S3, T);
+eq([H.infScore(S3.health.days[T]), w3.level, w3.reasons[0]], [1, 'achtung', 'Schnupfen im Anflug leicht']);
+eq(H.episodes(S3, T).map(e => e.first), [['schnupfen_anflug']]);
+// Lippenherpes allein ist kein Erkältungszeichen: keine Warnung, keine Episode, aber ein Tag mit Beschwerden
+const S4 = state();
+S4.health.days[T] = { sym: { lippenherpes: 2 }, meas: [], f: {} };
+const w4 = H.warning(S4, T);
+eq([H.infScore(S4.health.days[T]), w4.level, H.episodes(S4, T).length, H.hasData(S4.health.days[T])], [0, 'ruhig', 0, true]);
+eq(H.describe(S4.health.days[T]), 'Lippenherpes mittel');
+// Mit einem Erkältungszeichen zusammen zählt nur das Erkältungszeichen
+S4.health.days[T].sym.hals_kratzen = 1;
+eq([H.infScore(S4.health.days[T]), H.warning(S4, T).reasons[0]], [1, 'Halskratzen leicht']);
+
 console.log('health_test: ' + n + ' Prüfungen bestanden');

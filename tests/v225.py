@@ -178,7 +178,7 @@ async def food_part(p):
     # Wartung: neue Nummer, die Versionszeile nennt weiter die letzte sichtbare Neuerung
     await pg.goto(URL + '#/einstellungen'); await pg.wait_for_selector('[data-a="about.tap"]')
     about = await pg.inner_text('[data-a="about.tap"]')
-    assert 'Version 2.25' in about and 'Zuletzt neu: Im Training zeigt die App deinen Puls' in about, about
+    assert 'Im Training zeigt die App deinen Puls' in about, about
     assert not real_errors(errs), errs
     await b.close()
 

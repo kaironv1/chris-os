@@ -7,6 +7,9 @@
   const SYMPTOMS = [
     { g: 'Infekt', id: 'hals_kratzen', l: 'Halskratzen', inf: 1, fach: ['allg', 'hno'] },
     { g: 'Infekt', id: 'hals_schmerz', l: 'Halsschmerzen', inf: 1.5, fach: ['allg', 'hno'] },
+    // The feeling that a cold is coming (2.26, Chris' wish): counts like scratchy throat, so the early warning starts
+    // while measures still help
+    { g: 'Infekt', id: 'schnupfen_anflug', l: 'Schnupfen im Anflug', inf: 1, fach: ['allg', 'hno'] },
     { g: 'Infekt', id: 'nase_lauf', l: 'Laufende Nase', inf: 1, fach: ['allg', 'hno'] },
     { g: 'Infekt', id: 'nase_zu', l: 'Verstopfte Nase', inf: 1, fach: ['allg', 'hno', 'zahn'] },
     { g: 'Infekt', id: 'niesen', l: 'Niesen', inf: 0.7, fach: ['allg', 'hno'] },
@@ -19,6 +22,9 @@
     { g: 'Mund', id: 'trocken_mund', l: 'Trockener Mund', fach: ['zahn', 'hno'] },
     { g: 'Mund', id: 'zahnfleisch', l: 'Zahnfleischbluten', fach: ['zahn'] },
     { g: 'Mund', id: 'sodbrennen', l: 'Sodbrennen', fach: ['allg', 'zahn'] },
+    // Cold sores (2.26, Chris' wish): not a cold sign of its own, so no early warning; the trends compare it with
+    // sleep, stress and weather like every complaint
+    { g: 'Mund', id: 'lippenherpes', l: 'Lippenherpes', fach: ['allg', 'haut'] },
     { g: 'Körper', id: 'verspannt', l: 'Verspannt', fach: ['ortho'] },
     { g: 'Körper', id: 'schwindel', l: 'Schwindel', fach: ['allg'] },
     { g: 'Körper', id: 'magen', l: 'Magen-Darm', fach: ['allg'] },
@@ -31,7 +37,7 @@
     { g: 'Warnzeichen', id: 'brustschmerz', l: 'Brustschmerz', red: true, fach: ['allg'] }
   ];
   // Chris' colds usually start with aching limbs and/or a sore throat, the runny nose follows.
-  const QUICK = ['glieder', 'hals_schmerz', 'hals_kratzen', 'nase_lauf', 'nase_zu', 'muede', 'kopf', 'verspannt'];
+  const QUICK = ['glieder', 'hals_schmerz', 'hals_kratzen', 'schnupfen_anflug', 'nase_lauf', 'nase_zu', 'muede', 'kopf', 'verspannt', 'lippenherpes'];
   // Body map: front (v) and back (h)
   const REGIONS = [
     { id: 'kopf', l: 'Kopf', side: 'v', fach: ['allg'] }, { id: 'hals', l: 'Hals', side: 'v', fach: ['allg', 'hno'] },
