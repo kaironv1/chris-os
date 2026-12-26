@@ -136,3 +136,10 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 
 - Oberfläche auf Deutsch, Satzanfang groß, aktive Verben, keine Pfeile in Texten, keine Mittelpunkte als Trenner, keine Großbuchstaben-Labels.
 - Gesundheit: keine Diagnosen, keine Dosis-Empfehlungen („Dosis wie verordnet“), Hinweis „Die Hinweise ersetzen keine ärztliche Beratung“, bei Warnzeichen 116 117 und 112.
+
+## Fotografierter Kleiderschrank (2.27)
+- Unter Outfit: Looks, Kleiderschrank, Einkauf. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Oberfläche in `src/ui-closet.js`.
+- Die Daten kommen als ZIP (Paketformat 1.0.0 mit `daten/*.json` und `fotos/`) direkt in der App auf das Gerät. Im Repository liegt davon nichts; die Tests nutzen den erfundenen Kleiderschrank aus `tests/closet_fixture.js`.
+- Einlesen: Outfit, Looks, „Datei wählen“. Wiederholen, zurücknehmen und exportieren: Outfit, Kleiderschrank, „Import und Export“.
+- Speicherort: IndexedDB `haltung-fotos` mit den Schlüsseln `ks:paket` und `ks:<Foto>` (Paket), `ku:` (eigene Fotos), `kh:` (schärfere Fotos aus den Originalarchiven, nicht im Backup), `kv:` (Kopien zum Zurücknehmen). Eigene Einträge stehen getrennt in `S.closet`, deshalb überschreibt ein zweiter Import nichts.
+- Tests: `node tests/closet_test.js`, `python3 tests/v227.py`.

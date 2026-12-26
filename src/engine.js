@@ -133,6 +133,9 @@
   }
 
   const keyOf = (tops, bottom) => tops.map(t => t.id).join('+') + '|' + bottom.id;
+  // Curated looks of the photographed wardrobe (2.27) join the list the engine prefers
+  let extraCurated = null;
+  function setCurated(fn) { extraCurated = fn; }
   function curatedIndex(S) {
     const idx = new Map();
     for (const o of S.wardrobe.outfits) {
@@ -141,6 +144,7 @@
       idx.set(tops.join('+') + '|' + o.bottom, o);
       // also index by base+bottom for partial matches
     }
+    if (extraCurated) extraCurated(idx);
     return idx;
   }
   function wearCounts(S, date, days) {
@@ -182,6 +186,7 @@
     const all = tops.concat([bottom]);
     if (all.some(isLinen) && ctx.effT < 14) s -= 15;
     if (all.some(isHeavy) && ctx.effT > 22) s -= 12;
+    if (bottom.short && (ctx.effT < 20 || ctx.occasion !== 'freizeit')) s -= 45; // shorts only on warm days off (2.27)
     if (ctx.rain >= 60 && all.some(isLinen)) s -= 4;
     // color harmony
     const vis = all;
@@ -477,7 +482,7 @@
   }
 
   const api = { iso, parse, today, addDays, diffDays, weekday, weekStart, WD, WD_LONG, MON, fmtLong, fmtShort, fmtDate, fmtRel, isoWeek, fmtNum, hash,
-    WMO, dayWeather, context, OCC, defaultOccasion, suggest, swapOptions, applyChoice, fromIds, outfitIds, keyOf, goodCombos, pool, rankShoes,
+    WMO, dayWeather, context, OCC, defaultOccasion, suggest, swapOptions, applyChoice, fromIds, outfitIds, keyOf, goodCombos, pool, combos, scoreCombo, setCurated, rankShoes,
     lastEntry, suggestion, e1rm, sessionStats, series, weekCounts, nextPlan, sessionsSorted,
     initGrooming, due, dueList, dailyTasks, everyText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

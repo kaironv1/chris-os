@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.26';
+  const VERSION = '2.27';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -175,6 +175,7 @@
     st.env.days = st.env.days || {};
     // Trips with a packing list (2.11): structure only
     st.trips = st.trips || [];
+    window.Closet.ensure(st); // photographed wardrobe (2.27): structure only
     // Trainer (2.17): structure only; plans and exercises stay where they are
     const co = st.coach = st.coach || {};
     co.profile = co.profile || {}; co.declined = co.declined || {}; co.declinedAlt = co.declinedAlt || {}; co.hidden = co.hidden || [];
@@ -270,6 +271,7 @@
   }
 
   // ---------- Photos (IndexedDB) ----------
+  const KS_KEY = /^k[suhv]:/;
   const Photos = {
     db: null, urls: new Map(),
     open() {
@@ -286,14 +288,28 @@
       return new Promise((res, rej) => { const t = db.transaction('p', mode); const out = fn(t.objectStore('p')); t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); });
     },
     async loadAll() {
+      // Photos of the photographed wardrobe (2.27, keys ks: ku: kh: kv:) are loaded when they come into view
       try {
+        const keys = (await this.keys()).filter(k => !KS_KEY.test(k));
         const db = await this.open();
-        await new Promise(res => { const req = db.transaction('p').objectStore('p').openCursor(); req.onsuccess = () => { const c = req.result; if (c) { this.urls.set(c.key, URL.createObjectURL(c.value)); c.continue(); } else res(); }; req.onerror = () => res(); });
+        await new Promise((res, rej) => { const t = db.transaction('p'), st = t.objectStore('p'); keys.forEach(k => { const q = st.get(k); q.onsuccess = () => { if (q.result) this.urls.set(k, URL.createObjectURL(q.result)); }; }); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
       } catch (e) { /* storage unavailable */ }
     },
     async put(id, blob) { await this.run('readwrite', s => s.put(blob, id)); ui.photos = null; const o = this.urls.get(id); if (o) URL.revokeObjectURL(o); this.urls.set(id, URL.createObjectURL(blob)); },
     async del(id) { await this.run('readwrite', s => s.delete(id)); ui.photos = null; const o = this.urls.get(id); if (o) URL.revokeObjectURL(o); this.urls.delete(id); },
     async all() { const db = await this.open(); return new Promise(res => { const out = []; const req = db.transaction('p').objectStore('p').openCursor(); req.onsuccess = () => { const c = req.result; if (c) { out.push([c.key, c.value]); c.continue(); } else res(out); }; req.onerror = () => res(out); }); },
+    async keys() { return (await this.run('readonly', s => s.getAllKeys())) || []; },
+    // Several changes in one transaction: either all of them are saved or none
+    async batch(puts, dels) {
+      const db = await this.open();
+      await new Promise((res, rej) => {
+        const t = db.transaction('p', 'readwrite'), st = t.objectStore('p');
+        t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error('Speichern abgebrochen'));
+        (dels || []).forEach(k => st.delete(k)); (puts || []).forEach(([k, b]) => st.put(b, k));
+      });
+      ui.photos = null;
+      for (const k of (dels || []).concat((puts || []).map(x => x[0]))) { const o = this.urls.get(k); if (o) { URL.revokeObjectURL(o); this.urls.delete(k); } }
+    },
     async get(id) { return this.run('readonly', s => s.get(id)); },
     async clear() { await this.run('readwrite', s => s.clear()); ui.photos = null; for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); },
     url(id) { return this.urls.get(id) || null; }
@@ -400,6 +416,7 @@
 
   // ---------- Small render helpers ----------
   function art(it, opts) {
+    if (it.ks) return ksArt(it, opts);
     const u = Photos.url(it.id);
     return u ? `<img src="${u}" alt="${esc(capF(it.label))}" loading="lazy">` : G.svg(it, opts);
   }
@@ -415,6 +432,7 @@
     if (it.status === 'wunsch') return [brandOf(it) || 'Wunschliste', 'noch nicht gekauft'];
     const lines = [brandOf(it) || 'Marke offen'];
     if (it.nos && it.nos.length) lines.push('Nr. ' + it.nos.join(', ') + (it.qty > 1 && it.nos.length === 1 ? ' (' + it.qty + '×)' : ''));
+    else if (it.ks) lines.push('Nr. ' + it.ks);
     else if (it.unknownColor) lines.push('Farbe offen');
     return lines;
   }
@@ -957,10 +975,12 @@
 
   // ---------- Outfit ----------
   function viewOutfit(sub) {
-    const tabs = `<nav class="tabs" aria-label="Outfit">${[['', 'Vorschläge'], ['schrank', 'Kleiderschrank'], ['listen', 'Meine Outfits'], ['reisen', 'Reisen'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse']].map(([k, l]) => `<a href="#/outfit${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
+    const tabs = `<nav class="tabs" aria-label="Outfit">${[['', 'Vorschläge'], ['looks', 'Looks'], ['schrank', 'Kleiderschrank'], ['einkauf', 'Einkauf'], ['listen', 'Meine Outfits'], ['reisen', 'Reisen'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse']].map(([k, l]) => `<a href="#/outfit${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
     const head = `<header class="page-head"><div><h1 class="page-title">Outfit</h1><p class="page-sub">Smart Casual in Blau und Erdtönen, mit Lagen und Struktur für mehr Volumen.</p></div></header>`;
     let body;
-    if (sub === 'schrank') body = viewWardrobe();
+    if (sub === 'looks') body = viewLooks();
+    else if (sub === 'einkauf') body = viewBuy();
+    else if (sub === 'schrank') body = viewCloset();
     else if (sub === 'listen') body = viewLists();
     else if (sub === 'analyse') body = viewAnalysis();
     else if (sub === 'inspiration') body = viewInspiration();
@@ -977,7 +997,7 @@
         <span class="small ink2">${ctx.src === 'wetter' ? 'Gerechnet mit ' + round(ctx.tOut) + ' gefühlt unterwegs und ' + round(ctx.tDay) + ' tagsüber' : ctx.src === 'manuell' ? 'Manuell: ' + round(ctx.tOut) : 'Ohne Wetterdaten: Durchschnitt für die Jahreszeit, ' + round(ctx.tOut)}. ${esc(outer)}.</span>
         <label class="small ink2 row" style="gap:6px">Temperatur selbst setzen <input type="number" class="inline-num" value="${ov == null ? '' : ov}" placeholder="°C" data-c="temp.set" data-d="${d}" aria-label="Temperatur in Grad selbst setzen"></label>
         ${ov != null ? `<button class="link-btn small" data-a="temp.clear" data-d="${d}">Wetter verwenden</button>` : ''}</div>
-      ${board(d, { big: true })}
+      ${ksUseNote()}${board(d, { big: true })}
       <details class="panel" style="margin-top:18px"><summary style="cursor:pointer;font-weight:620">So entstehen die Vorschläge</summary>
         <ul class="how-text" style="margin:10px 0 0;padding-left:18px">
           <li>Alle sinnvollen Kombinationen aus deinem Schrank werden bewertet: Anlass, gefühlte Temperatur, Farben (Blau und Erdtöne bevorzugt, höchstens ein Akzent), Muster und Material.</li>
@@ -993,6 +1013,7 @@
   function brandVariants() {
     const g = {};
     for (const i of S.wardrobe.items) {
+      if (i.ks) continue;
       const b = String(i.brand || '').trim().replace(/\s+/g, ' ');
       if (!b) continue;
       const k = brandKey(b);
@@ -1011,17 +1032,18 @@
   }
   function viewWardrobe() {
     const f = ui.wf, q = ui.ws.trim().toLowerCase();
-    let items = S.wardrobe.items.slice();
+    const mine = S.wardrobe.items.filter(i => !i.ks), here = i => i.status === 'aktiv' || i.status === 'ruht';
+    let items = mine.slice();
     if (f === 'wunsch') items = items.filter(i => i.status === 'wunsch');
     else if (f === 'waesche') items = items.filter(i => i.laundry);
     else if (f === 'offen') items = items.filter(i => i.incomplete);
     else if (f === 'aus') items = items.filter(i => i.status === 'aussortiert');
-    else { items = items.filter(i => i.status === 'aktiv'); if (f !== 'alle') items = items.filter(i => i.group === f); }
+    else { items = items.filter(here); if (f !== 'alle') items = items.filter(i => i.group === f); }
     if (q) items = items.filter(i => [i.label, i.brand, i.cat, i.colorName, (i.nos || []).join(' '), i.notes].join(' ').toLowerCase().includes(q));
     const order = WP.CAT_ORDER;
     items.sort((a, b) => (order.indexOf(a.cat) - order.indexOf(b.cat)) || ((a.nos[0] || 999) - (b.nos[0] || 999)));
-    const laundry = S.wardrobe.items.filter(i => i.laundry).length;
-    const count = (k) => k === 'wunsch' ? S.wardrobe.items.filter(i => i.status === 'wunsch').length : k === 'waesche' ? laundry : k === 'offen' ? S.wardrobe.items.filter(i => i.incomplete).length : k === 'aus' ? S.wardrobe.items.filter(i => i.status === 'aussortiert').length : k === 'alle' ? S.wardrobe.items.filter(i => i.status === 'aktiv').length : S.wardrobe.items.filter(i => i.status === 'aktiv' && i.group === k).length;
+    const laundry = mine.filter(i => i.laundry).length;
+    const count = (k) => k === 'wunsch' ? mine.filter(i => i.status === 'wunsch').length : k === 'waesche' ? laundry : k === 'offen' ? mine.filter(i => i.incomplete).length : k === 'aus' ? mine.filter(i => i.status === 'aussortiert').length : k === 'alle' ? mine.filter(i => here(i)).length : mine.filter(i => here(i) && i.group === k).length;
     return `<div class="row wrap" style="margin-bottom:14px">
         <button class="btn sm" data-a="item.new">${ic('plus')}Teil hinzufügen</button>
         <button class="btn sm quiet" data-a="photos.bulk">${ic('camera')}Fotos zuordnen</button>
@@ -1030,7 +1052,7 @@
         <span class="grow"></span><input class="search" type="search" placeholder="Suchen: Farbe, Marke, Nr." value="${esc(ui.ws)}" data-i="ws" aria-label="Kleiderschrank durchsuchen"></div>
       ${brandNote()}
       <div class="filters">${GROUPS.map(([k, l]) => { const n = count(k); return (n || k === 'alle' || k === f) ? `<button class="chip" data-a="wf" data-v="${k}" aria-pressed="${k === f}">${l} <span class="num" style="opacity:.7">${n}</span></button>` : ''; }).join('')}</div>
-      ${items.length ? `<div class="wgrid">${items.map(i => `<button class="wcard${i.laundry ? ' laundry' : ''}${i.status === 'wunsch' ? ' wish' : ''}" data-a="item.edit" data-id="${i.id}"><div class="g-art">${art(i)}</div><div class="wcard-name">${esc(capF(i.label))}</div><div class="wcard-sub">${esc(sub(i))}</div><div class="wcard-tags">${i.laundry ? '<span class="tag cognac">Wäsche</span>' : ''}${i.incomplete ? '<span class="tag">Angaben fehlen</span>' : ''}${Photos.url(i.id) ? '' : ''}</div></button>`).join('')}</div>` : `<div class="empty">Keine Teile in dieser Auswahl.</div>`}`;
+      ${items.length ? `<div class="wgrid">${items.map(i => `<button class="wcard${i.laundry ? ' laundry' : ''}${i.status === 'wunsch' ? ' wish' : ''}" data-a="item.edit" data-id="${i.id}"><div class="g-art">${art(i)}</div><div class="wcard-name">${esc(capF(i.label))}</div><div class="wcard-sub">${esc(sub(i))}</div><div class="wcard-tags">${i.laundry ? '<span class="tag cognac">Wäsche</span>' : ''}${i.status === 'ruht' ? '<span class="tag">Ruht</span>' : ''}${i.incomplete ? '<span class="tag">Angaben fehlen</span>' : ''}${Photos.url(i.id) ? '' : ''}</div></button>`).join('')}</div>` : `<div class="empty">Keine Teile in dieser Auswahl.</div>`}`;
   }
   function listOutfit(o) {
     const ids = [...o.base, ...o.layer, o.bottom, o.shoes].filter(Boolean);
@@ -1168,7 +1190,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health, das Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers liefert. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden; der Anflug zählt wie jedes Erkältungsanzeichen für die Frühwarnung. Davor: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Unter Outfit liest du deinen fotografierten Kleiderschrank ein, mit fertigen Looks samt Tragetipps, Einkaufsideen, Fotoreihen für neue Teile und eigenem Export. Davor: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden; der Anflug zählt wie jedes Erkältungsanzeichen für die Frühwarnung. Davor: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1206,6 +1228,7 @@
     lastRoute = rk;
     badges();
     wireCharts();
+    ksPaint();
     document.querySelectorAll('.tabs').forEach(t => { const a = t.querySelector('[aria-current="page"]'); if (a && t.scrollWidth > t.clientWidth) t.scrollLeft = Math.max(0, a.offsetLeft - 24); });
     if (focusKey) {
       const el = [...document.querySelectorAll('[data-a],[data-c],[data-i]')].find(x => [x.dataset.a || x.dataset.c || x.dataset.i, x.dataset.id || '', x.dataset.e || '', x.dataset.s || '', x.dataset.v || '', x.dataset.k || ''].join('|') === focusKey);
@@ -1229,7 +1252,7 @@
     ui.undo = undo || null;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), undo ? 6000 : opts.ms || 3500);
   }
-  function openDialog(html) { const d = $('#dlg'); d.innerHTML = `<div class="sheet-inner">${html}</div>`; if (!d.open) d.showModal(); const f = d.querySelector('[autofocus]'); if (f) f.focus(); return d; }
+  function openDialog(html) { const d = $('#dlg'); d.innerHTML = `<div class="sheet-inner">${html}</div>`; if (!d.open) d.showModal(); ksPaint(); d.firstChild.scrollTop = 0; const f = d.querySelector('[autofocus]'); if (f) f.focus(); return d; }
   function closeDialog() { const d = $('#dlg'); if (d.open) d.close(); }
   // Gym-Plan: device or place and start weight per exercise (K8: Chris enters them himself)
   function exDialog(id, planId, idx) {
@@ -1306,7 +1329,7 @@
         <label class="field"><span>Formalität <output class="num">${n0(it.f)}</output> von 5</span><input type="range" name="f" min="1" max="5" step="0.1" value="${it.f}" oninput="this.previousElementSibling.firstElementChild.value=Number(this.value).toLocaleString('de-DE')"></label>
         <label class="field"><span>Wärme <output class="num">${n0(it.w)}</output></span><input type="range" name="w" min="0" max="6" step="0.1" value="${it.w}" oninput="this.previousElementSibling.firstElementChild.value=Number(this.value).toLocaleString('de-DE')"></label>
         <label class="field"><span>Anzahl</span><input type="number" name="qty" min="1" value="${it.qty || 1}"></label>
-        <label class="field"><span>Status</span><select name="status">${[['aktiv', 'Im Schrank'], ['wunsch', 'Wunschliste'], ['aussortiert', 'Aussortiert']].map(([v, l]) => `<option value="${v}"${v === it.status ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>Status</span><select name="status">${[['aktiv', 'Im Schrank'], ['wunsch', 'Wunschliste'], ['aussortiert', 'Aussortiert']].concat(it.status === 'ruht' ? [['ruht', 'Ruht (neuer Kleiderschrank aktiv)']] : []).map(([v, l]) => `<option value="${v}"${v === it.status ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field full"><span>Notiz</span><textarea name="notes">${esc(it.notes || '')}</textarea></label>
       </form>
       <div class="sheet-foot">${id ? `<button class="btn danger left" data-a="item.delete" data-id="${id}">${ic('trash')}Löschen</button>` : ''}<button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="item.save">Speichern</button></div>`);
@@ -1402,7 +1425,7 @@
   function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
   async function exportBackup() {
     const photos = {};
-    try { for (const [id, blob] of await Photos.all()) photos[id] = await blobToDataURL(blob); } catch (e) { /* no photos */ }
+    try { for (const [id, blob] of await Photos.all()) if (!/^k[hv]:/.test(id)) photos[id] = await blobToDataURL(blob); } catch (e) { /* no photos */ }
     const now = new Date(), at = now.toISOString();
     S.meta.lastBackup = E.today(); S.meta.savedAt = at; save(true);
     // Time and device in the name: on the other device the newest file is easy to find in Downloads
@@ -1420,8 +1443,10 @@
     vaultLock(false);
     S = data.state; migrate(S);
     S.meta.restored = { at: new Date().toISOString(), exported: data.exported || null, from: devOf(data.device) };
+    if (S.closet) delete S.closet.undo; // the copies for undoing an import are not part of a backup
     await Photos.clear();
     for (const [id, u] of Object.entries(data.photos || {})) { try { await Photos.put(id, dataURLToBlob(u)); } catch (e) { /* skip */ } }
+    await ksLoad();
     save(true); applyTheme();
   }
   // Before replacing: warn if the backup is older than the data here, or if changes made here are missing in it.
@@ -1431,6 +1456,7 @@
     const m = S.meta, r = m.restored || {}, inR = (data.state.meta && data.state.meta.restored) || {};
     const here = latest(m.savedAt, r.exported);
     if (data.exported && here && data.exported < here) return 'Achtung: Es ist älter als der Stand auf diesem Gerät (' + stamp(here) + ').';
+    if (S.closet && S.closet.imp && !(data.state.closet && data.state.closet.imp)) return 'Achtung: Darin fehlt dein fotografierter Kleiderschrank, er ginge hier verloren.';
     const local = m.changedAt && m.changedAt > (latest(r.at, r.exported) || '') ? m.changedAt : null;
     const lost = local && (inR.exported ? inR.exported < local : unsaved());
     return lost ? 'Achtung: Änderungen von hier fehlen darin und gehen verloren (zuletzt geändert ' + stamp(local) + ').' : '';
@@ -1519,7 +1545,7 @@
     'dismiss': el => { S.meta.dismissed[el.dataset.k] = true; save(true); render(); },
     'brand.unify': el => {
       const k = el.dataset.k, b = el.dataset.v;
-      const its = S.wardrobe.items.filter(i => i.brand && brandKey(i.brand) === k);
+      const its = S.wardrobe.items.filter(i => !i.ks && i.brand && brandKey(i.brand) === k);
       its.forEach(i => { i.brand = b; });
       save(); render(); toast('Marke angeglichen: ' + its.length + (its.length === 1 ? ' Teil' : ' Teile') + ' heißen jetzt „' + b + '“.');
     },
@@ -1572,7 +1598,7 @@
     'wf': el => { ui.wf = el.dataset.v; render(); },
     'lf': el => { ui.lf = el.dataset.v; render(); },
     'item.new': () => itemDialog(null),
-    'item.edit': el => itemDialog(el.dataset.id),
+    'item.edit': el => { const it = item(el.dataset.id); if (it && it.ks) ksItem(it.ks); else itemDialog(el.dataset.id); },
     'item.save': () => saveItem(),
     'item.delete': el => { const id = el.dataset.id; const it = item(id); confirmDlg('Teil löschen?', capF(it.label) + ' wird aus dem Kleiderschrank entfernt. Zum Aufbewahren kannst du es stattdessen auf „Aussortiert“ setzen.', 'Löschen', async () => { S.wardrobe.items = S.wardrobe.items.filter(i => i.id !== id); try { await Photos.del(id); } catch (e) { /* none */ } save(); render(); toast('Gelöscht'); }, true); },
     'item.photo.del': async el => { await Photos.del(el.dataset.id); const art0 = $('#ed-art'); if (art0) art0.innerHTML = G.svg(item(el.dataset.id)); el.remove(); render(); },
@@ -1631,7 +1657,7 @@
     'main.dev': el => { S.settings.mainDevice = devOf(el.dataset.v) || 'handy'; save(); render(); },
     'backup.export': () => exportBackup(),
     'reset': () => seedEl()
-      ? confirmDlg('Alles zurücksetzen?', 'Trainings, Pflege-Einträge, Bewertungen und Fotos werden gelöscht. Speichere vorher ein Backup, wenn du etwas behalten willst.', 'Alles löschen', async () => { localStorage.removeItem(KEY); await Photos.clear(); S = load(); save(); applyTheme(); location.hash = '#/heute'; render(); toast('Zurückgesetzt'); }, true)
+      ? confirmDlg('Alles zurücksetzen?', 'Trainings, Pflege-Einträge, Bewertungen und Fotos werden gelöscht. Speichere vorher ein Backup, wenn du etwas behalten willst.', 'Alles löschen', async () => { localStorage.removeItem(KEY); await Photos.clear(); S = load(); await ksLoad(); save(); applyTheme(); location.hash = '#/heute'; render(); toast('Zurückgesetzt'); }, true)
       : confirmDlg('Alles zurücksetzen?', 'Alle Daten und Fotos auf diesem Gerät werden gelöscht. Danach kannst du ein Backup einspielen. Speichere vorher ein Backup, wenn du etwas behalten willst.', 'Alles löschen', async () => { await wipeDevice(); location.hash = '#/heute'; location.reload(); }, true),
     // lock and updates (web version)
     'lock.on': () => lockSetup(),
@@ -1834,9 +1860,10 @@
     }
     if (!S) { welcome(); return; }
     await Photos.loadAll();
+    await ksLoad();
     start();
     if (ghBack) ghResume(ghBack);
   }
-  window.HaltungDebug = { get state() { return S; }, render, E, H: window.Health, migrate, Gym: window.Gym };
+  window.HaltungDebug = { get state() { return S; }, render, E, H: window.Health, migrate, Gym: window.Gym, Closet: window.Closet, get closet() { return KS; } };
   boot();
 })();

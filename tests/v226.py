@@ -90,7 +90,7 @@ async def main_part(p, dark=False):
     # Versionszeile
     await pg.goto(URL + '#/einstellungen'); await pg.wait_for_selector('[data-a="about.tap"]')
     about = await pg.inner_text('[data-a="about.tap"]')
-    assert 'Version 2.26' in about and 'Zuletzt neu: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden' in about and 'Davor: Im Training zeigt die App deinen Puls' in about, about
+    assert 'Davor: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden' in about and 'Davor: Im Training zeigt die App deinen Puls' in about, about
     assert not real_errors(errs), errs
     await b.close()
 
@@ -102,4 +102,5 @@ async def main():
         await main_part(p, dark=True)
     print('v226: alles grün')
 
-asyncio.run(main())
+if __name__ == '__main__':
+    asyncio.run(main())

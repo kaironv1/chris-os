@@ -464,7 +464,9 @@
   function colIndex(ref) { const m = ref.match(/^[A-Z]+/); let n = 0; for (const ch of m[0]) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; }
 
   async function readXlsx(arrayBuffer) {
-    const zip = await unzip(arrayBuffer);
+    const raw = await unzip(arrayBuffer);
+    // Some programs write every tag with a prefix (<x:row>); the reader below expects the plain names (2.27)
+    const zip = { read: async n => { const t = await raw.read(n), m = t && t.match(/<(\w+):(?:workbook|worksheet|sst)[\s>]/); return m ? t.replace(new RegExp('<(/?)' + m[1] + ':', 'g'), '<$1') : t; } };
     const wb = await zip.read('xl/workbook.xml');
     if (!wb) throw new Error('Das sieht nicht nach einer Excel-Datei (.xlsx) aus.');
     const relsXml = (await zip.read('xl/_rels/workbook.xml.rels')) || '';
