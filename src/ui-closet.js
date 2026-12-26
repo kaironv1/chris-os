@@ -1,8 +1,8 @@
   // ---------- Outfit: photographed wardrobe, looks, shopping (2.27, inserted into app.js at build time) ----------
   // Logic in closet.js (window.Closet). The package lives in the photo store (IndexedDB): ks:paket plus ks:<photo>.
-  // ku: own photos, kh: sharper versions from the original archives, kv: copies for undoing the last import.
+  // ku: own photos, kh: sharper versions from the original archives, kf: cutouts for the figure (kf:index names them), kv: copies for undoing the last import.
   const CL = window.Closet;
-  const KS = { pack: null, V: null, keys: new Set() };
+  const KS = { pack: null, V: null, keys: new Set(), cut: {} };
   Object.assign(IC, {
     star: '<path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5L12 16.6l-4.9 2.6.9-5.5-4-3.9 5.6-.8z"/>',
     rotate: '<path d="M18.5 12a6.5 6.5 0 1 1-2-4.7M18.5 4v4h-4"/>',
@@ -17,7 +17,7 @@
 
   // ----- load, change -----
   async function ksLoad() {
-    KS.pack = null; KS.keys = new Set();
+    KS.pack = null; KS.keys = new Set(); KS.cut = {};
     // Outside the view: coming back from the file picker redraws the page, and an input inside it would lose the choice
     if (!$('#ks-pick')) document.body.insertAdjacentHTML('beforeend', '<input type="file" id="ks-pick" class="sr" accept=".zip,.xlsx" data-c="ks.file" tabindex="-1" aria-label="Kleiderschrank-Datei wählen">');
     if (!S) return;
@@ -25,6 +25,7 @@
     try {
       KS.keys = new Set((await Photos.keys()).filter(k => KS_KEY.test(k)));
       if (KS.keys.has('ks:paket')) KS.pack = JSON.parse(await (await Photos.get('ks:paket')).text());
+      if (KS.keys.has('kf:index')) KS.cut = JSON.parse(await (await Photos.get('kf:index')).text());
     } catch (e) { KS.pack = null; }
     ksIndex();
   }
@@ -58,9 +59,61 @@
     if (!u) {
       try { const b = await Photos.get(k); u = Photos.url(k); if (!u && b) { u = URL.createObjectURL(b); Photos.urls.set(k, u); } } catch (e) { /* storage unavailable */ }
     }
-    if (u && img.isConnected) img.src = u;
+    if (u && img.isConnected) img.setAttribute(img.tagName === 'IMG' ? 'src' : 'href', u);
+  }
+  // ----- cutouts for the figure: a transparent picture per piece, 100 x 200 like the figure, "o" = worn open -----
+  const ksHasCut = () => KS.keys.has('kf:index');
+  function ksCut(it, l) {
+    const t = it && it.ks && KS.V && KS.V.items.get(it.ks);
+    if (!t || t.own || !KS.cut[t.id] || !KS.keys.has('kf:' + t.id)) return null;
+    return { key: 'kf:' + t.id + (l.open && KS.keys.has('kf:' + t.id + 'o') ? 'o' : ''), kind: KS.cut[t.id] };
+  }
+  // ----- photo viewer: full screen, two fingers or double tap to enlarge, swipe to the next one -----
+  const ksViewIds = o => o.tops.slice().reverse().concat(o.bottom || []).filter(i => i.ks && ksKey(i.ks, 'A')).map(i => i.ks + 'A');
+  const ksThumb = (it, ids) => it && it.ks && ksKey(it.ks, 'A') ? `<button class="fig-pic" data-a="ks.view" data-k="${esc(it.ks)}A" data-ids="${esc(ids.join(','))}" aria-label="Foto von ${esc(capF(it.label))} groß zeigen">${ksImg(it.ks, 'A', '')}</button>` : '';
+  const ROLE_L = { A: '', B: 'Marke und Größe', C: 'Pflege und Material' };
+  function ksViewer(ids, at) {
+    let i = Math.max(0, ids.indexOf(at)), k = 1, x = 0, y = 0, last = 0, moved = false, start = null;
+    const d = document.createElement('dialog'); d.className = 'zoom'; d.setAttribute('aria-label', 'Foto in groß');
+    d.innerHTML = `<div class="zoom-stage"><img alt="" draggable="false"></div><div class="zoom-top"><p class="zoom-cap" role="status"></p><button class="zoom-btn" data-z="zu" aria-label="Schließen">${ic('x')}</button></div>
+      <div class="zoom-bar">${ids.length > 1 ? `<button class="zoom-btn" data-z="-1" aria-label="Voriges Foto">${ic('back')}</button>` : ''}<button class="zoom-btn" data-z="kleiner" aria-label="Verkleinern">−</button><button class="zoom-btn" data-z="groesser" aria-label="Vergrößern">+</button>${ids.length > 1 ? `<button class="zoom-btn flip" data-z="1" aria-label="Nächstes Foto">${ic('back')}</button>` : ''}</div>`;
+    const st = d.firstChild, img = st.firstChild, cap = d.querySelector('.zoom-cap'), P = new Map();
+    const draw = soft => {
+      const w = Math.max(0, (img.offsetWidth * k - st.clientWidth) / 2), h = Math.max(0, (img.offsetHeight * k - st.clientHeight) / 2);
+      if (k > 1) { x = Math.max(-w, Math.min(w, x)); y = Math.max(-h, Math.min(h, y)); }
+      img.style.transition = soft && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'transform .18s' : 'none'; img.style.transform = `translate(${x}px, ${y}px) scale(${k})`; d.dataset.k = k.toFixed(2);
+    };
+    const to = (n, cx, cy, soft) => { n = Math.max(1, Math.min(6, n)); const r = st.getBoundingClientRect(), px = cx - r.left - r.width / 2, py = cy - r.top - r.height / 2; x = px - (px - x) * n / k; y = py - (py - y) * n / k; k = n; if (k === 1) x = y = 0; draw(soft); };
+    const mid = (n) => { const r = st.getBoundingClientRect(); to(n, r.left + r.width / 2, r.top + r.height / 2, true); };
+    const show = async n => {
+      i = (n + ids.length) % ids.length; k = 1; x = y = 0; const id = ids[i].slice(0, -1), r = ids[i].slice(-1), t = KS.V.items.get(id), key = ksKey(id, r);
+      img.removeAttribute('src'); img.alt = t ? ksName(t) : 'Foto'; if (key) { img.dataset.ks = key; ksShow(img); }
+      cap.innerHTML = `<b>${esc(t ? ksName(t) : '')}</b><span>${esc(['Nr. ' + id, t && t.brand, ROLE_L[r], ids.length > 1 ? (i + 1) + ' von ' + ids.length : ''].filter(Boolean).join(', '))}</span>`; draw();
+    };
+    d.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z; if (z === 'zu') d.close(); else if (z === 'groesser') mid(k * 1.6); else if (z === 'kleiner') mid(k / 1.6); else show(i + +z); });
+    const two = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    st.addEventListener('pointerdown', e => { if (e.button) return; try { st.setPointerCapture(e.pointerId); } catch (x0) { /* pointer already gone */ } P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 1) { moved = false; start = { x: e.clientX, y: e.clientY }; } else moved = true; });
+    st.addEventListener('pointermove', e => {
+      const p = P.get(e.pointerId); if (!p) return;
+      if (P.size === 2) { const a = two(); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); const b = two(); x += b.x - a.x; y += b.y - a.y; to(k * b.d / a.d, b.x, b.y); start = null; return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) moved = true;
+      if (k > 1) { x += dx; y += dy; draw(); } else if (moved && start) { x = ids.length > 1 ? e.clientX - start.x : 0; y = Math.max(0, e.clientY - start.y); draw(); }
+    });
+    const up = e => {
+      if (!P.delete(e.pointerId) || P.size) return;
+      if (k === 1 && start && moved && e.type === 'pointerup') { if (Math.abs(x) > 60 && Math.abs(x) > y && ids.length > 1) { show(i + (x < 0 ? 1 : -1)); return; } if (y > 110) { d.close(); return; } }
+      if (k === 1) { x = y = 0; draw(true); }
+      if (!moved && e.type === 'pointerup') { const now = Date.now(); if (now - last < 320) { last = 0; to(k > 1 ? 1 : 2.5, e.clientX, e.clientY, true); } else last = now; }
+    };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+    st.addEventListener('wheel', e => { e.preventDefault(); to(k * Math.exp(-e.deltaY / 400), e.clientX, e.clientY); }, { passive: false });
+    d.addEventListener('keydown', e => { const m = { ArrowLeft: () => ids.length > 1 && show(i - 1), ArrowRight: () => ids.length > 1 && show(i + 1), '+': () => mid(k * 1.6), '-': () => mid(k / 1.6) }[e.key]; if (m) { e.preventDefault(); e.stopPropagation(); m(); } });
+    d.addEventListener('close', () => d.remove());
+    document.body.appendChild(d); d.showModal(); show(i);
   }
   function ksPaint() {
+    document.querySelectorAll('image[data-ks]:not([href])').forEach(ksShow);
     if (!ksIO && 'IntersectionObserver' in window) ksIO = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { ksIO.unobserve(x.target); ksShow(x.target); } }), { rootMargin: '400px' });
     document.querySelectorAll('img[data-ks]:not([src])').forEach(i => { const u = Photos.url(i.dataset.ks); if (u) i.src = u; else if (ksIO) ksIO.observe(i); else ksShow(i); });
   }
@@ -75,11 +128,13 @@
   const ST_TAG = { da: ['olive', 'Heute tragbar'], probe: ['cognac', 'Anprobe'], kauf: ['denim', 'Kaufidee'], weg: ['', 'Teil nicht mehr da'] };
   const stTag = st => `<span class="tag ${ST_TAG[st][0]}">${ST_TAG[st][1]}</span>`;
   const prodName = p => CL.say(p.displayName).replace(new RegExp('^' + p.id + ', '), '');
-  function lookPics(o, x) {
+  function lookPics(o, x, big) {
+    const ids = big ? CL.SLOTS.map(k => (x.parts[k] || {}).id).filter(id => id && ksKey(id, 'A')).map(id => id + 'A') : [];
     return CL.SLOTS.filter(k => x.parts[k]).map(k => {
       const p = x.parts[k], t = p.id && KS.V.items.get(p.id), pr = p.prod && KS.V.prod.get(p.prod);
       const no = pr ? 'Kaufidee ' + pr.id : (p.all && p.all.length > 1 ? [p.id, ...p.all.filter(i => i !== p.id)] : [p.id]).join(' oder ');
-      return `<span class="lk-pic${p.gone ? ' gone' : ''}">${pr ? ksSwatch(pr.swatch, pr.kind, prodName(pr).split(', ')[1] || '') : ksPic(t)}<span class="lk-no">${esc(no)}</span></span>`;
+      const inner = `${pr ? ksSwatch(pr.swatch, pr.kind, prodName(pr).split(', ')[1] || '') : ksPic(t)}<span class="lk-no">${esc(no)}</span>`, cls = 'lk-pic' + (p.gone ? ' gone' : '');
+      return big && t && ids.includes(t.id + 'A') ? `<button class="${cls}" data-a="ks.view" data-k="${esc(t.id)}A" data-ids="${esc(ids.join(','))}" aria-label="Foto von ${esc(ksName(t))} groß zeigen">${inner}</button>` : `<span class="${cls}">${inner}</span>`;
     }).join('');
   }
   const partText = p => { if (p.prod) { const pr = KS.V.prod.get(p.prod); return prodName(pr) + ' (Kaufidee)'; } const t = KS.V.items.get(p.id); return ksName(t) + (p.gone ? ' (nicht mehr da)' : ''); };
@@ -147,6 +202,12 @@
       <dt>Sitzt gut, als Maß für Neues</dt><dd>${Object.entries(r).map(([k, v]) => esc(L[k] || k) + ': Nr. ' + esc(no(v))).join('; ')}</dd>${a.capAdvice ? `<dt>Caps</dt><dd>${say(a.capAdvice)}</dd>` : ''}</dl></details>`;
   }
   const link = (p, l) => `<a class="btn sm quiet" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${ic('ext')}${esc(l || 'Zum Shop')}</a>`;
+  // The look on the figure, as soon as one piece has a cutout, the rest is drawn; purchase ideas have none
+  function lookFig(o, x) {
+    const it = k => { const p = x.parts[k]; return p && p.id ? item('ks-' + p.id) : null; }, top = it('top'), outer = it('outer'), bottom = it('bottom');
+    if (!FIG || !top || !bottom || (x.parts.outer && !outer) || ![top, bottom, outer].filter(Boolean).some(i => ksCut(i, {}))) return '';
+    return `<div class="fig-stage lk-fig">${FIG.svg({ tops: [top, outer].filter(Boolean), bottom, open: o.shirtMode === 'open_out', acc: [] }, { photo: ksCut, label: 'Look ' + o.id + ' an der Figur' })}</div>`;
+  }
   function lookDialog(id) {
     const o = KS.V.look.get(id); if (!o) return;
     const x = lookState(o), y = o.styling, a = o.accessories || {}, g = ownShoe(o), sp = KS.V.prod.get(a.suggestedShoe), belts = CL.beltsOf(KS.V, o), fb = S.closet.fb[id] || {};
@@ -156,7 +217,7 @@
     const tip = buys.map(b => KS.V.prod.get(b)).concat(sp && !S.closet.buy[sp.id] ? [sp] : []);
     openDialog(`${dlgHead(CL.title(KS.V, o))}<div class="lk-row">${stTag(x.st)}<span class="lk-meta">${o.id}, ${esc(o.occasion)}, ${esc(o.season)}</span><span class="grow"></span>${heart(o)}</div>
       ${x.st === 'kauf' ? '<p class="note info" style="margin:10px 0">Für diesen Look fehlt dir noch ein Teil. Ohne Einkauf ist er nicht tragbar.</p>' : x.st === 'weg' ? '<p class="note" style="margin:10px 0">Ein Teil davon hast du weggegeben oder vorgemerkt. Der Look bleibt als Erinnerung stehen.</p>' : ''}
-      <div class="lk-pics big n${Object.keys(x.parts).length}">${lookPics(o, x)}</div>
+      <div class="lk-both">${lookFig(o, x)}<div class="lk-pics big n${Object.keys(x.parts).length}">${lookPics(o, x, true)}</div></div>
       <ul class="lk-list">${CL.SLOTS.filter(k => x.parts[k]).map(k => { const p = x.parts[k]; return `<li><span>${esc(partText(p))}${p.all && p.all.length > 1 ? `<span class="muted small"> (Nr. ${esc(p.all.join(' oder '))}, beide passen)</span>` : ''}</span>${p.id ? `<button class="btn sm quiet" data-a="ks.item" data-id="${p.id}" data-back="${id}">Teil ansehen</button>` : link(KS.V.prod.get(p.prod))}</li>`; }).join('')}</ul>
       <dl class="ks-dl"><dt>Wirkung</dt><dd>${say(y.summary)}</dd><dt>Kragen und Ärmel</dt><dd>${say(y.collarAndSleeves)}</dd><dt>Saum und Lagen</dt><dd>${say(y.hemAndLayers)}</dd><dt>Gürtel</dt><dd>${say(y.belt)}</dd><dt>Cap</dt><dd>${say(y.cap)}</dd></dl>
       <div class="ks-shoes">${g ? `<div><b>Deine Schuhe</b><span>${esc(g.label)}</span><span class="muted small">${esc(bl(a.beltForOwned))}</span></div>` : ''}${sp ? `<div><b>${S.closet.buy[sp.id] ? 'Alternative, gekauft' : 'Alternative, Kaufidee'}</b><span>${esc(prodName(sp))}</span><span class="muted small">${esc(bl(a.beltForSuggested))}</span></div>` : ''}</div>
@@ -185,7 +246,7 @@
     const swap = (it, slot) => `<button class="pb-swap" data-a="o.swap" data-d="${d}" data-k="${slot}" aria-label="${esc(capF(it.label))} tauschen" title="Nur dieses Teil tauschen">${ic('refresh')}</button>`;
     const cell = ({ it, slot }) => {
       const t = it.ks && KS.V.items.get(it.ks), n = figNote(o, slot, it), u = !t && Photos.url(it.id);
-      return `<div class="pb-cell" data-slot="${slot}"><button class="pb-pic" data-a="o.choose" data-d="${d}" data-k="${slot}" aria-label="Andere Teile statt ${esc(capF(it.label))} ansehen">${t ? ksPic(t) : u ? `<img src="${u}" alt="${esc(capF(it.label))}">` : ksSwatch(it.hex, capF(it.label))}</button>${swap(it, slot)}<div class="pb-cap"><b>${esc(capF(it.label))}</b><span>${esc([brandOf(it), it.ks ? 'Nr. ' + it.ks : '', n].filter(Boolean).join(', '))}</span></div></div>`;
+      return `<div class="pb-cell" data-slot="${slot}"><button class="pb-pic" ${t && ksKey(t.id, 'A') ? `data-a="ks.view" data-k="${esc(t.id)}A" data-ids="${esc(ksViewIds(o).join(','))}" aria-label="Foto von ${esc(capF(it.label))} groß zeigen"` : `data-a="o.choose" data-d="${d}" data-k="${slot}" aria-label="Andere Teile statt ${esc(capF(it.label))} ansehen"`}>${t ? ksPic(t) : u ? `<img src="${u}" alt="${esc(capF(it.label))}">` : ksSwatch(it.hex, capF(it.label))}</button>${swap(it, slot)}<button class="pb-cap" data-a="o.choose" data-d="${d}" data-k="${slot}" title="Anderes Teil wählen"><b>${esc(capF(it.label))}</b><span>${esc([brandOf(it), it.ks ? 'Nr. ' + it.ks : '', n].filter(Boolean).join(', '))}</span></button></div>`;
     };
     const rest = [[o.outer, 'outer'], [o.shoes, 'shoes'], ...(o.acc || []).map(a => [a, null])].filter(x => x[0]);
     const extra = rest.map(([it, slot]) => `<li><span class="pb-ic">${art(it)}</span><span class="pb-name">${esc(capF(it.label))}</span>${slot ? swap(it, slot) : ''}</li>`).concat(o.outerHint ? [`<li><span class="pb-name">${esc(o.outerHint)}</span></li>`] : []).join('');
@@ -232,7 +293,7 @@
     const changed = o0 && ['fit', 'quality', 'enjoyment', 'comment'].filter(k => (o0[k] || '') !== (r[k] || ''));
     openDialog(`${dlgHead(ksName(t))}${back ? `<button class="btn sm quiet" data-a="lk.open" data-id="${esc(back)}" style="margin-bottom:12px">${ic('back')}Zurück zum Look ${esc(back)}</button>` : ''}
       <div class="lk-row">${decTag(t) || (adv.decision === 'B' ? '<span class="tag olive">Behalten</span>' : '')}${CL.isBest(t) ? '<span class="tag olive">Bestnote</span>' : ''}<span class="lk-meta">Nr. ${esc(id)}, ${esc(t.brand || 'Marke offen')}, ${t.size ? 'Größe ' + esc(t.size) : 'Größe offen'}</span></div>
-      <div class="ks-photos${roles.length < 3 ? ' two' : ''}">${roles.map(([k, l]) => { const im = ksImg(id, k, ksName(t) + ': ' + l); return `<figure>${im ? `<button data-a="ks.zoom" data-k="${esc(ksKey(id, k))}" aria-label="${l} groß zeigen">${im}</button>` : k === 'A' ? ksPic(t) : '<span class="ks-miss">Foto fehlt</span>'}<figcaption>${l}</figcaption></figure>`; }).join('')}</div>
+      <div class="ks-photos${roles.length < 3 ? ' two' : ''}">${roles.map(([k, l]) => { const im = ksImg(id, k, ksName(t) + ': ' + l); return `<figure>${im ? `<button data-a="ks.view" data-k="${esc(id + k)}" data-ids="${esc(roles.filter(([q]) => ksKey(id, q)).map(([q]) => id + q).join(','))}" aria-label="${l} groß zeigen">${im}</button>` : k === 'A' ? ksPic(t) : '<span class="ks-miss">Foto fehlt</span>'}<figcaption>${l}</figcaption></figure>`; }).join('')}</div>
       ${t.origin === 'reported_type' ? `<p class="note info" style="margin:12px 0">Das ist ein Hemdentyp, die Anzahl ist offen.${kids.length ? ' Einzeln erfasst: Nr. ' + esc(kids.map(x => x.id).join(', ')) + '.' : ''} Einzelne Hemden legst du als neues Teil an und ordnest sie diesem Typ zu.</p>` : ''}${t.typeOf ? `<p class="small muted">Gehört zum Typ Nr. ${esc(t.typeOf)}.</p>` : ''}
       ${adv.reason ? `<div class="panel-quiet" style="margin-top:12px"><b>${CL.ADVICE[adv.decision] || 'Einschätzung'}</b><p class="small" style="margin-top:4px">${say(adv.reason)}</p></div>` : ''}
       ${tests.length ? `<h3 class="block-title">Deine ${tests.length === 2 ? 'zwei' : tests.length} Anproben</h3>${tests.map(o => `<button class="ks-test" data-a="lk.open" data-id="${o.id}"><span class="lk-pics n${Object.keys(lookState(o).parts).length}">${lookPics(o, lookState(o))}</span><span><b>${o.id}, ${esc(o.occasion)}</b><span class="small">${say(o.styling.summary)}</span></span></button>`).join('')}` : ''}
@@ -242,7 +303,7 @@
       <label class="field" style="margin-top:10px"><span>Dein Kommentar</span><textarea data-c="ks.rate" data-id="${id}" data-k="comment">${esc(r.comment || '')}</textarea></label>
       ${changed && changed.length ? `<p class="small muted" style="margin-top:6px">Ursprünglich: ${esc(changed.map(k => o0[k] || (k === 'comment' ? 'kein Kommentar' : 'offen')).join(', '))}. <button class="link-btn" data-a="ks.rate0" data-id="${id}">Wiederherstellen</button></p>` : ''}
       ${adv.wear ? `<h3 class="block-title">So trägst du es</h3><p class="small">${say(adv.wear)}</p>` : ''}
-      ${cl ? `<h3 class="block-title">Pflege</h3><dl class="ks-dl">${Object.entries(CARE_L).filter(([k]) => k !== 'notes' || care.notes).map(([k, l]) => `<dt>${l}</dt><dd class="pre">${care[k] ? say(care[k]) : '<span class="muted">Offen</span>'}</dd>`).join('')}</dl>${unsure(t.care) ? `<p class="small muted">Nicht alles ist sicher lesbar.${ksKey(id, 'C') ? ' Schau vor dem Waschen aufs Etikett.' : ' Ein Foto vom Etikett fehlt.'}</p>${ksKey(id, 'C') ? `<button class="btn sm quiet" data-a="ks.zoom" data-k="${esc(ksKey(id, 'C'))}">Etikett ansehen</button>` : ''}` : ''}` : ''}
+      ${cl ? `<h3 class="block-title">Pflege</h3><dl class="ks-dl">${Object.entries(CARE_L).filter(([k]) => k !== 'notes' || care.notes).map(([k, l]) => `<dt>${l}</dt><dd class="pre">${care[k] ? say(care[k]) : '<span class="muted">Offen</span>'}</dd>`).join('')}</dl>${unsure(t.care) ? `<p class="small muted">Nicht alles ist sicher lesbar.${ksKey(id, 'C') ? ' Schau vor dem Waschen aufs Etikett.' : ' Ein Foto vom Etikett fehlt.'}</p>${ksKey(id, 'C') ? `<button class="btn sm quiet" data-a="ks.view" data-k="${esc(id)}C" data-ids="${esc(id)}C">Etikett ansehen</button>` : ''}` : ''}` : ''}
       <h3 class="block-title">Details</h3><dl class="ks-dl">${Object.entries(DET_L).map(([k, l]) => det[k] ? `<dt>${l}</dt><dd>${say(det[k])}</dd>` : k === 'fabric' && cl ? `<dt>${l}</dt><dd class="muted">Offen</dd>` : '').join('')}</dl>
       <div class="sheet-foot">${t.own ? `<button class="btn danger left" data-a="ks.del" data-id="${id}">${ic('trash')}Löschen</button>` : ''}<button class="btn quiet" data-a="ks.edit" data-id="${id}">${ic('edit')}Bearbeiten</button>
         ${cl && KS.pack ? `<button class="btn quiet" data-a="ks.propose" data-id="${id}"${CL.fits(V, t) ? '' : ' disabled title="Erst behalten und passend bewerten"'}>${ic('refresh')}Neue Looks rechnen</button>` : ''}${n ? `<button class="btn" data-a="ks.looks" data-id="${id}">${zahl(n, 'Look', 'Looks')} ansehen</button>` : ''}</div>`);
@@ -403,7 +464,7 @@
     const c = S.closet, i = c.imp, hi = [...KS.keys].filter(k => k.startsWith('kh:')).length;
     openDialog(`${dlgHead('Import und Export')}<div class="settings-list ks-data">
       ${i ? `<div><div><span class="lbl">Eingelesener Stand</span><p class="hint">Vom ${esc(E.fmtDate(i.date))}, eingelesen ${esc(stamp(i.at))}: ${n0(i.items, 0)} Teile, ${n0(i.photos, 0)} Fotos, ${n0(i.looks, 0)} Looks.</p></div>${c.undo ? '<button class="btn sm ghost" data-a="ks.undo">Import zurücknehmen</button>' : ''}</div>` : ''}
-      <div><div><span class="lbl">Datei einlesen</span><p class="hint">Das ZIP mit Teilen und Looks, dein eigener Export, eines der Archive mit den Originalfotos oder die Excel-Tabelle mit dem Blatt „Nachträge“. Bewertungen, Merkliste und Entscheidungen bleiben erhalten.${hi ? ' Schärfere Fotos: ' + hi + '.' : ''}</p></div><label class="btn sm">${ic('upload')}Datei wählen<input type="file" accept=".zip,.xlsx" class="sr" data-c="ks.file"></label></div>
+      <div><div><span class="lbl">Datei einlesen</span><p class="hint">Das ZIP mit Teilen und Looks, dein eigener Export, die Freisteller für die Figur, eines der Archive mit den Originalfotos oder die Excel-Tabelle mit dem Blatt „Nachträge“. Bewertungen, Merkliste und Entscheidungen bleiben erhalten.${hi ? ' Schärfere Fotos: ' + hi + '.' : ''}${ksHasCut() ? ' Teile an der Figur: ' + Object.keys(KS.cut).length + '.' : ''}</p></div><label class="btn sm">${ic('upload')}Datei wählen<input type="file" accept=".zip,.xlsx" class="sr" data-c="ks.file"></label></div>
       <div><div><span class="lbl">Kleiderschrank exportieren</span><p class="hint">Ein ZIP mit Teilen, Fotos, Looks und allem, was du selbst eingetragen hast. Es lässt sich hier wieder einlesen und steckt auch im Backup der App.</p></div><button class="btn sm quiet" data-a="ks.export">${ic('download')}Exportieren</button></div>
       ${i ? `<div><div><span class="lbl">Tagesvorschläge</span><p class="hint">Womit die App das Outfit für heute, die Figur und die Packliste rechnet. Umstellen löscht nichts.</p></div>${seg('Tagesvorschläge', [['0', 'Bisherige Liste'], ['1', 'Fotografiert']], c.use ? '1' : '0', { a: 'ks.use' })}</div>
       <div style="display:block"><label class="field"><span>Merkliste aus dem alten Outfitplaner</span><textarea id="ks-favs" placeholder="Codes einfügen, z. B. O004, N112"></textarea></label><p class="hint" style="margin:6px 0 8px">Die Codes stehen dort in der Merkliste. Wähle, aus welcher Fassung sie stammen, denn die Nummern haben sich geändert.</p><div class="row wrap"><button class="btn sm quiet" data-a="ks.favs" data-v="2">Aus der Plus-Fassung</button><button class="btn sm quiet" data-a="ks.favs" data-v="1">Aus der ersten Fassung</button></div></div>` : ''}</div>`);
@@ -415,6 +476,7 @@
     try {
       if (/\.xlsx$/i.test(file.name)) { await tableFile(file); return; }
       const z = await CL.unzip(file), root = z.names.find(n => /(^|\/)daten\/teile\.json$/.test(n));
+      if (!root && z.names.some(n => /(^|\/)figur\/index\.json$/.test(n))) { await cutFile(z, file.name); return; }
       if (!root) { if (KS.pack && await archiveFile(z, file.name)) return; throw new Error(z.names.some(n => /\.jpe?g$/i.test(n)) ? 'In dieser Datei sind nur Fotos. Lies zuerst das ZIP mit den Teilen und Looks ein.' : 'In dieser Datei steckt kein Kleiderschrank.'); }
       const base = root.slice(0, -'daten/teile.json'.length), pack = {};
       for (const k of CL.DOCS) { const t = await z.text(base + 'daten/' + k + '.json'); if (t == null) continue; try { pack[k] = JSON.parse(t); } catch (e) { throw new Error('Die Datei ' + k + '.json ist beschädigt.'); } }
@@ -438,6 +500,7 @@
           for (const n of z.names) { const m = n.startsWith(base) && n.slice(base.length).match(/^eigenes\/fotos\/([A-Za-z0-9-]{1,24}?)([ABC])\.jpg$/); if (m) ownPh.set(m[1] + '|' + m[2], new Blob([await z.bytes(n)], { type: 'image/jpeg' })); }
         } else r.warn.push('Deine eigenen Einträge in der Datei haben ein unbekanntes Format und bleiben weg.');
       }
+      if (!r.err.length) for (const [k, b] of (await cutRead(z, new Set(pack.teile.map(t => t.id)))).puts) blobs.set(k, b);
       kui.imp = { pack, r, blobs, own, ownPh, cmp: CL.compare(KS.pack, pack, S.closet), name: file.name };
       importPreview();
     } catch (e) { openDialog(`${dlgHead('Einlesen nicht möglich')}<p class="how-text">${esc(e.message || 'Die Datei ist nicht lesbar.')}</p><p class="small muted" style="margin-top:8px">Es wurde nichts geändert.</p><div class="sheet-foot"><button class="btn" data-a="dlg.close">Schließen</button></div>`); }
@@ -509,6 +572,36 @@
       await ksLoad(); CL.bridge(S, KS.V); save(); closeDialog(); render(); toast('Import zurückgenommen');
     } catch (e) { toast('Das hat nicht geklappt, es bleibt alles, wie es ist.'); }
   }
+  // Cutouts: figur/index.json names the pieces with their kind, figur/<Nr>.webp and <Nr>o.webp (worn open) are the pictures
+  async function cutRead(z, known) {
+    const at = z.names.find(n => /(^|\/)figur\/index\.json$/.test(n)), out = { puts: [], n: 0, bad: 0 }; if (!at) return out;
+    let ix; try { ix = JSON.parse(await z.text(at)); } catch (e) { ix = null; }
+    if (!ix || ix.format !== 'chrisos-figur' || ix.version !== 1 || !ix.teile || typeof ix.teile !== 'object') { out.err = true; return out; }
+    const base = at.slice(0, -'index.json'.length), kinds = {};
+    for (const [id, kind] of Object.entries(ix.teile)) {
+      if (!known.has(id) || !['lang', 'kurz', 'hose', 'shorts'].includes(kind)) { out.bad++; continue; }
+      for (const v of ['', 'o']) {
+        const n = base + id + v + '.webp'; if (!z.names.includes(n)) { if (!v) out.bad++; continue; }
+        const b = await z.bytes(n);
+        // RIFF....WEBP
+        if (b.length < 16 || String.fromCharCode(...b.slice(0, 4), ...b.slice(8, 12)) !== 'RIFFWEBP') { if (!v) out.bad++; continue; }
+        if (!v) { kinds[id] = kind; out.n++; } else if (!kinds[id]) continue;
+        out.puts.push(['kf:' + id + v, new Blob([b], { type: 'image/webp' })]);
+      }
+    }
+    if (out.n) out.puts.push(['kf:index', jsonBlob(kinds)]);
+    return out;
+  }
+  async function cutFile(z, name) {
+    if (!KS.pack) throw new Error('Lies zuerst das ZIP mit den Teilen und Looks ein, danach diese Datei.');
+    const r = await cutRead(z, new Set(KS.pack.teile.map(t => t.id)));
+    if (r.err || !r.n) throw new Error('Zu deinem Kleiderschrank passt in dieser Datei kein Teil.');
+    busyText('Speichere …');
+    await Photos.batch(r.puts, [...KS.keys].filter(k => k.startsWith('kf:') && !r.puts.some(p => p[0] === k)));
+    for (const k of [...Photos.urls.keys()]) if (k.startsWith('kf:')) { URL.revokeObjectURL(Photos.urls.get(k)); Photos.urls.delete(k); }
+    S.settings.outfitViewKs = 'figur'; await ksLoad(); save(); render();
+    openDialog(`${dlgHead('Die Figur trägt deine Teile')}<p class="how-text">${zahl(r.n, 'Teil', 'Teile')} aus „${esc(name)}“ übernommen.${r.bad ? ' ' + zahl(r.bad, 'Teil passte', 'Teile passten') + ' nicht.' : ''}${S.closet.use ? ' Du siehst sie unter Vorschläge und in jedem Look.' : ' Du siehst sie in jedem Look. Für die Vorschläge stellst du die Tagesvorschläge auf „Fotografiert“.'} Die Bilder liegen nur auf deinem Gerät und im Backup.</p><div class="sheet-foot"><button class="btn" data-a="dlg.close">Fertig</button></div>`);
+  }
   // Original archives: matched by file name and checksum, stored smaller and without location data; the archive itself stays untouched
   async function archiveFile(z, name) {
     const byName = new Map(KS.pack.medien.filter(m => m.original).map(m => [m.original.filename, m])), hit = z.names.filter(n => byName.has(n.split('/').pop()));
@@ -541,6 +634,7 @@
       const pack = KS.pack || { profil: {}, teile: [], medien: [], produkte: [], wechselpaare: {}, outfits: [], 'migration-v1': {} };
       for (const k of CL.DOCS) if (pack[k]) out.push([root + 'daten/' + k + '.json', JSON.stringify(pack[k])]);
       for (const m of pack.medien) if (KS.keys.has('ks:' + m.id)) out.push([root + m.path, await bytes('ks:' + m.id)]);
+      if (ksHasCut()) { out.push([root + 'figur/index.json', JSON.stringify({ format: 'chrisos-figur', version: 1, teile: KS.cut })]); for (const k of KS.keys) if (k.startsWith('kf:') && k !== 'kf:index') out.push([root + 'figur/' + k.slice(3) + '.webp', await bytes(k)]); }
       out.push([root + 'eigenes/stand.json', JSON.stringify(CL.exportState(S.closet))]);
       for (const k of KS.keys) if (k.startsWith('ku:')) out.push([root + 'eigenes/fotos/' + k.slice(3) + '.jpg', await bytes(k)]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(CL.zip(out)); a.download = 'Kleiderschrank-Export-' + E.today() + '.zip'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
@@ -592,8 +686,7 @@
       toast(from === v ? 'Entscheidung zurückgenommen' : v === 'abgegeben' || v === 'aussortieren' ? 'Notiert, aus den aktiven Looks ausgeblendet' : 'Notiert');
     },
     'ks.rate0': el => { const id = el.dataset.id, e = S.closet.edits[id]; if (!e) return; delete e.rating; if (!Object.keys(e).length) delete S.closet.edits[id]; CL.log(S.closet, 'bewertung.zurück', id); ksSync(); render(); ksItem(id, kui.back); },
-    'ks.zoom': el => { const k = el.dataset.k, back = $('#dlg').firstChild.innerHTML, y = $('#dlg').firstChild.scrollTop; kui.zoom = { back, y }; openDialog(`<div class="sheet-head"><h2 class="sheet-title">Foto</h2><button class="btn sm quiet" data-a="ks.unzoom">Zurück</button></div><div class="ks-zoom"><img data-ks="${esc(k)}" alt="Foto in groß"></div>`); },
-    'ks.unzoom': () => { const z = kui.zoom; if (!z) { closeDialog(); return; } kui.zoom = null; openDialog(z.back); $('#dlg').firstChild.scrollTop = z.y; },
+    'ks.view': el => ksViewer(el.dataset.ids.split(',').filter(Boolean), el.dataset.k),
     'ks.looks': el => { const id = el.dataset.id, l = KS.V.looks.filter(o => CL.usesNo(o, id) && !CL.hidden(KS.V, o)), one = CL.MODES.map(m => m[0]).filter(m => !['top', 'fav', 'alle'].includes(m)).find(m => l.length && l.every(o => o.group === m)); lkGo({ mode: one || 'alle', item: id }); },
     'ks.propose': el => {
       const id = el.dataset.id, c = S.closet;

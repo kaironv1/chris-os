@@ -628,18 +628,32 @@
     const wt = find('watch'); if (wt) out.push({ slot: 'acc', it: wt });
     return out;
   }
+  // Photographed pieces (2.29): opts.photo(it, { open, i }) returns { key, kind }, a transparent cutout already laid out on this figure.
+  // Transparent pixels would still catch taps, so a plain area below the picture takes them.
+  const HIT = { lang: 'M43 36H57L73 43L82 104H72L68 108H32L28 104H18L27 43Z', kurz: 'M43 38H57L73 43L79 64L68 67V103H32V67L21 64L27 43Z', hose: 'M34 84H66L69 105L65 190H55L50 106L45 190H35L31 105Z', shorts: 'M34 84H66L71 137H29Z' };
+  const photoPart = ph => `<path class="fig-hit" d="${HIT[ph.kind] || HIT.lang}" fill="transparent"/><image class="fig-photo" data-ks="${esc(ph.key)}" width="100" height="200" preserveAspectRatio="none" pointer-events="none"/>`;
+  // Cutouts are a little slimmer than the body, so the covered parts of the body stay away
+  function bodyClip(ctx, top, bottom) {
+    const arm = top === 'kurz' ? 62 : 103, leg = bottom ? (bottom === 'shorts' ? 118 : 186) : top ? 95 : 39.5, R = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`, r = [R(0, 0, 100, 39.5), R(33.5, leg, 33, 200 - leg)];
+    if (top) r.push(R(44, 36, 12, 13), R(0, arm, 33.5, 130 - arm), R(66.5, arm, 33.5, 130 - arm)); else r.push(R(0, 39, 100, 56), R(0, 94, 33.5, 36), R(66.5, 94, 33.5, 36));
+    ctx.defs.push(`<clipPath id="${ctx.id}-bc">${r.join('')}</clipPath>`);
+    return `<g clip-path="url(#${ctx.id}-bc)" style="--garment-line:transparent">${body()}</g>`;
+  }
   function svg(o, opts) {
     o = o || {}; opts = opts || {};
-    const ctx = newCtx(), layers = layersOf(o);
+    const ctx = newCtx(), layers = layersOf(o), pic = opts.photo || (() => null);
+    layers.forEach((l, i) => { l.ph = pic(l.it, { open: l.open || (i > 0 && (l.r === 'cardigan' || l.r === 'jacket')), i }); });
+    const pb = o.bottom ? pic(o.bottom, {}) : null, pt = layers.filter(l => l.ph).map(l => l.ph.kind), anyPh = !!(pb || pt.length);
+    const top = l => l.ph ? photoPart(l.ph) : drawTop(ctx, l);
     const acc = (o.acc || []).filter(Boolean), find = r => acc.find(a => roleOf(a) === r);
     const wrap = (slot, it, inner) => `<g class="fig-part" data-slot="${slot}"${opts.attr ? ' ' + opts.attr(slot, it) : ''}>${it && (it.label || it.cat) ? `<title>${esc(named(it))}</title>` : ''}${inner}</g>`;
-    let s = `<ellipse cx="50" cy="194.3" rx="21" ry="2.1" fill="${GROUND}"/>` + body();
-    s += o.shoes ? wrap('shoes', o.shoes, shoes(ctx, o.shoes)) : feet();
-    layers.filter(l => l.tucked).forEach(l => { s += wrap(l.slot, l.it, drawTop(ctx, l)); });
+    let s = `<ellipse cx="50" cy="194.3" rx="21" ry="2.1" fill="${GROUND}"/>` + (anyPh ? bodyClip(ctx, pt.includes('lang') ? 'lang' : pt[0], pb && pb.kind) : body());
+    s += o.shoes ? wrap('shoes', o.shoes, shoes(ctx, o.shoes)) : anyPh ? `<g style="--garment-line:transparent">${feet()}</g>` : feet();
+    layers.filter(l => l.tucked).forEach(l => { s += wrap(l.slot, l.it, top(l)); });
     let hw = 15.6;
-    if (o.bottom) { const r = pants(ctx, o.bottom); hw = r.hw; s += wrap('bottom', o.bottom, r.svg); }
+    if (pb) s += wrap('bottom', o.bottom, photoPart(pb)); else if (o.bottom) { const r = pants(ctx, o.bottom); hw = r.hw; s += wrap('bottom', o.bottom, r.svg); }
     const bt = find('belt'); if (bt && o.bottom) s += wrap('acc', bt, belt(ctx, bt, hw));
-    layers.filter(l => !l.tucked).forEach(l => { s += wrap(l.slot, l.it, drawTop(ctx, l)); });
+    layers.filter(l => !l.tucked).forEach(l => { s += wrap(l.slot, l.it, top(l)); });
     const eLast = layers.length ? layers[layers.length - 1].e : 0.6;
     if (o.outer) {
       const r = roleOf(o.outer), e = Math.max((BASE_E[r] || 3.1) + fitAdj(o.outer.fit), eLast + (GAP[r] || 1));
@@ -652,7 +666,7 @@
     const hd = find('beanie') || find('cap'); if (hd) s += wrap('acc', hd, roleOf(hd) === 'beanie' ? beanie(ctx, hd) : cap(ctx, hd));
     const wt = find('watch'); if (wt) s += wrap('acc', wt, watch(ctx, wt));
     const label = opts.label || 'Figur mit ' + parts(o).map(p => p.it ? named(p.it) : capF(p.label) + ' (noch nicht erfasst)').join(', ');
-    return `<svg viewBox="0 0 100 200" class="fig${opts.cls ? ' ' + opts.cls : ''}" role="img" aria-label="${esc(label)}" focusable="false"><defs>${ctx.defs.join('')}</defs>${s}</svg>`;
+    return `<svg viewBox="${anyPh ? '13 4 74 193' : '0 0 100 200'}" class="fig${opts.cls ? ' ' + opts.cls : ''}" role="img" aria-label="${esc(label)}" focusable="false"><defs>${ctx.defs.join('')}</defs>${s}</svg>`;
   }
 
   // ---------- Muskelkarte (2.23, K71): derselbe Körper, vorne und hinten, Muskeln als Flächen darüber ----------

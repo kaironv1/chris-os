@@ -113,7 +113,7 @@ async def main_part(p, dark):
     ids = await pg.evaluate("(() => { const D = window.HaltungDebug, d = D.E.today(); const r = D.E.suggest(D.state, D.E.context(D.state, d, 'smart', null)); return r.fav.tops.concat(r.fav.bottom).map(i => i.id); })()"); assert all(i.startswith('ks-') for i in ids), ids
     assert await pg.get_attribute('[data-a="o.view"][data-v="fotos"]', 'aria-pressed') == 'true' and await pg.locator('.pb-cell').count() >= 2; await pg.wait_for_function("[...document.querySelectorAll('.pb img[data-ks]')].some(i => i.naturalWidth > 0)")
     await pg.click('[data-a="o.view"][data-v="figur"]'); await pg.wait_for_selector('.fig-wrap'); await pg.click('[data-a="o.view"][data-v="fotos"]')
-    alt = await pg.inner_text('.pb-cell:last-child .pb-cap'); await pg.click('.pb-cell:last-child .pb-pic'); await pg.wait_for_selector('.sheet-title:has-text("Statt")'); await close(pg)
+    alt = await pg.inner_text('.pb-cell:last-child .pb-cap'); await pg.click('.pb-cell:last-child .pb-cap'); await pg.wait_for_selector('.sheet-title:has-text("Statt")'); await close(pg)
     await pg.click('.pb-cell:last-child .pb-swap'); await pg.wait_for_timeout(150); assert await pg.inner_text('.pb-cell:last-child .pb-cap') != alt; await fits(pg, 'Fotos nach Tausch')
     await pg.click('.seg [data-a="o.view"][data-v="teile"]'); await pg.wait_for_function("[...document.querySelectorAll('.board img[data-ks]')].some(i => i.naturalWidth > 0)")
     await looks(pg, 'O001', 'core'); await pg.click('[data-a="lk.open"][data-id="O001"]'); await pg.click('[data-a="lk.wear"]'); await pg.wait_for_selector('text=Heute getragen')
