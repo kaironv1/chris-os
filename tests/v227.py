@@ -111,6 +111,10 @@ async def main_part(p, dark):
     st = "JSON.stringify(window.HaltungDebug.state.wardrobe.items.filter(i => !i.ks).map(i => [i.id, i.status, i.rested]))"; o0 = await pg.evaluate(st)
     await go(pg, 'outfit'); await pg.click('.note [data-a="ks.use"]'); await pg.wait_for_timeout(200); await fits(pg, 'Vorschläge')
     ids = await pg.evaluate("(() => { const D = window.HaltungDebug, d = D.E.today(); const r = D.E.suggest(D.state, D.E.context(D.state, d, 'smart', null)); return r.fav.tops.concat(r.fav.bottom).map(i => i.id); })()"); assert all(i.startswith('ks-') for i in ids), ids
+    assert await pg.get_attribute('[data-a="o.view"][data-v="fotos"]', 'aria-pressed') == 'true' and await pg.locator('.pb-cell').count() >= 2; await pg.wait_for_function("[...document.querySelectorAll('.pb img[data-ks]')].some(i => i.naturalWidth > 0)")
+    await pg.click('[data-a="o.view"][data-v="figur"]'); await pg.wait_for_selector('.fig-wrap'); await pg.click('[data-a="o.view"][data-v="fotos"]')
+    alt = await pg.inner_text('.pb-cell:last-child .pb-cap'); await pg.click('.pb-cell:last-child .pb-pic'); await pg.wait_for_selector('.sheet-title:has-text("Statt")'); await close(pg)
+    await pg.click('.pb-cell:last-child .pb-swap'); await pg.wait_for_timeout(150); assert await pg.inner_text('.pb-cell:last-child .pb-cap') != alt; await fits(pg, 'Fotos nach Tausch')
     await pg.click('.seg [data-a="o.view"][data-v="teile"]'); await pg.wait_for_function("[...document.querySelectorAll('.board img[data-ks]')].some(i => i.naturalWidth > 0)")
     await looks(pg, 'O001', 'core'); await pg.click('[data-a="lk.open"][data-id="O001"]'); await pg.click('[data-a="lk.wear"]'); await pg.wait_for_selector('text=Heute getragen')
     await go(pg, 'outfit/schrank'); await pg.click('[data-a="ks.data"]'); await pg.click('#dlg [data-a="ks.use"][data-v="0"]'); await pg.wait_for_timeout(100); assert await pg.evaluate(st) == o0
@@ -183,7 +187,7 @@ async def main():
         Q = f"(() => {{ const V = window.HaltungDebug.closet.V; return [V.items.get('13').type, (V.items.get('14') || {{}}).type, [...{KEYS}].filter(k => k.startsWith('ku:')), Object.keys({ST}.dec)]; }})()"
         assert await pg.evaluate(Q) == ['Weste', 'Schal', ['ku:14A'], ['14']], await pg.evaluate(Q)
         await pg.click('[data-a="ks.data"]'); await pg.click('[data-a="ks.undo"]'); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('text=Import zurückgenommen'); assert await pg.evaluate(Q) == ['Schal', None, ['ku:13A'], ['13']], await pg.evaluate(Q)
-        await pg.goto(URL + '#/einstellungen'); assert 'Version 2.27' in await pg.inner_text('#view') and 'deinen fotografierten Kleiderschrank' in await pg.inner_text('#view')
+        await pg.goto(URL + '#/einstellungen'); assert 'Davor: Unter Outfit liest' in await pg.inner_text('#view') and 'deinen fotografierten Kleiderschrank' in await pg.inner_text('#view')
         assert not real_errors(errs), errs; await b.close()
     print('v227 in Ordnung, errors []')
 

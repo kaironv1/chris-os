@@ -179,6 +179,19 @@
     return `<div class="note info" style="margin-bottom:14px">${ic('info')}<div class="grow"><p>Diese Vorschläge rechnen noch mit deiner bisherigen Kleiderliste. Du kannst sie auf den fotografierten Kleiderschrank umstellen und jederzeit zurück.</p><div class="row wrap" style="margin-top:8px"><button class="btn sm" data-a="ks.use" data-v="1">Umstellen</button><a class="btn sm quiet" href="#/outfit/looks">Looks ansehen</a></div></div></div>`;
   }
 
+  // Daily suggestion as a collage of his photos: clothes large, everything without a photo of the wardrobe below (2.28)
+  function photoBoard(o, d) {
+    const last = o.tops.length - 1, tops = o.tops.map((it, i) => ({ it, slot: 't' + i })).reverse(), main = tops.concat(o.bottom ? [{ it: o.bottom, slot: 'bottom' }] : []);
+    const swap = (it, slot) => `<button class="pb-swap" data-a="o.swap" data-d="${d}" data-k="${slot}" aria-label="${esc(capF(it.label))} tauschen" title="Nur dieses Teil tauschen">${ic('refresh')}</button>`;
+    const cell = ({ it, slot }) => {
+      const t = it.ks && KS.V.items.get(it.ks), n = figNote(o, slot, it), u = !t && Photos.url(it.id);
+      return `<div class="pb-cell" data-slot="${slot}"><button class="pb-pic" data-a="o.choose" data-d="${d}" data-k="${slot}" aria-label="Andere Teile statt ${esc(capF(it.label))} ansehen">${t ? ksPic(t) : u ? `<img src="${u}" alt="${esc(capF(it.label))}">` : ksSwatch(it.hex, capF(it.label))}</button>${swap(it, slot)}<div class="pb-cap"><b>${esc(capF(it.label))}</b><span>${esc([brandOf(it), it.ks ? 'Nr. ' + it.ks : '', n].filter(Boolean).join(', '))}</span></div></div>`;
+    };
+    const rest = [[o.outer, 'outer'], [o.shoes, 'shoes'], ...(o.acc || []).map(a => [a, null])].filter(x => x[0]);
+    const extra = rest.map(([it, slot]) => `<li><span class="pb-ic">${art(it)}</span><span class="pb-name">${esc(capF(it.label))}</span>${slot ? swap(it, slot) : ''}</li>`).concat(o.outerHint ? [`<li><span class="pb-name">${esc(o.outerHint)}</span></li>`] : []).join('');
+    return `<div class="pb n${main.length}">${main.map(cell).join('')}</div>${extra ? `<ul class="pb-extra" aria-label="Dazu">${extra}</ul>` : ''}`;
+  }
+
   // ----- wardrobe -----
   const grp = t => { const d = CL.decOf(KS.V, t.id); if (d) return d; const a = (t.advice || {}).decision; return a ? { B: 'behalten', T: 'anprobieren', R: 'aussortieren' }[a] : t.own ? 'neu' : 'gemeldet'; };
   const CGROUPS = [['alle', 'Alle'], ['behalten', 'Behalten'], ['anprobieren', 'Anprobieren'], ['aussortieren', 'Aussortieren'], ['gemeldet', 'Nachgemeldet'], ['neu', 'Neu erfasst'], ['best', 'Bestnoten'], ['zubehoer', 'Caps, Schuhe, Gürtel'], ['abgegeben', 'Abgegeben']];

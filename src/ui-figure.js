@@ -3,7 +3,9 @@
   // Die Figur zeichnet figure.js (window.Figure). Teil an der Figur antippen öffnet die Auswahl, der Pfeil in der Liste tauscht direkt.
   const FIG = window.Figure;
   const figSwappable = slot => slot === 'bottom' || slot === 'shoes' || slot === 'outer' || /^t\d$/.test(slot || '');
-  const outfitMode = () => (!FIG || S.settings.outfitView === 'teile') ? 'teile' : 'figur';
+  // With the photographed wardrobe in use, his own photos come first; that choice is remembered on its own (2.28)
+  const photoSet = () => !!(S.closet && S.closet.use && KS.pack);
+  const outfitMode = () => photoSet() ? (['figur', 'teile'].includes(S.settings.outfitViewKs) ? S.settings.outfitViewKs : 'fotos') : (!FIG || S.settings.outfitView === 'teile') ? 'teile' : 'figur';
   const figHex = (h, f) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(h || '') ? h : f;
   // Hinweis wie an der Figur: letztes Hemd oder Overshirt offen, Business-Hemd als innerste Lage in der Hose
   function figNote(o, slot, it) {
@@ -36,13 +38,14 @@
   function outfitView(o, d, opts) {
     opts = opts || {};
     const mode = outfitMode();
-    const toggle = FIG ? `<div class="view-switch">${seg('Ansicht', [['figur', 'Figur'], ['teile', 'Teile']], mode, { a: 'o.view' })}</div>` : '';
+    const toggle = FIG ? `<div class="view-switch">${seg('Ansicht', (photoSet() ? [['fotos', 'Fotos']] : []).concat([['figur', 'Figur'], ['teile', 'Teile']]), mode, { a: 'o.view' })}</div>` : '';
+    if (mode === 'fotos') return toggle + photoBoard(o, d);
     if (mode === 'teile') return toggle + layout(o, { big: opts.big, swapD: d });
     // Teile an der Figur sind für Maus und Finger; per Tastatur und Vorlesefunktion bedient man die Liste daneben
     const attr = (slot, it) => it && figSwappable(slot) ? `data-a="o.choose" data-d="${d}" data-k="${slot}"` : '';
     return `${toggle}<div class="fig-wrap${opts.big ? ' big' : ''}"><div class="fig-stage">${FIG.svg(o, { attr })}</div><ul class="fig-list" aria-label="Teile des Outfits">${FIG.parts(o).map(p => figRow(o, d, p)).join('')}</ul></div>`;
   }
   Object.assign(A, {
-    'o.view': el => { S.settings.outfitView = el.dataset.v === 'teile' ? 'teile' : 'figur'; save(true); render(); }
+    'o.view': el => { const v = el.dataset.v; if (photoSet()) S.settings.outfitViewKs = v; else S.settings.outfitView = v === 'teile' ? 'teile' : 'figur'; save(true); render(); }
   });
   // ---------- Ende Ankleide-Figur ----------
