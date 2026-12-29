@@ -41,7 +41,7 @@ async def main():
         c2 = await pg.inner_text('[data-sclock]'); assert c2 != c1, (c1, c2)
         n = await pg.locator('.sx-chip').count(); assert n == await pg.locator('.exb').count() and n >= 3
         assert await pg.locator('.sx-chip.next').count() == 1
-        assert 'Letztes Mal 50 min' in await pg.inner_text('#sx-bar')
+        assert 'noch etwa' in await pg.inner_text('#sx-bar')  # seit 2.30 statt „Letztes Mal 50 min“
         await wide(pg, 'Training')
         # 2. Verlauf eines Geräts
         ex0 = await pg.evaluate("window.HaltungDebug.state.training.active.entries[0].ex")

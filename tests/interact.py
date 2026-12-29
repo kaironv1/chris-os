@@ -44,7 +44,9 @@ async def main():
         for i in range(3):
             await pg.click(f'button[data-a="set.done"][data-e="1"][data-s="{i}"]'); await pg.wait_for_timeout(80)
         # swap split squat to leg extension
-        await pg.select_option('select[data-c="ex.swap"][data-e="2"]', 'legext'); await pg.wait_for_timeout(200)
+        await pg.click('#ex-2 [data-a="gear.open"]'); await pg.click('[data-a="gear.all"]'); await pg.click('#dlg .pick-grp [data-a="pick.grp"][data-v=""]')
+        await pg.fill('#pick-q', 'Beinstrecker'); await pg.wait_for_timeout(100)
+        await pg.click('#pick-list [data-a="pick.do"][data-id="legext"]'); await pg.wait_for_timeout(200)
         await pg.click('button[data-a="set.done"][data-e="2"][data-s="0"]'); await pg.wait_for_timeout(80)
         # plank (time) set
         await pg.click('button[data-a="set.done"][data-e="7"][data-s="0"]'); await pg.wait_for_timeout(80)

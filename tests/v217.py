@@ -1,6 +1,6 @@
 """Version 2.17. Trainer. Gym-Plan: Übung oder Gerät aus Bibliothek und Studio-Katalog hinzufügen (Suche
 „Beinstrecker“), ersetzen, verschieben, herausnehmen mit Rückgängig, eigene Übung anlegen, Katalog-Gerät ausblenden;
-Sätze, Pause und Wiederholungen je Übung. Training: Pause je Übung, −15 s und +15 s, Reserve und „Zwickt“ landen
+Sätze, Pause und Wiederholungen je Übung. Training: Pause je Übung, Reserve und „Zwickt“ landen
 im Verlauf, Pausenende meldet sich bei verstecktem Bildschirm als Benachrichtigung, Vorschlag rechnet mit Reserve.
 Trainer-Seite bei 360 px: Vorschläge annehmen und ablehnen, Satzvolumen, Ernährung mit Wochenplan, Einkaufsliste und
 „Gegessen“, KI-Trainer mit Paket für die Claude-App, Antwort einfügen und übernehmen, direkte Frage (abgefangen),
@@ -66,8 +66,8 @@ async def app(p):
     await wide(pg, 'Auswahl', bad)
     await pg.fill('#pick-q', 'beinstre'); await pg.wait_for_timeout(150)
     names = await pg.eval_on_selector_all('#pick-list .pick-name', 'els => els.map(e => e.textContent)')
-    assert names == ['Beinstrecker'], names
-    await pg.click('#pick-list [data-a="pick.do"]'); await pg.wait_for_timeout(200)
+    assert names == ['Beinstrecker', 'Beinstrecker einbeinig'], names
+    await pg.click('#pick-list [data-a="pick.do"] >> nth=0'); await pg.wait_for_timeout(200)
     assert (await plan_ids(pg))[-1] == 'legext'
     assert 'Beinstrecker zu Ganzkörper A hinzugefügt' in await pg.inner_text('#toast')
     # Katalog-Gerät per Muskel-Filter, ausblenden
@@ -121,23 +121,21 @@ async def app(p):
     assert (await plan_ids(pg))[-1] == 'legext'
     await wide(pg, 'Gym-Plan', bad)
 
-    # 3. Training: Pause je Übung, −15 s, Reserve und Zwickt, Benachrichtigung bei verstecktem Bildschirm
+    # 3. Training: Pause je Übung, Reserve und Zwickt, Benachrichtigung bei verstecktem Bildschirm
     await pg.evaluate("""() => { window.__notes = []; const R = window.ServiceWorkerRegistration; window.Notification = class { constructor(t, o) { window.__notes.push([t, o && o.body]); } static get permission() { return 'granted'; } static requestPermission() { return Promise.resolve('granted'); } }; }""")
     await pg.click('[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.exb')
     await wide(pg, 'Training', bad)
     assert '2:30 min' in await pg.inner_text('#ex-0 [data-a="rest.pick"]')
     await pg.click('#ex-0 [data-a="set.done"] >> nth=0'); await pg.wait_for_timeout(200)
     assert (await pg.inner_text('#rest .rest-time')).startswith('2:')
-    await pg.click('#rest [data-a="rest.add"][data-v="-15"]'); await pg.wait_for_timeout(100)
-    t1 = await pg.inner_text('#rest .rest-time'); assert t1 in ('2:15', '2:14'), t1
+    assert await pg.locator('#rest button').count() == 1, 'Pausenleiste nur mit „Weiter“ (2.30: ohne 15 Sekunden mehr oder weniger)'
     await pg.click('#ex-0 [data-a="ex.rir"][data-v="4"]'); await pg.click('#ex-0 [data-a="ex.pain"]'); await pg.wait_for_timeout(150)
     await pg.click('#ex-0 [data-a="rest.pick"]'); await pg.click('[data-a="rest.set"][data-v="60"]'); await pg.wait_for_timeout(150)
     assert (await st(pg))['training']['exercises']['legpress']['rest'] == 60
-    # Pause vorbei bei verstecktem Bildschirm: Benachrichtigung
+    # Pause vorbei bei verstecktem Bildschirm: Benachrichtigung (kurze Pause von 15 Sekunden)
+    await pg.evaluate("window.HaltungDebug.state.training.exercises.legpress.rest = 15")
     await pg.evaluate("""() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); }""")
     await pg.click('#ex-0 [data-a="set.done"] >> nth=1'); await pg.wait_for_timeout(100)
-    await pg.evaluate("() => { const r = document.querySelector('#rest'); }")
-    await pg.click('#rest [data-a="rest.add"][data-v="-15"]'); await pg.click('#rest [data-a="rest.add"][data-v="-15"]'); await pg.click('#rest [data-a="rest.add"][data-v="-15"]')
     await pg.wait_for_timeout(16500)
     notes = await pg.evaluate('window.__notes')
     assert notes and notes[0][0] == 'Pause vorbei' and 'Beinpresse' in notes[0][1], notes

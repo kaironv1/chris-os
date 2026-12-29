@@ -311,4 +311,117 @@ eq(G.planHeavy(S, [{ ex: 'calf' }], rc), [], 'Waden frisch');
 S.training.sessions = [];
 ok(!G.recovery(S, NOW).trained, 'ohne Training alles frisch');
 
+// 18. Vorschlag für den nächsten Satz (2.30): aus Wiederholungen und Reserve, Pause und Rest der Übung
+S = state(); S.training.sessions = [];
+const X2 = S.training.exercises;
+const run = (ex, sets, more) => Object.assign({ id: 'live', plan: 'A', entries: [{ ex, orig: ex, ss: null, sets: sets.map(x => Object.assign({ kg: 0, reps: null, done: false }, x)) }] }, more || {});
+const after = (ex, kg, reps, rir, o) => { o = o || {}; const time = X2[ex].type === 'time', a = run(ex, [Object.assign({ kg, reps, done: true }, rir == null ? {} : time ? { res: rir } : { rir }), ...Array.from({ length: o.open || 2 }, () => ({ kg }))]); if (o.pain) a.entries[0].pain = true; if (o.deload) a.deload = true; return G.nextSet(S, a, 0); };
+const leg = [0, 1, 2, 3].map(r => after('legpress', 109, 10, r));
+eq(leg.map(x => [x.kg, x.reps, x.dir]), [[109, 7, 'same'], [109, 9, 'same'], [109, 10, 'same'], [109, 11, 'same']], 'mehr Reserve, mehr Wiederholungen');
+let nx = after('legpress', 109, 10, 4);
+eq([nx.kg, nx.dir], [114, 'up'], '4 oder mehr Reserve: nächste Stufe'); ok(nx.reps >= X2.legpress.repMin && nx.reps <= X2.legpress.repMax, 'im Bereich');
+nx = after('legpress', 109, 6, 0); ok(nx.kg < 109 && nx.dir === 'down' && nx.reps >= X2.legpress.repMin, 'weit unter dem Bereich: leichter');
+nx = after('legpress', 109, 10, null); ok(!nx.asked && nx.kg === 109 && nx.reps <= 10 && nx.why === '', 'ohne Antwort nur vorläufig');
+eq([after('legpress', 109, 10, 2).goal, after('legpress', 109, 10, 2, { open: 1 }).goal], [[1, 2], [0, 1]], 'letzter Satz näher ans Limit');
+eq(after('rdl', 20, 10, 2, { open: 1 }).goal, [1, 2], 'schwere freie Übungen behalten Reserve');
+eq(after('legpress', 109, 10, 2, { deload: true }).goal, [3, 4], 'leichte Woche');
+S.coach.profile.goal = 'halten'; eq(after('legpress', 109, 10, 2).goal, [2, 3], 'Muskeln halten'); delete S.coach.profile.goal;
+nx = after('legpress', 109, 10, 2, { pain: true }); ok(nx.kg <= 90 && nx.kg >= 80 && nx.reps <= 10 && nx.dir === 'down' && /zwickt/.test(nx.why), 'Zwicken: etwa 20 % leichter');
+ok(after('legpress', 109, 2, null, { pain: true }).reps >= 6 && after('legpress', 109, 2, null, { pain: true }).asked, 'Zwicken nach sehr kurzem Satz: brauchbare Zahl, auch ohne Reserve');
+nx = after('latraise', 10, 15, 4); eq([nx.kg, nx.dir], [10, 'same'], 'grober Schritt: Gewicht bleibt'); ok(nx.reps > 15 && /Gewichtsschritt ist zu groß/.test(nx.why), 'dafür mehr Wiederholungen');
+// Kürzere Pause kostet mehr, mehr Reserve weniger
+ok(G.dropOf(60, 1) > G.dropOf(120, 1) && G.dropOf(120, 1) > G.dropOf(300, 1) && G.dropOf(120, 0) > G.dropOf(120, 1) && G.dropOf(120, 1) > G.dropOf(120, 3));
+for (let r = 45, b = 1; r <= 300; r += 5) { const d = G.dropOf(r, 1); assert.ok(d <= b + 1e-9 && d > 0, 'fällt stetig: ' + r); b = d; } n++;
+// Halten auf Zeit
+eq([0, 10, 20].map(r => after('plank', 0, 30, r).reps), [20, 30, 40], 'Unterarmstütz nach Reserve in Sekunden');
+ok(after('plank', 0, X2.plank.repMax, 20).reps === X2.plank.repMax, 'über dem Ziel nicht länger');
+ok(after('plank', 0, 30, null, { pain: true }).reps < 30);
+// Erster Satz: Verlauf mit Reserve
+eq(G.nextSet(S, run('legpress', [{}, {}, {}]), 0).first, true);
+S.training.sessions = [{ id: 'f1', date: '2026-11-24', plan: 'A', name: 'A', entries: [{ ex: 'legpress', rir: 2, sets: [10, 9, 9].map((r, i) => ({ kg: 109, reps: r, rir: [2, 1, 1][i], done: true })) }] }];
+nx = G.nextSet(S, run('legpress', [{}, {}, {}]), 0); eq([nx.i, nx.kg, nx.reps, nx.asked], [0, 109, 11, true]); ok(/Letztes Mal 10 mit Reserve 2/.test(nx.why), nx.why);
+S.training.sessions[0].entries[0].pain = true; nx = G.nextSet(S, run('legpress', [{}, {}]), 0); ok(nx.kg < 109 && nx.dir === 'down' && /gezwickt/.test(nx.why), 'nach Zwicken leichter anfangen');
+S.training.sessions = [];
+
+// 19. carryOn: Gewicht in die offenen Sätze, eigenes Gewicht bleibt und rechnet um
+let ra = run('legpress', [{ kg: 109, reps: 10, rir: 4, done: true }, { kg: 109 }, { kg: 109 }]);
+G.carryOn(S, ra, 0); eq(ra.entries[0].sets.map(x => x.kg), [109, 114, 114]);
+ra.entries[0].sets[0].rir = 2; G.carryOn(S, ra, 0); eq(ra.entries[0].sets.map(x => x.kg), [109, 109, 109], 'andere Antwort, wieder zurück');
+Object.assign(ra.entries[0].sets[1], { kg: 129, own: 1 }); nx = G.carryOn(S, ra, 0);
+eq([nx.kg, ra.entries[0].sets[2].kg], [129, 129], 'eigenes Gewicht gilt auch für die Sätze danach'); ok(nx.reps < 10 && /umgerechnet/.test(nx.why), 'weniger Wiederholungen mit mehr Gewicht');
+eq(G.nextSet(S, run('legpress', [{ kg: 109, reps: 10, done: true }]), 0), null, 'alles abgehakt');
+eq(G.nextSet(S, null, 0), null);
+// Aus dem eigenen Verlauf lernen: fällt wenig ab, sind mehr Wiederholungen drin
+const hist = drop => Array.from({ length: 12 }, (_, i) => ({ id: 'h' + drop + i, date: E.addDays('2026-11-01', i), plan: 'A', name: 'A', entries: [{ ex: 'legpress', sets: [0, 1, 2].map(k => ({ kg: 109, reps: 10 - k * drop, rir: 1, done: true })) }] }));
+eq(G.tired(S), 1, 'ohne Verlauf die Werte aus den Studien');
+S.training.sessions = hist(0); const tLow = G.tired(S), few = after('legpress', 109, 10, 1).reps;
+S.training.sessions = hist(2); const tHigh = G.tired(S), many = after('legpress', 109, 10, 1).reps;
+ok(tLow < 1 && tHigh > 1 && tLow >= 0.4 && tHigh <= 2 && few > many, 'passt sich an: ' + [tLow, tHigh, few, many]);
+S.training.sessions = [];
+
+// 20. Nächstes Mal: grobe Schritte, feines Raster, Unterstützung
+const lastS = (ex, kg, reps, rir) => { S.training.sessions = [{ id: 'l1', date: '2026-11-24', plan: 'A', name: 'A', entries: [Object.assign({ ex, sets: Array.from({ length: X2[ex].sets }, () => ({ kg, reps, done: true })) }, rir == null ? {} : { rir })] }]; return E.suggestion(S, X2[ex]); };
+let sg = lastS('latraise', 10, 15, 1); eq([sg.kg, sg.reps, sg.state], [10, 17, 'reps'], 'erst mehr Wiederholungen, dann der große Schritt');
+sg = lastS('legpress', 109, 12, 1); eq([sg.kg, sg.state], [114, 'up']);
+eq(E.stepKg({ inc: 1.25 }, 7.5, 1), 8.75, 'Raster 1,25 kg'); eq(E.stepKg({ inc: 2.5 }, 2.5, -1), null, 'unter dem kleinsten Gewicht nichts'); eq(E.stepKg({ inc: 2, max: 30 }, 30, 1), null, 'Hanteln zu Ende');
+G.ensure(S, 'g_pullup_ass'); G.ensure(S, 'g_dips_ass'); ok(X2.g_pullup_ass.assist && E.isAssist({ id: 'g_dips_ass' }) && !E.isAssist(X2.legpress));
+sg = lastS('g_pullup_ass', 30, 10, 1); ok(sg.kg === 25 && /weniger Unterstützung/.test(sg.why), 'Unterstützung: leichter heißt weniger Hilfe');
+S.training.sessions = []; nx = after('g_pullup_ass', 30, 8, 4); ok(nx.kg === 25 && nx.dir === 'up' && /weniger Unterstützung/.test(nx.why)); nx = after('g_pullup_ass', 30, 3, 0); ok(nx.kg > 30 && nx.dir === 'down' && /mehr Unterstützung/.test(nx.why));
+S.training.sessions = [{ id: 'as', date: '2026-11-24', plan: 'A', name: 'A', entries: [{ ex: 'g_pullup_ass', sets: set(30, 8) }] }];
+eq(G.liveRecord(S, act([{ kg: 40, reps: 8 }], 'g_pullup_ass'), 0, 0), null, 'mehr Hilfe ist kein Bestwert'); eq(G.liveRecord(S, act([{ kg: 30, reps: 9 }], 'g_pullup_ass'), 0, 0).kinds, ['reps']);
+S.training.sessions = [];
+
+// 21. Zeit für heute: kürzen, auffüllen, Plan bleibt unberührt
+const PA2 = S.training.plans.find(p => p.id === 'A'), PB3 = S.training.plans.find(p => p.id === 'B'), snap = JSON.stringify(S.training.plans);
+const noSs = p => p.items.map(it => Object.assign({}, it, { ss: null }));
+for (const p of [PA2, PB3]) {
+  let prev = null;
+  for (const min of [15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 90, 120]) {
+    const f = G.fit(S, noSs(p), min, { plan: p.id, pace: 1 }), nSets = f.items.reduce((a, x) => a + x.sets, 0);
+    assert.ok(f.secs <= min * 60 + 29 || f.items.length === 1, 'passt in die Zeit: ' + [p.id, min, f.secs]);
+    assert.ok(f.items.every(x => x.sets >= 1 && x.sets <= 5 && (x.sets >= 2 || f.items.length === 1)), 'mindestens 2, höchstens 5 Sätze');
+    assert.ok(!prev || nSets >= prev.n, 'mehr Zeit, nie weniger Sätze: ' + [p.id, min, nSets, prev && prev.n]);
+    assert.deepStrictEqual(f.items.map(x => x.ex), p.items.map(x => x.ex).filter(id => f.items.some(x => x.ex === id)), 'Reihenfolge bleibt');
+    const muscles = {}; f.items.forEach(x => { const m = G.musclesOf(X2[x.ex]).p[0]; muscles[m] = (muscles[m] || 0) + x.sets; }); assert.ok(Object.values(muscles).every(v => v <= 8), 'höchstens 8 Sätze je Muskel');
+    if (f.dropped.some(id => !p.items.find(x => x.ex === id).optional)) assert.ok(p.items.filter(x => x.optional).every(x => f.dropped.includes(x.ex)), 'Optionales geht zuerst');
+    prev = { n: nSets };
+  }
+  n++;
+}
+eq(JSON.stringify(S.training.plans), snap, 'der Plan selbst bleibt');
+let ft = G.fit(S, noSs(PA2), 30, { plan: 'A', pace: 1 }); ok(ft.items.some(x => G.musclesOf(X2[x.ex]).p[0] === 'quad') && ft.items.some(x => G.musclesOf(X2[x.ex]).p[0] === 'ruecken') && ft.items.some(x => G.musclesOf(X2[x.ex]).p[0] === 'brust'), 'große Muskeln bleiben auch in 30 Minuten');
+ok(ft.full > 45 * 60 && ft.dropped.length >= 2 && !ft.more.length);
+ok(G.fit(S, noSs(PA2), 90, { plan: 'A', pace: 1 }).more.length > 0, 'mehr Zeit, mehr Sätze');
+ok(G.fit(S, noSs(PA2), 45, { plan: 'A', pace: 1.3 }).items.reduce((a, x) => a + x.sets, 0) < G.fit(S, noSs(PA2), 45, { plan: 'A', pace: 1 }).items.reduce((a, x) => a + x.sets, 0), 'wer länger braucht, bekommt weniger Sätze');
+ok(G.planSecs(S, PA2.items) <= G.planSecs(S, noSs(PA2)), 'Supersätze sparen Zeit');
+// Tempo aus den letzten Trainings
+eq(G.pace(S), 1); const est = G.planSecs(S, noSs(PA2)), real = f => Array.from({ length: 3 }, (_, i) => ({ id: 'p' + f + i, date: E.addDays('2026-11-10', i * 3), plan: 'A', name: 'A', secs: Math.round(est * f), entries: PA2.items.map(it => ({ ex: it.ex, sets: Array.from({ length: X2[it.ex].sets }, () => ({ kg: 10, reps: 10, done: true })) })) }));
+S.training.sessions = real(1.2); ok(Math.abs(G.pace(S) - 1.2) < 0.02, 'Tempo ' + G.pace(S)); S.training.sessions = real(3); eq(G.pace(S), 1.4, 'gedeckelt'); S.training.sessions = [];
+const ls = { entries: [{ ex: 'legpress', sets: [{ done: true }, {}, {}] }, { ex: 'plank', skip: true, sets: [{}] }, { ex: 'bicep', sets: [{}, {}] }] }; ok(G.restSecs(S, ls) > 0 && G.restSecs(S, ls, 2) === 2 * G.restSecs(S, ls)); ls.entries.forEach(e => e.sets.forEach(x => { x.done = true; })); eq(G.restSecs(S, ls), 0);
+
+// 22. Pläne anlegen, kopieren, eigene Satzzahl, löschen, Wechsel
+const ids0 = S.training.plans.map(p => p.id);
+let np = G.planNew(S, { from: 'A', extra: true }); eq([np.id, np.items.map(x => x.ex), np.extra], ['C', PA2.items.map(x => x.ex), true]); ok(/Kopie$/.test(np.name)); np.items[0].x = 1; ok(PA2.items[0].x === undefined, 'Kopie ist unabhängig'); delete np.items[0].x;
+eq(S.training.plans[S.training.plans.length - 1].id, ids0.includes('home') ? 'home' : 'C', 'Heimtraining bleibt hinten');
+const s1 = X2[PA2.items[0].ex].sets; ok(G.planSets(S, 'C', 0, s1 + 2)); eq([G.setsOf(S, np.items[0]), G.setsOf(S, PA2.items[0])], [s1 + 2, s1], 'Satzzahl nur in diesem Plan');
+eq(E.rotation(S).map(p => p.id), ['A', 'B'], 'Kopie nicht im Wechsel'); ok(G.volume(S, TODAY).find(m => m.k === 'quad').planned === G.volume(Object.assign({}, S, { training: Object.assign({}, S.training, { plans: S.training.plans.filter(p => p.id !== 'C') }) }), TODAY).find(m => m.k === 'quad').planned, 'zählt nicht für die Woche');
+const del = G.planDelete(S, 'C'); eq([del.plan.id, S.training.plans.map(p => p.id)], ['C', ids0]); ok(G.planSets(S, 'A', 0, s1 + 1)); eq([X2[PA2.items[0].ex].sets, PA2.items[0].sets], [s1 + 1, undefined], 'nur in einem Plan: an der Übung'); X2[PA2.items[0].ex].sets = s1;
+for (const [k] of G.TEMPLATES) { const t = G.planNew(S, { from: 'tpl:' + k }); assert.ok(t.items.length >= 4 && new Set(t.items.map(x => x.ex)).size === t.items.length && t.items.every(x => X2[x.ex]), 'Vorlage ' + k); G.planDelete(S, t.id); } n++;
+np = G.planNew(S, { from: 'alt:A', name: '  Andere Geräte  ' }); eq(np.name, 'Andere Geräte'); ok(np.items.length >= 6 && !np.items.some(x => ids0.some(id => S.training.plans.find(p => p.id === id).items.some(y => y.ex === x.ex))), 'gleiche Muskeln, andere Geräte');
+eq(E.rotation(S).map(p => p.id), ['A', 'B', np.id]);
+const turn = p => { S.training.sessions.push({ id: 't' + S.training.sessions.length, date: E.addDays('2026-11-20', S.training.sessions.length), plan: p, name: p, entries: [{ ex: 'legpress', sets: set(100, 10) }] }); return E.nextPlan(S); };
+eq([E.nextPlan(S), turn('A'), turn('B'), turn(np.id), turn('frei')], ['A', 'B', np.id, 'A', 'A'], 'der Reihe nach, ohne Plan ändert nichts');
+G.planDelete(S, np.id); eq(E.nextPlan(S), 'A'); S.training.sessions = [];
+const only = state(); only.training.plans = only.training.plans.filter(p => p.id === 'A' || p.id === 'home'); eq(G.planDelete(only, 'A'), null, 'der letzte Plan bleibt'); eq(E.rotation(only).map(p => p.id), ['A']); eq(E.nextPlan(only), 'A');
+const blank = G.planNew(S, {}); eq([blank.items, blank.name], [[], 'Neuer Plan']); ok(!E.rotation(S).includes(blank), 'leerer Plan ist nicht dran'); G.planDelete(S, blank.id);
+// KI-Trainer: neue Satzzahl gilt in allen Plänen; Supersätze nur, wenn eingeschaltet
+PA2.items[0].sets = 5; G.applyChange(S, { t: 'saetze', ex: PA2.items[0].ex, n: 4 }); eq([X2[PA2.items[0].ex].sets, PA2.items[0].sets], [4, undefined]); X2[PA2.items[0].ex].sets = s1;
+let cx = G.aiContext(S, TODAY, {}); cx = cx.ctx || cx; const cxT = JSON.stringify(cx); ok(/supersaetze":"nein/.test(cxT) && !/"supersatz":/.test(cxT)); S.coach.ss = true; ok(/"supersatz":/.test(JSON.stringify(G.aiContext(S, TODAY, {})))); delete S.coach.ss;
+
+// 23. Zusammenfassung: neu ausprobiert, ohne Plan kein Vergleich
+G.ensure(S, 'g_landpress');
+S.training.sessions = [{ id: 'z1', date: '2026-11-28', plan: 'frei', name: 'Freies Training', secs: 1800, entries: [{ ex: 'legpress', sets: set(109, 10) }] }, { id: 'z2', date: '2026-11-30', plan: 'frei', name: 'Freies Training', secs: 1800, entries: [{ ex: 'legpress', sets: set(109, 10) }, { ex: 'g_landpress', sets: set(10, 10) }] }];
+sm = G.summary(S, 'z2'); eq([sm.tried, sm.prev, sm.first], [['g_landpress'], null, false]);
+eq(sm.next.id, 'A');
+
 console.log('gym_test: ' + n + ' Prüfungen grün');

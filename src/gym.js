@@ -90,7 +90,7 @@
     C('incline_db', 'Schrägbankdrücken mit Kurzhanteln', 'frei', 'Brust', ['brust'], ['schulter', 'trizeps'], 'aufbau', 3, 8, 12, 120, 2, 14, 'Bank auf 30°, unten tief in die Dehnung.', { unit: 'kg je Hand' }),
     C('pecdeck', 'Butterfly', 'maschine', 'Brust', ['brust'], [], 'aufbau', 3, 10, 15, 75, 2.5, 25, 'Ellbogen leicht gebeugt, weit öffnen bis zur Dehnung.'),
     C('cablefly', 'Cable Crossover', 'kabel', 'Brust', ['brust'], [], 'aufbau', 3, 10, 15, 75, 2.5, 10, 'Leicht vorgebeugt, die Hände vor der Brust zusammenführen.'),
-    C('dips_ass', 'Dips mit Unterstützung', 'maschine', 'Brust', ['brust', 'trizeps'], ['schulter'], 'aufbau', 3, 8, 12, 120, 5, 30, 'Gewicht ist hier die Unterstützung: weniger heißt schwerer. Oberkörper leicht vor.'),
+    C('dips_ass', 'Dips mit Unterstützung', 'maschine', 'Brust', ['brust', 'trizeps'], ['schulter'], 'aufbau', 3, 8, 12, 120, 5, 30, 'Gewicht ist hier die Unterstützung: weniger heißt schwerer. Oberkörper leicht vor.', { assist: true }),
     C('latpull_w', 'Latzug breit', 'maschine', 'Oberer Rücken', ['ruecken'], ['bizeps', 'hschulter'], 'beides', 3, 8, 12, 120, 2.5, 40, 'Brust zur Stange, Ellbogen nach unten zu den Hosentaschen ziehen.'),
     C('latpull_c', 'Latzug eng mit V-Griff', 'maschine', 'Oberer Rücken', ['ruecken'], ['bizeps'], 'beides', 3, 8, 12, 120, 2.5, 40, 'Leicht zurücklehnen, Griff zur oberen Brust.'),
     C('lat_pl', 'Latzug einarmig mit Scheiben', 'maschine', 'Oberer Rücken', ['ruecken'], ['bizeps'], 'beides', 3, 8, 12, 120, 5, 20, 'Jede Seite einzeln: weit oben dehnen, Ellbogen zur Hüfte.', { perSide: true }),
@@ -98,7 +98,7 @@
     C('tbar', 'T-Bar-Rudern mit Brustauflage', 'maschine', 'Oberer Rücken', ['ruecken', 'hschulter'], ['bizeps'], 'haltung', 3, 8, 12, 120, 5, 20, 'Brust bleibt auf dem Polster, Ellbogen nah am Körper.'),
     C('row_seat', 'Rudermaschine sitzend mit Brustpolster', 'maschine', 'Oberer Rücken', ['ruecken', 'hschulter'], ['bizeps'], 'haltung', 3, 10, 12, 90, 2.5, 35, 'Brust raus, Schulterblätter nach hinten-unten.'),
     C('cablerow_n', 'Rudern am Kabel eng', 'kabel', 'Oberer Rücken', ['ruecken'], ['bizeps', 'hschulter'], 'haltung', 3, 10, 12, 90, 2.5, 40, 'Aufrecht sitzen, vorne bewusst dehnen, hinten 1 s halten.'),
-    C('pullup_ass', 'Klimmzüge mit Unterstützung', 'maschine', 'Oberer Rücken', ['ruecken'], ['bizeps'], 'beides', 3, 6, 10, 150, 5, 30, 'Gewicht ist die Unterstützung: weniger heißt schwerer. Ganz aushängen.'),
+    C('pullup_ass', 'Klimmzüge mit Unterstützung', 'maschine', 'Oberer Rücken', ['ruecken'], ['bizeps'], 'beides', 3, 6, 10, 150, 5, 30, 'Gewicht ist die Unterstützung: weniger heißt schwerer. Ganz aushängen.', { assist: true }),
     C('pullup', 'Klimmzüge am Rig', 'koerper', 'Oberer Rücken', ['ruecken'], ['bizeps'], 'beides', 3, 5, 10, 150, 2.5, 0, 'Aus dem ganzen Hang, Brust zur Stange.'),
     C('straightarm', 'Überzüge am Kabel', 'kabel', 'Oberer Rücken', ['ruecken'], [], 'haltung', 3, 12, 15, 60, 2.5, 15, 'Arme fast gestreckt, die Stange in einem Bogen zu den Oberschenkeln ziehen.'),
     C('trxrow', 'Rudern am Schlingentrainer', 'koerper', 'Oberer Rücken', ['ruecken', 'hschulter'], ['bizeps'], 'haltung', 3, 10, 15, 75, 0, 0, 'Körper gerade wie ein Brett, je flacher, desto schwerer.'),
@@ -124,7 +124,69 @@
     C('kneeraise', 'Knieheben hängend', 'koerper', 'Rumpf', ['rumpf'], [], 'haltung', 3, 10, 15, 60, 0, 0, 'Im Stützgerät, Becken einrollen statt nur die Beine zu heben.'),
     C('pallof_c', 'Pallof Press', 'kabel', 'Rumpf', ['rumpf'], [], 'haltung', 3, 10, 12, 45, 1.25, 8, 'Seitlich zum Kabel, Arme gerade nach vorne drücken, nicht mitdrehen.', { perSide: true }),
     C('farmer', 'Farmer’s Walk', 'frei', 'Rumpf', ['rumpf'], ['schulter'], 'haltung', 3, 30, 45, 90, 2, 20, 'Schwere Kurzhanteln oder Kettlebells, aufrecht gehen, Schultern unten.', { type: 'time', unit: 'kg je Hand' }),
-    C('backext_m', 'Rückenstrecker-Maschine', 'maschine', 'Gesäß & unterer Rücken', ['ruecken_u'], ['gesaess'], 'haltung', 3, 10, 15, 75, 2.5, 30, 'Langsam strecken, oben nicht überstrecken.')
+    C('backext_m', 'Rückenstrecker-Maschine', 'maschine', 'Gesäß & unterer Rücken', ['ruecken_u'], ['gesaess'], 'haltung', 3, 10, 15, 75, 2.5, 30, 'Langsam strecken, oben nicht überstrecken.'),
+    // More to try (2.30): machines, cables, free weights and body weight beyond the basics
+    C('beltsquat', 'Gürtel-Kniebeuge (Belt Squat)', 'maschine', 'Beine', ['quad', 'gesaess'], ['adduktor'], 'aufbau', 3, 8, 12, 150, 5, 40, 'Das Gewicht hängt am Becken, der Rücken bleibt frei. Aufrecht tief gehen.'),
+    C('vsquat', 'V-Squat-Maschine', 'maschine', 'Beine', ['quad', 'gesaess'], ['adduktor'], 'aufbau', 3, 8, 12, 150, 5, 40, 'Schultern fest unter die Polster, Füße etwas vor den Körper.'),
+    C('legpress_uni', 'Beinpresse einbeinig', 'maschine', 'Beine', ['quad', 'gesaess'], ['adduktor'], 'beides', 3, 8, 12, 90, 5, 40, 'Fuß mittig, das Becken bleibt gerade auf dem Polster. Gleicht Unterschiede zwischen den Seiten aus.', { perSide: true }),
+    C('legext_uni', 'Beinstrecker einbeinig', 'maschine', 'Beine', ['quad'], [], 'aufbau', 3, 10, 15, 60, 2.5, 15, 'Oben 1 s halten, langsam ablassen.', { perSide: true }),
+    C('frontsquat', 'Frontkniebeuge mit Langhantel', 'frei', 'Beine', ['quad'], ['gesaess', 'rumpf'], 'beides', 3, 6, 10, 180, 2.5, 30, 'Ellbogen hoch, Oberkörper aufrecht, im Rack mit Sicherheitsablagen.'),
+    C('sissy', 'Sissy Squat am Gerät', 'koerper', 'Beine', ['quad'], [], 'aufbau', 3, 8, 15, 90, 0, 0, 'Knie nach vorne, Hüfte gestreckt, nur so tief, wie es sich in den Knien gut anfühlt.'),
+    C('sled', 'Gewichtsschlitten schieben', 'frei', 'Beine', ['quad', 'gesaess'], ['waden'], 'beides', 4, 20, 40, 90, 0, 0, 'Arme gestreckt, Rücken lang, kräftige kurze Schritte.', { type: 'time' }),
+    C('copenhagen', 'Copenhagen Plank', 'koerper', 'Beine', ['adduktor'], ['rumpf'], 'haltung', 2, 15, 30, 45, 0, 0, 'Seitstütz, das obere Bein liegt auf der Bank, Hüfte hoch halten.', { type: 'time', perSide: true }),
+    C('legcurl_stand', 'Beinbeuger stehend einbeinig', 'maschine', 'Beinrückseite', ['beinrueck'], [], 'haltung', 3, 10, 15, 60, 2.5, 10, 'Hüfte bleibt am Polster, Ferse zum Gesäß.', { perSide: true }),
+    C('nordic', 'Nordic Curls mit Halt', 'koerper', 'Beinrückseite', ['beinrueck'], ['gesaess'], 'haltung', 3, 4, 8, 120, 0, 0, 'Langsam nach vorne sinken lassen, mit den Händen abfangen, wieder hochziehen.'),
+    C('ghr', 'Glute-Ham-Raise am Gerät', 'koerper', 'Beinrückseite', ['beinrueck', 'gesaess'], ['ruecken_u'], 'haltung', 3, 6, 12, 120, 2.5, 0, 'Von den Knien bis zum Kopf bleibt der Körper eine Linie.'),
+    C('legcurl_ball', 'Beinbeuger mit Gymnastikball', 'koerper', 'Beinrückseite', ['beinrueck'], ['gesaess'], 'haltung', 3, 10, 15, 60, 0, 0, 'Rückenlage, Becken hoch, den Ball mit den Fersen heranrollen.'),
+    C('deadlift', 'Kreuzheben mit Langhantel', 'frei', 'Hüfte & Beinrückseite', ['beinrueck', 'gesaess', 'ruecken_u'], ['ruecken', 'quad'], 'beides', 3, 5, 8, 180, 5, 50, 'Stange nah am Schienbein, Rücken neutral, den Boden wegdrücken.'),
+    C('trapbar', 'Kreuzheben mit der Trap-Bar', 'frei', 'Hüfte & Beinrückseite', ['gesaess', 'quad'], ['beinrueck', 'ruecken_u'], 'beides', 3, 6, 10, 180, 5, 50, 'In der Mitte stehen, Griffe neutral, Brust hoch. Entlastet den unteren Rücken.'),
+    C('rdl_uni', 'Einbeiniges Kreuzheben mit Kurzhantel', 'frei', 'Hüfte & Beinrückseite', ['beinrueck', 'gesaess'], ['rumpf'], 'haltung', 3, 8, 12, 75, 2, 10, 'Hüfte bleibt waagerecht, das freie Bein geht lang nach hinten.', { perSide: true }),
+    C('kbswing', 'Kettlebell Swing', 'frei', 'Hüfte & Beinrückseite', ['gesaess'], ['beinrueck', 'ruecken_u'], 'haltung', 3, 12, 20, 90, 4, 16, 'Der Schwung kommt aus der Hüfte, nicht aus den Armen. Oben Gesäß fest.'),
+    C('hipthrust_sm', 'Hip Thrust an der Multipresse', 'maschine', 'Gesäß', ['gesaess'], ['beinrueck'], 'haltung', 3, 8, 12, 120, 5, 40, 'Schulterblätter auf die Bank, oben Becken einrollen und 1 s halten.'),
+    C('cablekick', 'Kickback am Kabel', 'kabel', 'Gesäß', ['gesaess'], [], 'haltung', 3, 12, 15, 60, 1.25, 5, 'Becken ruhig, das Bein aus dem Gesäß nach hinten führen.', { perSide: true }),
+    C('cableabd', 'Abduktion am Kabel', 'kabel', 'Gesäß', ['gesaess'], [], 'haltung', 3, 12, 15, 45, 1.25, 5, 'Standbein leicht gebeugt, das Bein seitlich wegführen, Oberkörper bleibt still.', { perSide: true }),
+    C('revhyper', 'Reverse Hyper', 'maschine', 'Gesäß & unterer Rücken', ['gesaess', 'ruecken_u'], ['beinrueck'], 'haltung', 3, 10, 15, 75, 5, 20, 'Oberkörper liegt fest, Beine aus dem Gesäß anheben, nicht schwingen.'),
+    C('calf_press45', 'Wadendrücken an der Beinpresse 45°', 'maschine', 'Waden', ['waden'], [], 'aufbau', 3, 12, 20, 60, 10, 60, 'Nur die Fußballen auf der Platte, unten lange dehnen.'),
+    C('calf_sm', 'Wadenheben an der Multipresse', 'maschine', 'Waden', ['waden'], [], 'aufbau', 3, 10, 15, 60, 5, 30, 'Auf einer Stufe, ganz tief und ganz hoch.'),
+    C('bench_sm', 'Bankdrücken an der Multipresse', 'maschine', 'Brust', ['brust'], ['trizeps', 'schulter'], 'aufbau', 3, 8, 12, 120, 2.5, 30, 'Stange zur unteren Brust, die Haken rechtzeitig eindrehen.'),
+    C('incline_sm', 'Schrägbankdrücken an der Multipresse', 'maschine', 'Brust', ['brust'], ['schulter', 'trizeps'], 'aufbau', 3, 8, 12, 120, 2.5, 25, 'Bank auf etwa 30°, Stange zur oberen Brust.'),
+    C('decline_pl', 'Negativ-Brustpresse mit Scheiben', 'maschine', 'Brust', ['brust'], ['trizeps'], 'aufbau', 3, 8, 12, 120, 5, 30, 'Trifft die untere Brust. Schultern bleiben hinten unten.'),
+    C('cablefly_low', 'Kabelzug von unten zur Brust', 'kabel', 'Brust', ['brust'], ['schulter'], 'aufbau', 3, 10, 15, 75, 1.25, 7.5, 'Die Hände in einem Bogen von unten vor die obere Brust führen.'),
+    C('dbfly', 'Fliegende mit Kurzhanteln', 'frei', 'Brust', ['brust'], [], 'aufbau', 3, 10, 15, 75, 1, 8, 'Ellbogen leicht gebeugt, weit in die Dehnung.', { unit: 'kg je Hand' }),
+    C('dips_bar', 'Dips am Barren', 'koerper', 'Brust', ['brust', 'trizeps'], ['schulter'], 'aufbau', 3, 6, 12, 120, 2.5, 0, 'Oberkörper leicht vor, Schultern tief, nur so weit runter, wie es sich gut anfühlt.'),
+    C('pushup_trx', 'Liegestütz am Schlingentrainer', 'koerper', 'Brust', ['brust'], ['trizeps', 'rumpf'], 'beides', 3, 8, 15, 75, 0, 0, 'Körper wie ein Brett, die Hände langsam weit führen.'),
+    C('highrow_pl', 'High Row mit Scheiben', 'maschine', 'Oberer Rücken', ['ruecken'], ['bizeps', 'hschulter'], 'haltung', 3, 8, 12, 120, 5, 30, 'Von schräg oben ziehen, Ellbogen Richtung Hosentaschen.'),
+    C('lowrow_pl', 'Low Row mit Scheiben', 'maschine', 'Oberer Rücken', ['ruecken'], ['bizeps', 'hschulter'], 'haltung', 3, 8, 12, 120, 5, 30, 'Aufrecht sitzen, Ellbogen nah am Körper nach hinten unten.'),
+    C('lat_uni_c', 'Latzug einarmig am Kabel', 'kabel', 'Oberer Rücken', ['ruecken'], ['bizeps'], 'beides', 3, 10, 12, 60, 2.5, 15, 'Im Knien, oben weit dehnen, Ellbogen zur Hüfte.', { perSide: true }),
+    C('row_uni_c', 'Rudern einarmig am Kabel', 'kabel', 'Oberer Rücken', ['ruecken'], ['bizeps', 'rumpf'], 'haltung', 3, 10, 12, 60, 2.5, 15, 'Hüfte bleibt gerade, das Schulterblatt geht zuerst zurück.', { perSide: true }),
+    C('row_bb', 'Langhantelrudern vorgebeugt', 'frei', 'Oberer Rücken', ['ruecken', 'hschulter'], ['bizeps', 'ruecken_u'], 'beides', 3, 8, 12, 150, 2.5, 30, 'Oberkörper etwa 45° vor, Rücken neutral, Stange zum Bauchnabel.'),
+    C('sealrow', 'Rudern bäuchlings auf der Bank', 'frei', 'Oberer Rücken', ['ruecken', 'hschulter'], ['bizeps'], 'haltung', 3, 8, 12, 120, 2, 12, 'Flach auf der erhöhten Bank, ohne Schwung, Schulterblätter zusammen.', { unit: 'kg je Hand' }),
+    C('pullover_m', 'Überzug-Maschine', 'maschine', 'Oberer Rücken', ['ruecken'], [], 'haltung', 3, 10, 15, 75, 2.5, 25, 'Die Ellbogen führen, weit über den Kopf dehnen.'),
+    C('chinup', 'Chin-ups am Rig', 'koerper', 'Oberer Rücken', ['ruecken', 'bizeps'], [], 'beides', 3, 5, 10, 150, 2.5, 0, 'Klimmzüge mit den Handflächen zu dir, Brust zur Stange, ganz aushängen.'),
+    C('invrow', 'Umgekehrtes Rudern an der Stange', 'koerper', 'Oberer Rücken', ['ruecken', 'hschulter'], ['bizeps'], 'haltung', 3, 8, 15, 90, 0, 0, 'Unter der Stange hängen, Körper gerade, Brust zur Stange.'),
+    C('shrug', 'Shrugs mit Kurzhanteln', 'frei', 'Oberer Rücken', ['ruecken'], [], 'beides', 3, 10, 15, 60, 2, 16, 'Schultern gerade hoch zu den Ohren, 1 s halten, langsam ablassen.', { unit: 'kg je Hand' }),
+    C('revfly_bench', 'Reverse Fly auf der Schrägbank', 'frei', 'Hintere Schulter', ['hschulter'], ['ruecken'], 'haltung', 3, 12, 20, 60, 1, 5, 'Bauchlage, Arme seitlich öffnen, die kleinen Finger führen.', { unit: 'kg je Hand' }),
+    C('pullapart', 'Band auseinanderziehen', 'koerper', 'Hintere Schulter', ['hschulter'], ['ruecken'], 'haltung', 3, 15, 25, 45, 0, 0, 'Arme gestreckt auf Schulterhöhe, das Band zur Brust ziehen.'),
+    C('extrot_lie', 'Außenrotation liegend mit Kurzhantel', 'frei', 'Rotatorenmanschette', ['hschulter'], [], 'haltung', 2, 12, 15, 45, 1, 3, 'Seitlage, Ellbogen am Körper, Unterarm nach oben drehen.', { perSide: true }),
+    C('ohp', 'Military Press mit Langhantel', 'frei', 'Schultern', ['schulter'], ['trizeps', 'rumpf'], 'beides', 3, 6, 10, 150, 2.5, 20, 'Im Stehen, Gesäß und Bauch fest, oben den Kopf zwischen die Arme.'),
+    C('press_sm', 'Schulterdrücken an der Multipresse', 'maschine', 'Schultern', ['schulter'], ['trizeps'], 'aufbau', 3, 8, 12, 120, 2.5, 20, 'Lehne fast senkrecht, Stange vor dem Kopf bis Kinnhöhe.'),
+    C('arnold', 'Arnold Press', 'frei', 'Schultern', ['schulter'], ['trizeps'], 'aufbau', 3, 8, 12, 120, 2, 10, 'Unten Handflächen zu dir, beim Drücken nach außen drehen.', { unit: 'kg je Hand' }),
+    C('landpress', 'Landmine Press einarmig', 'frei', 'Schultern', ['schulter'], ['brust', 'trizeps'], 'beides', 3, 8, 12, 75, 2.5, 10, 'Die Stange steckt am Boden, schräg nach vorne oben drücken.', { perSide: true }),
+    C('frontraise_c', 'Frontheben am Kabel', 'kabel', 'Schultern', ['schulter'], [], 'aufbau', 3, 12, 15, 60, 1.25, 7.5, 'Kabel zwischen den Beinen, bis Schulterhöhe heben.'),
+    C('preacher_m', 'Scottcurl-Maschine', 'maschine', 'Arme', ['bizeps'], [], 'aufbau', 3, 10, 15, 60, 2.5, 15, 'Achseln an die Kante des Polsters, unten fast ganz strecken.'),
+    C('curl_ez', 'Bizepscurls mit SZ-Stange', 'frei', 'Arme', ['bizeps'], [], 'aufbau', 3, 8, 12, 75, 2.5, 20, 'Ellbogen bleiben still neben dem Körper, ohne Schwung.'),
+    C('curl_bay', 'Bizepscurls mit dem Rücken zum Kabel', 'kabel', 'Arme', ['bizeps'], [], 'aufbau', 3, 10, 15, 60, 1.25, 7.5, 'Der Oberarm bleibt leicht hinter dem Körper: viel Dehnung.', { perSide: true }),
+    C('curl_conc', 'Konzentrationscurls', 'frei', 'Arme', ['bizeps'], [], 'aufbau', 3, 10, 15, 45, 1, 8, 'Im Sitzen, Ellbogen innen am Oberschenkel, oben 1 s anspannen.', { perSide: true }),
+    C('tri_french', 'French Press mit SZ-Stange', 'frei', 'Arme', ['trizeps'], [], 'aufbau', 3, 8, 12, 75, 2.5, 15, 'Oberarme leicht nach hinten geneigt, die Stange hinter den Kopf senken.'),
+    C('tri_uni', 'Trizepsdrücken einarmig am Kabel', 'kabel', 'Arme', ['trizeps'], [], 'aufbau', 3, 10, 15, 45, 1.25, 7.5, 'Ellbogen am Körper, unten ganz strecken.', { perSide: true }),
+    C('bench_close', 'Enges Bankdrücken', 'frei', 'Arme', ['trizeps'], ['brust', 'schulter'], 'aufbau', 3, 8, 12, 120, 2.5, 30, 'Hände schulterbreit, Ellbogen nah am Körper.'),
+    C('rotary', 'Rumpfrotations-Maschine', 'maschine', 'Rumpf', ['rumpf'], [], 'haltung', 3, 12, 15, 45, 2.5, 20, 'Langsam drehen, das Becken bleibt still.', { perSide: true }),
+    C('woodchop', 'Holzhacker am Kabel', 'kabel', 'Rumpf', ['rumpf'], [], 'haltung', 3, 10, 15, 45, 1.25, 7.5, 'Arme lang, aus dem Rumpf drehen, die Hüfte dreht leicht mit.', { perSide: true }),
+    C('legraise_lie', 'Beinheben liegend', 'koerper', 'Rumpf', ['rumpf'], [], 'haltung', 3, 10, 15, 60, 0, 0, 'Unterer Rücken bleibt am Boden, Beine langsam senken.'),
+    C('situp_dec', 'Sit-ups auf der Schrägbank', 'koerper', 'Rumpf', ['rumpf'], [], 'aufbau', 3, 10, 15, 60, 2.5, 0, 'Wirbel für Wirbel hoch, nicht am Kopf ziehen.'),
+    C('suitcase', 'Einseitiges Tragen (Suitcase Carry)', 'frei', 'Rumpf', ['rumpf'], ['schulter'], 'haltung', 3, 20, 40, 60, 0, 0, 'Eine schwere Kurzhantel, aufrecht gehen, nicht zur Seite kippen.', { type: 'time', perSide: true }),
+    C('trxsaw', 'Körpersäge am Schlingentrainer', 'koerper', 'Rumpf', ['rumpf'], [], 'haltung', 3, 20, 40, 60, 0, 0, 'Unterarmstütz, Füße in den Schlaufen, langsam vor und zurück.', { type: 'time' }),
+    C('hollow', 'Hollow Hold', 'koerper', 'Rumpf', ['rumpf'], [], 'haltung', 3, 20, 40, 45, 0, 0, 'Rückenlage, unterer Rücken am Boden, Arme und Beine lang, weiter atmen.', { type: 'time' })
   ];
   const CAT_BY_KEY = Object.fromEntries(CATALOG.map(c => [c.key, c]));
   const catId = key => 'g_' + key;
@@ -153,6 +215,7 @@
     if (!isCatId(id)) return null;
     const c = CAT_BY_KEY[id.slice(2)];
     S.training.exercises[id] = { id, name: c.name, where: '', group: c.group, focus: c.focus, type: c.type, unit: c.unit, sets: c.sets, repMin: c.repMin, repMax: c.repMax, rest: c.rest, inc: c.inc, start: c.start, estimate: true, cue: c.cue, kind: c.kind, muscles: c.muscles, alts: [], perSide: !!c.perSide, added: true };
+    if (c.assist) S.training.exercises[id].assist = true;
     return id;
   }
   function customExercise(S, o) {
@@ -209,6 +272,59 @@
     return true;
   }
   const inPlans = S => new Set(S.training.plans.flatMap(p => p.items.map(it => it.ex)));
+  // Sets of one exercise in one plan (2.30): kept at the exercise as long as only this plan has it, otherwise at the item
+  function planSets(S, pid, i, n) {
+    const p = planOf(S, pid), it = p && p.items[i], ex = it && S.training.exercises[it.ex]; if (!ex) return false;
+    n = clampN(n, 1, 8, ex.sets);
+    const shared = S.training.plans.some(q => q.items.some(x => x !== it && x.ex === it.ex));
+    if (shared && n !== ex.sets) it.sets = n; else { delete it.sets; if (!shared) ex.sets = n; }
+    return true;
+  }
+  // Starting points for a new plan: one exercise per muscle in the list, known ones first
+  const TEMPLATES = [
+    ['ganz', 'Ganzkörper', 'Beine, Rücken, Brust, Schultern, Rumpf', ['quad', 'ruecken', 'brust', 'beinrueck', 'hschulter', 'schulter', 'rumpf']],
+    ['ober', 'Oberkörper', 'Rücken, Brust, Schultern, Arme', ['ruecken', 'brust', 'ruecken', 'schulter', 'hschulter', 'bizeps', 'trizeps']],
+    ['unter', 'Beine und Rumpf', 'Beine, Gesäß, Waden, Rumpf', ['quad', 'beinrueck', 'gesaess', 'quad', 'waden', 'rumpf']],
+    ['haltung', 'Haltung', 'Oberer Rücken, hintere Schulter, Gesäß, Rumpf', ['ruecken', 'hschulter', 'gesaess', 'ruecken', 'rumpf', 'ruecken_u']],
+    ['kurz', 'Kurz', 'Vier große Übungen, etwa 30 Minuten', ['quad', 'ruecken', 'brust', 'beinrueck']]
+  ];
+  function pickFor(S, muscles) {
+    const out = [], used = inPlans(S), lastUse = {}, bad = new Set([].concat(...Object.values(((S.coach || {}).declinedAlt) || {})));
+    for (const s of S.training.sessions) for (const e of s.entries) lastUse[e.ex] = Math.max(lastUse[e.ex] || 0, 1);
+    for (const k of muscles) {
+      const same = out.filter(o => o.muscles.p[0] === k), big = !out.length || ['quad', 'ruecken', 'brust', 'beinrueck'].includes(k);
+      const c = entries(S).filter(x => x.muscles.p[0] === k && !out.some(o => o.id === x.id)).map(x => ({ x, sc: (used.has(x.id) ? 3 : 0) + (lastUse[x.id] ? 2 : 0) + (x.lib ? 2 : 0) + (big && x.muscles.p.length + x.muscles.s.length > 1 ? 2 : 0) + (x.kind === 'koerper' ? -1 : 0)
+        - (same.some(o => o.name.slice(0, 5) === x.name.slice(0, 5)) ? 4 : 0) - (bad.has(x.id) ? 10 : 0) })).sort((a, b) => b.sc - a.sc || (a.x.name < b.x.name ? -1 : 1))[0];
+      if (c) out.push(c.x);
+    }
+    return out.map(x => ({ ex: x.id }));
+  }
+  // The same muscles as a plan, every exercise on another machine
+  function otherGear(S, pl) {
+    const out = [];
+    for (const it of pl.items) { const c = alternatives(S, it.ex).find(x => !out.some(o => o.ex === x.id)); if (c) out.push({ ex: c.id }); }
+    return out;
+  }
+  // from: id of a plan to copy, 'alt:<id>' for its muscles on other machines, 'tpl:<key>' for a template, empty for a blank plan
+  function planNew(S, o) {
+    o = o || {};
+    const src = planOf(S, o.from), alt = /^alt:/.test(o.from || '') ? planOf(S, o.from.slice(4)) : null, t = TEMPLATES.find(x => 'tpl:' + x[0] === o.from);
+    const taken = new Set([...S.training.plans.map(x => x.id), ...S.training.sessions.map(x => x.plan)]);
+    const id = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(c => !taken.has(c)) || 'P' + Date.now().toString(36);
+    const items = src ? src.items.map(it => Object.assign({}, it)) : (o.items || (alt ? otherGear(S, alt) : t ? pickFor(S, t[3]) : [])).filter(it => ensure(S, it.ex));
+    const pl = { id, name: String(o.name || '').trim().slice(0, 40) || (src ? src.name + ', Kopie' : alt ? alt.name + ' mit anderen Geräten' : t ? t[1] : 'Neuer Plan').slice(0, 40), focus: src || alt ? (src || alt).focus : t ? t[2] : '', minutes: src ? src.minutes : 0, items, own: true };
+    if (o.extra) pl.extra = true;
+    const h = S.training.plans.findIndex(x => x.id === 'home');
+    if (h < 0) S.training.plans.push(pl); else S.training.plans.splice(h, 0, pl);
+    return pl;
+  }
+  // The last gym plan stays. Returns what is needed to put it back.
+  function planDelete(S, pid) {
+    const i = S.training.plans.findIndex(x => x.id === pid), left = S.training.plans.filter(x => x.id !== 'home' && x.id !== pid && x.items.length);
+    if (i < 0 || !left.length) return null;
+    const [plan] = S.training.plans.splice(i, 1);
+    return { plan, i };
+  }
 
   // ---------- History ----------
   const e1rm = (kg, reps) => (+kg || 0) * (1 + (+reps || 0) / 30);
@@ -231,12 +347,12 @@
   }
   // planned: sets per week from the plans (each plan as often as the weekly goal allows); done: sets in the last 7 days
   function volume(S, today) {
-    const ex = S.training.exercises, plans = S.training.plans.filter(p => p.id !== 'home');
+    const ex = S.training.exercises, plans = E.rotation(S);
     const perWeek = Math.max(1, (S.settings.goals && S.settings.goals.gym) || 2) / Math.max(1, plans.length);
     const planned = {}, done = {}, freq = {};
     for (const p of plans) {
       const hit = new Set();
-      for (const it of p.items) { if (it.optional || !ex[it.ex]) continue; addSets(planned, ex[it.ex], ex[it.ex].sets * perWeek); musclesOf(ex[it.ex]).p.forEach(k => hit.add(k)); }
+      for (const it of p.items) { if (it.optional || !ex[it.ex]) continue; addSets(planned, ex[it.ex], (it.sets || ex[it.ex].sets) * perWeek); musclesOf(ex[it.ex]).p.forEach(k => hit.add(k)); }
       hit.forEach(k => { freq[k] = (freq[k] || 0) + perWeek; });
     }
     const from = E.addDays(today, -6);
@@ -263,7 +379,7 @@
     const lastUse = {};
     for (const s of S.training.sessions) for (const e of s.entries) if (!lastUse[e.ex] || lastUse[e.ex] < s.date) lastUse[e.ex] = s.date;
     const home = String(exId).startsWith('h_');
-    return entries(S, { home }).filter(c => c.id !== exId && !used.has(c.id) && c.muscles.p.includes(main) && (home ? String(c.id).startsWith('h_') : !String(c.id).startsWith('h_')))
+    return entries(S, { home }).filter(c => c.id !== exId && (opts.all || !used.has(c.id)) && c.muscles.p.includes(main) && (home ? String(c.id).startsWith('h_') : !String(c.id).startsWith('h_')))
       .map(c => {
         let sc = 0;
         if (c.kind !== kind) sc += 3;
@@ -322,13 +438,138 @@
       return reps > prev ? { kinds: ['time'], reps, prev: { time: prev } } : null;
     }
     const kg = +st.kg || 0, kinds = [], prev = {};
+    const assist = E.isAssist(ex); // the number is the help here, so more of it is no record (2.30)
     const maxKg = Math.max(...pool.map(x => x.kg));
-    if (kg > 0 && kg > maxKg + 0.01) { kinds.push('kg'); prev.kg = maxKg; }
+    if (!assist && kg > 0 && kg > maxKg + 0.01) { kinds.push('kg'); prev.kg = maxKg; }
     const same = pool.filter(x => Math.abs(x.kg - kg) < 0.01);
     if (same.length) { const m = Math.max(...same.map(x => x.reps)); if (reps > m) { kinds.push('reps'); prev.reps = m; } }
     const maxVol = Math.max(...pool.map(x => x.kg * x.reps));
-    if (kg > 0 && kg * reps > maxVol + 0.01) { kinds.push('vol'); prev.vol = Math.round(maxVol); }
+    if (!assist && kg > 0 && kg * reps > maxVol + 0.01) { kinds.push('vol'); prev.vol = Math.round(maxVol); }
     return kinds.length ? { kinds, kg, reps, vol: Math.round(kg * reps), prev } : null;
+  }
+
+  // ---------- The next set (2.30) ----------
+  // After every set: what the next one should be for as much growth as possible, close to the limit but not into it.
+  // Repetitions done plus reserve is what was possible; the rest brings most of that back. What stays lost depends on
+  // the reserve (Refalo 2023, bench press, six sets with 4 min rest: 54, 40 and 27 % fewer repetitions with 0, 1 and
+  // 3 in reserve), on the rest (squats, four sets: 22.5, 25.5 and 28.5 repetitions with 1, 2 and 5 min) and on the
+  // person: tired() learns that from the sets with a reserve noted.
+  const DROP = [[45, 0.28], [60, 0.25], [90, 0.2], [120, 0.17], [180, 0.135], [240, 0.115], [300, 0.09]];
+  const DROP_RIR = [1, 0.67, 0.54, 0.42, 0.3];
+  function dropOf(rest, rir) {
+    let i = DROP.findIndex(x => rest <= x[0]);
+    const f = i < 0 ? DROP[DROP.length - 1][1] : i === 0 ? DROP[0][1] : DROP[i - 1][1] + (DROP[i][1] - DROP[i - 1][1]) * (rest - DROP[i - 1][0]) / (DROP[i][0] - DROP[i - 1][0]);
+    return f * DROP_RIR[Math.max(0, Math.min(4, rir))];
+  }
+  let tiredMemo = null;
+  function tired(S) {
+    const L = S.training.sessions, key = L.length + '|' + ((L[L.length - 1] || {}).id || '');
+    if (tiredMemo && tiredMemo.L === L && tiredMemo.key === key) return tiredMemo.k;
+    let got = 8, want = 8; // starts at the values from the studies and moves with every pair of sets
+    for (const s of L.slice(-40)) for (const e of s.entries) {
+      const ex = S.training.exercises[e.ex]; if (!ex || ex.type === 'time' || e.pain) continue;
+      for (let i = 1; i < e.sets.length; i++) {
+        const a = e.sets[i - 1], b = e.sets[i];
+        if (a.rir == null || b.rir == null || a.rir >= 4 || b.rir >= 4 || Math.abs((+a.kg || 0) - (+b.kg || 0)) > 0.01) continue;
+        const can = +a.reps + +a.rir;
+        want += can * dropOf(ex.rest || 90, +a.rir); got += can - (+b.reps + +b.rir);
+      }
+    }
+    tiredMemo = { L, key, k: Math.max(0.4, Math.min(2, got / want)) };
+    return tiredMemo.k;
+  }
+  // Repetitions to leave in reserve. Last set on machines, cables and small exercises right up to the limit; heavy
+  // free weights always with one or two to spare.
+  function goalRir(S, ex, end, o) {
+    if (o.pain || o.deload) return [3, 4];
+    if (profile(S).goal === 'halten') return [2, 3];
+    const m = musclesOf(ex), heavy = kindOf(ex) === 'frei' && m.p.length + m.s.length > 1;
+    return end && !heavy ? [0, 1] : [1, 2];
+  }
+  // One to two in reserve means aiming at one; the last set aims just below the limit
+  const aimOf = goal => goal[0] || 0.4;
+  const kgW = v => E.fmtNum(v, 2) + ' kg';
+  const lighter = (ex, kg) => { for (let k = Math.max(1, Math.round(kg * 0.2 / (ex.inc || 1))); k > 0; k--) { const w = E.stepKg(ex, kg, -k); if (w != null) return w; } return kg; };
+  // First set: from the same set last time, one more if it left room; after a change of weight by estimate
+  function firstSet(S, ex, sg, goal, deload) {
+    const last = E.lastEntry(S, ex.id), out = { kg: sg.kg, reps: sg.reps, why: sg.why, dir: sg.state === 'up' || sg.state === 'reps' ? 'up' : 'same' };
+    if (!last || ex.type === 'time' || sg.state === 'start') return out;
+    const done = last.sets.filter(x => +x.reps > 0), body = E.bodyKg(S), rirOf = x => x.rir == null ? 1 : +x.rir >= 4 ? 5 : +x.rir;
+    if (!done.length) return out;
+    const top = (E.isAssist(ex) ? Math.min : Math.max)(...done.map(x => +x.kg || 0));
+    if (last.pain) return { kg: top > 0 ? lighter(ex, top) : top, reps: ex.repMin, dir: 'down', why: 'Letztes Mal hat es gezwickt. Etwa 20 % leichter, und nur, wenn es sich gut anfühlt.' };
+    if (deload) out.kg = top;
+    const can = Math.max(...done.map(x => E.repsAt(ex, +x.reps + rirOf(x), +x.kg || 0, out.kg, body)));
+    if (deload) return { kg: top, reps: Math.max(1, Math.min(ex.repMax, Math.round(can - aimOf(goal)))), dir: 'same', why: 'Leichte Woche: gleiches Gewicht wie zuletzt, aber früher aufhören.' };
+    if (sg.state === 'reps') return out;
+    const f = done.find(x => Math.abs((+x.kg || 0) - out.kg) < 0.01);
+    if (!f) { out.reps = Math.max(Math.ceil(ex.repMin * 0.6), Math.min(ex.repMax, Math.round(can - aimOf(goal)))); return out; }
+    const r = f.rir == null ? null : Math.min(4, +f.rir), was = +f.reps, plus = r == null ? 1 : [0, 1, 1, 2, 3][r];
+    out.reps = Math.max(1, Math.min(was + plus, Math.max(ex.repMax, was)));
+    const n = out.reps - was;
+    out.why = 'Letztes Mal ' + was + (r == null ? '' : r === 0 ? ' bis ans Limit' : ' mit Reserve ' + (r === 4 ? '4 oder mehr' : r)) + '. ' + (n > 0 ? 'Heute ' + (n === 1 ? 'eine' : n) + ' mehr.' : r === 0 && was < ex.repMax ? 'Heute wieder so viele, mit etwas Luft.' : 'Schaffen alle Sätze ' + ex.repMax + ', wird es schwerer.');
+    return out;
+  }
+  function nextReps(S, ex, st, goal, pain) {
+    const was = Math.max(1, +st.reps || 0), kg = +st.kg || 0, asked = st.rir != null, r = asked ? Math.min(4, +st.rir) : 2;
+    const left = (was + (r === 4 ? 5 : r)) * (1 - Math.min(0.5, dropOf(ex.rest || 90, r) * tired(S))), aim = aimOf(goal), body = E.bodyKg(S);
+    const at = w => Math.round(E.repsAt(ex, left, kg, w, body) - aim), rng = ex.repMin + ' bis ' + ex.repMax;
+    let reps = Math.max(1, Math.round(left - aim));
+    if (r === 0) reps = Math.max(1, Math.min(reps, was - 1)); else if (r === 1) reps = Math.min(reps, was);
+    // It pinches: lighter, and not more repetitions than before (after a very short set up to the lower end of the range)
+    if (pain) { const w = kg > 0 ? lighter(ex, kg) : kg; return { asked: true, kg: w, reps: Math.max(Math.min(reps, was), Math.min(at(w), ex.repMin)), dir: 'down', why: 'Es zwickt: ' + (kg > 0 ? 'etwa 20 % leichter' : 'weniger Wiederholungen') + ' und früher aufhören. Wird es nicht besser, lass die Übung heute weg.' }; }
+    let hit = null, tried = false;
+    if (reps >= ex.repMax + 2 || (r === 4 && reps > ex.repMax)) {
+      if (kg > 0) for (let k = 1; k <= 8; k++) { const w = E.stepKg(ex, kg, k); if (w == null) break; tried = true; const n = at(w); if (n < ex.repMin) break; hit = { w, n }; if (n <= ex.repMax) break; }
+      else { const w = E.stepKg(ex, 0, 1); if (w != null) hit = { w, n: Math.max(ex.repMin, reps - 3) }; }
+      if (hit) return { asked, kg: hit.w, reps: hit.n, dir: 'up', why: (asked ? 'Das war zu leicht. ' : '') + (E.isAssist(ex) ? 'Mit weniger Unterstützung' : kg > 0 ? 'Mit mehr Gewicht' : 'Mit ' + kgW(hit.w) + ' Zusatzgewicht') + ' triffst du wieder ' + rng + '.' };
+    } else if (reps < ex.repMin - 1 && kg > 0) {
+      for (let k = 1; k <= 6; k++) { const w = E.stepKg(ex, kg, -k); if (w == null || (!E.isAssist(ex) && w < kg * 0.6)) break; hit = { w, n: Math.min(at(w), ex.repMax + 3) }; if (hit.n >= ex.repMin) break; }
+      // Two below the range is as good as two above it: then the weight stays
+      if (hit && hit.n > ex.repMax && hit.n - ex.repMax >= ex.repMin - reps) hit = null;
+      if (hit) return { asked, kg: hit.w, reps: hit.n, dir: 'down', why: 'Mit ' + kgW(kg) + ' gehen jetzt nur noch etwa ' + reps + '. ' + (E.isAssist(ex) ? 'Mit mehr Unterstützung' : 'Etwas leichter') + ' bleibst du bei ' + rng + '.' };
+    }
+    const d = reps - was, w = Math.abs(d) === 1 ? 'eine' : Math.abs(d);
+    let why;
+    if (r === 0) why = 'Das war das Limit. ' + (d < 0 ? (d === -1 ? 'Eine' : -d) + ' weniger, dann bleibt der Satz sauber.' : 'Noch einmal so viele.');
+    else if (r >= 3) why = d > 0 ? 'Da war noch viel drin: ' + w + ' mehr.' : 'Da war noch Luft. Gleich viele bringen dich jetzt näher ans Limit.';
+    else why = d > 0 ? 'Da ging noch etwas: ' + w + ' mehr.' : d === 0 ? 'Genau richtig. Noch einmal so viele.' : 'Genau richtig. Die Pause holt nicht alles zurück, deshalb ' + w + ' weniger.';
+    if (reps > ex.repMax && tried) why = 'Das war leicht, aber der nächste Gewichtsschritt ist zu groß. Mehr Wiederholungen wirken genauso.';
+    else if (reps < ex.repMin) why += ' Unter ' + ex.repMin + ' ist in Ordnung, solange du nah ans Limit gehst.';
+    return { asked, kg, reps, dir: 'same', why: asked ? why : '' };
+  }
+  // Timed holds: seconds done plus seconds that would still have gone, minus what the rest does not bring back
+  function nextHold(S, ex, st, end, pain) {
+    const was = Math.max(1, +st.reps || 0), asked = st.res != null, r = asked ? +st.res : 10;
+    const left = (was + r) * (1 - Math.min(0.5, dropOf(ex.rest || 60, Math.min(4, Math.round(r / 10))) * tired(S))) - (end ? 0 : 3);
+    let reps = Math.max(5, Math.round(left / 5) * 5);
+    if (r === 0) reps = Math.min(reps, was);
+    if (pain) return { asked: true, kg: 0, reps: Math.max(5, Math.min(reps, Math.round(was * 0.7 / 5) * 5)), dir: 'down', why: 'Es zwickt: deutlich kürzer halten. Wird es nicht besser, lass die Übung heute weg.' };
+    const cap = Math.max(ex.repMax, was);
+    if (reps > cap || (reps === cap && r >= 20 && was >= ex.repMax)) return { asked, kg: 0, reps: cap, dir: 'same', why: 'Länger bringt hier wenig. Spann Bauch und Po fester an, dann wird es schwerer.' };
+    const d = reps - was;
+    return { asked, kg: 0, reps, dir: 'same', why: !asked ? '' : r === 0 ? (d < 0 ? 'Das war das Limit. ' + -d + ' s kürzer, dann hältst du die Spannung.' : 'Das war das Limit. Halte noch einmal so lange, wenn die Spannung bleibt.') : d > 0 ? 'Da ging noch mehr: ' + d + ' s länger.' : d === 0 ? 'Genau richtig. Noch einmal so lange.' : 'Etwas kürzer, die Pause holt nicht alles zurück.' };
+  }
+  const GOAL_TXT = { 0: 'Letzter Satz: geh bis ans Limit, höchstens eine bleibt übrig.', 1: 'Hör auf, wenn noch 1 bis 2 sauber gehen.', 2: 'Hör auf, wenn noch 2 bis 3 sauber gehen.', 3: 'Hör auf, wenn noch 3 bis 4 sauber gehen.' };
+  // The next open set of an exercise in the running session: weight, repetitions, why, and how close to the limit
+  function nextSet(S, a, ei) {
+    const e = a && a.entries[ei], ex = e && S.training.exercises[e.ex]; if (!ex) return null;
+    const li = e.sets.map(x => !!x.done).lastIndexOf(true);
+    let i = e.sets.findIndex((x, k) => k > li && !x.done); if (i < 0) i = e.sets.findIndex(x => !x.done);
+    if (i < 0) return null;
+    const time = ex.type === 'time', end = i === e.sets.length - 1, goal = goalRir(S, ex, end, { deload: a.deload, pain: e.pain });
+    const v = li < 0 ? Object.assign({ asked: true, first: true }, firstSet(S, ex, e.sugg || E.suggestion(S, ex), goal, a.deload))
+      : time ? nextHold(S, ex, e.sets[li], end, e.pain) : nextReps(S, ex, e.sets[li], goal, e.pain);
+    // A weight typed in by hand counts: the repetitions follow it
+    const own = !time && e.sets[i].own ? +e.sets[i].kg : 0;
+    if (own > 0 && v.kg > 0 && Math.abs(own - v.kg) > 0.01) Object.assign(v, { reps: Math.max(1, Math.min(40, Math.round(E.repsAt(ex, v.reps + aimOf(goal), v.kg, own, E.bodyKg(S)) - aimOf(goal)))), kg: own, dir: 'same', why: 'Für deine ' + kgW(own) + ' umgerechnet.' });
+    return Object.assign({ i, goal, time, tip: time ? 'Hör auf, bevor die Haltung leidet.' : GOAL_TXT[goal[0]] }, v);
+  }
+  // Writes the suggested weight into the open sets; a weight typed in by hand (own) stays
+  function carryOn(S, a, ei) {
+    const n = nextSet(S, a, ei); if (!n) return null;
+    if (!n.time) a.entries[ei].sets.forEach((x, k) => { if (!x.done && !x.own && k >= n.i) x.kg = n.kg; });
+    return n;
   }
 
   // ---------- Recovery per muscle (2.23, K71) ----------
@@ -389,7 +630,7 @@
   function summary(S, sessId) {
     const lib = S.training.exercises, list = realSessions(S), k = list.findIndex(x => x.id === sessId);
     if (k < 0) return null;
-    const s = list[k], before = list.slice(0, k), same = before.filter(x => x.plan === s.plan);
+    const s = list[k], before = list.slice(0, k), same = s.plan === 'frei' ? [] : before.filter(x => x.plan === s.plan);
     const cur = stats(s, lib), prevS = same[same.length - 1] || null;
     const lastN = same.slice(-4), avg = lastN.length ? ['secs', 'sets', 'reps', 'vol'].reduce((o, f) => { o[f] = Math.round(lastN.reduce((n, x) => n + stats(x, lib)[f], 0) / lastN.length); return o; }, { n: lastN.length }) : null;
     const prs = [], better = [];
@@ -401,13 +642,15 @@
       for (const b of S.training.sessions) if (b.imported && b.date <= s.date) { const be = b.entries.find(x => x.ex === e.ex); if (be) old.push(be); }
       if (!old.length) continue;
       const oldSets = [].concat(...old.map(x => x.sets.filter(y => y.done !== false && +y.reps > 0)));
-      if (time) {
+      if (E.isAssist(ex)) { /* less help is better here, so weight says nothing */ }
+      else if (time) {
         const bestOld = Math.max(0, ...oldSets.map(y => +y.reps)), now = Math.max(...sets.map(y => +y.reps));
         if (now > bestOld) prs.push({ ex: e.ex, name: ex.name, time: true, reps: now, prev: bestOld });
       } else {
         const bestOld = Math.max(0, ...oldSets.map(y => E.e1rm(+y.kg || 0, +y.reps))), now = Math.max(...sets.map(y => E.e1rm(+y.kg || 0, +y.reps)));
         if (now > bestOld + 0.01) prs.push({ ex: e.ex, name: ex.name, kg: +top.kg, reps: +top.reps });
       }
+      if (E.isAssist(ex)) continue;
       const lastE = old.length ? (() => { for (let i = before.length - 1; i >= 0; i--) { const be = before[i].entries.find(x => x.ex === e.ex && x.sets.some(y => y.done !== false)); if (be) return be; } return null; })() : null;
       const lt = lastE && topSet(lastE.sets);
       if (lt && !time && (+top.kg > +lt.kg || (+top.kg === +lt.kg && +top.reps > +lt.reps))) better.push({ ex: e.ex, name: ex.name, kg: +top.kg, reps: +top.reps, pkg: +lt.kg, preps: +lt.reps });
@@ -418,11 +661,13 @@
     for (const e of s.entries) {
       const ex = lib[e.ex]; if (!ex) continue;
       const sg = E.suggestion(S, ex);
-      if (sg && sg.state === 'up') goals.push({ ex: e.ex, name: ex.name, kg: sg.kg, reps: sg.reps, time: ex.type === 'time' });
+      if (sg && (sg.state === 'up' || sg.state === 'reps')) goals.push({ ex: e.ex, name: ex.name, kg: sg.kg, reps: sg.reps, time: ex.type === 'time' });
     }
     const nextPlan = S.training.plans.find(p => p.id === E.nextPlan(S));
-    return { id: s.id, name: s.name, plan: s.plan, date: s.date, cur, prev: prevS ? Object.assign(stats(prevS, lib), { date: prevS.date }) : null, avg,
-      prs, better, week, goals: goals.slice(0, 4), skipped: (s.skipped || []).map(id => (lib[id] || { name: id }).name), next: nextPlan ? { id: nextPlan.id, name: nextPlan.name } : null, first: !same.length };
+    // Tried today and in no plan yet (2.30)
+    const known = inPlans(S), tried = s.plan === 'home' ? [] : s.entries.map(e => e.ex).filter((id, i, L) => lib[id] && !known.has(id) && !String(id).startsWith('h_') && L.indexOf(id) === i);
+    return { id: s.id, tried, name: s.name, plan: s.plan, date: s.date, cur, prev: prevS ? Object.assign(stats(prevS, lib), { date: prevS.date }) : null, avg,
+      prs, better, week, goals: goals.slice(0, 4), skipped: (s.skipped || []).map(id => (lib[id] || { name: id }).name), next: nextPlan ? { id: nextPlan.id, name: nextPlan.name } : null, first: !same.length && s.plan !== 'frei' };
   }
 
   // ---------- Muscles before a session (2.20) ----------
@@ -461,6 +706,90 @@
       if (cand.length) { out.push({ ex: cand[0].c.id, added: true }); added.push(cand[0].c.id); }
     }
     return { items: out, dropped, added, boosted };
+  }
+
+  // ---------- Time you have (2.30) ----------
+  // Estimate per exercise: change and set up the machine, the repetitions (about 3.5 s each) and the rests. pace()
+  // corrects it with the real length of the last sessions.
+  const TIME = { warm: 300, change: 90, rep: 3.5, side: 8, pair: 20 };
+  const exOf = (S, id) => S.training.exercises[id] || (isCatId(id) ? CAT_BY_KEY[id.slice(2)] : null);
+  const setsOf = (S, it) => { const x = exOf(S, it.ex); return it.sets || (x ? x.sets : 3); };
+  const workSecs = ex => { const m = (ex.repMin + ex.repMax) / 2, w = ex.type === 'time' ? m : m * TIME.rep; return ex.perSide ? 2 * w + TIME.side : w; };
+  const itemSecs = (ex, n) => n > 0 ? TIME.change + n * workSecs(ex) + (n - 1) * (ex.rest || 90) : 0;
+  function planSecs(S, items, opts) {
+    let t = TIME.warm;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], ex = exOf(S, it.ex), nx = items[i + 1]; if (!ex) continue;
+      const n = setsOf(S, it) + (it.extra || 0);
+      if (it.ss && nx && nx.ss === it.ss && exOf(S, nx.ex)) { // superset: both in turn, the rest after the pair
+        const e2 = exOf(S, nx.ex), n2 = setsOf(S, nx) + (nx.extra || 0), m = Math.max(n, n2);
+        t += 1.3 * TIME.change + n * workSecs(ex) + n2 * workSecs(e2) + Math.min(n, n2) * TIME.pair + (m - 1) * Math.max(ex.rest || 90, e2.rest || 90); i++;
+      } else t += itemSecs(ex, n);
+    }
+    return t * (opts && opts.pace || 1);
+  }
+  // Real length against the estimate: the middle of the last six sessions, held between 0.8 and 1.4
+  function pace(S) {
+    const r = realSessions(S).filter(x => x.plan !== 'home' && secsOf(x) >= 900).slice(-6).map(x => {
+      const est = x.entries.reduce((t, e) => { const ex = exOf(S, e.ex); return ex ? t + itemSecs(ex, e.sets.filter(y => y.done !== false).length) : t; }, TIME.warm);
+      return est > 900 ? secsOf(x) / est : null;
+    }).filter(Boolean).sort((a, b) => a - b);
+    return r.length < 2 ? 1 : Math.max(0.8, Math.min(1.4, r[Math.floor((r.length - 1) / 2)]));
+  }
+  // What an hour is worth: posture first (60 %), big muscles before small ones
+  const WORTH = { ruecken: 1.6, hschulter: 1.1, gesaess: 1.4, rumpf: 0.8, ruecken_u: 0.7, brust: 1.3, quad: 1.4, beinrueck: 1.2, schulter: 1, bizeps: 0.6, trizeps: 0.6, waden: 0.4, adduktor: 0.15 };
+  // Fits a plan into the time there is. Growth per muscle rises with the root of the sets (every further set gives a
+  // little less), so taking away starts where it costs least per minute saved; two sets are the least an exercise
+  // gets. With time left over it goes the other way: first one set more each, then a second, up to five per exercise
+  // and at most eight per muscle and day.
+  function fit(S, items, minutes, opts) {
+    opts = opts || {};
+    const k = opts.pace || pace(S), limit = minutes * 60 + 29, cut = opts.deload ? 1 : 0;
+    const base = {};
+    E.rotation(S).filter(p => p.id !== opts.plan).forEach(p => p.items.forEach(it => { const x = exOf(S, it.ex); if (x && !it.optional) addSets(base, x, setsOf(S, it)); }));
+    let cur = items.filter(it => exOf(S, it.ex)).map((it, i) => { const n = Math.max(1, setsOf(S, it) + (it.extra || 0) - cut); return { it, i, n, n0: n }; });
+    const all = cur.slice(), time = L => planSecs(S, L.map(x => Object.assign({}, x.it, { sets: x.n, extra: 0 })), { pace: k });
+    const value = L => {
+      const acc = {}, half = {};
+      L.forEach(x => addSets(x.it.optional ? half : acc, exOf(S, x.it.ex), x.n));
+      let v = 0;
+      for (const [m] of MUSCLES) { const s = (acc[m] || 0) + (half[m] || 0) * 0.3; if (s) v += (WORTH[m] || 1) * (Math.sqrt((base[m] || 0) * 0.5 + s) - Math.sqrt((base[m] || 0) * 0.5)); }
+      return v;
+    };
+    const swap = (L, x, n) => n > 0 ? L.map(y => y === x ? Object.assign({}, x, { n }) : y) : L.filter(y => y !== x);
+    const full = time(cur);
+    while (time(cur) > limit && cur.length > 1) {
+      const v0 = value(cur), t0 = time(cur), spare = cur.some(x => x.it.optional); let best = null;
+      for (const x of cur) for (const n of x.n > 2 ? [x.n - 1, 0] : [0]) {
+        if (!n && spare && !x.it.optional) continue; // optional exercises go before any other
+        const L = swap(cur, x, n), c = (v0 - value(L)) / Math.max(1, t0 - time(L));
+        if (!best || c < best.c) best = { L, c };
+      }
+      cur = best.L;
+    }
+    // Room again: sets back, exercises back, then more than planned
+    const load = L => { const a = {}; L.forEach(x => addSets(a, exOf(S, x.it.ex), x.n)); return a; };
+    for (let plus = 0; plus <= (full <= limit ? 2 : 0);) {
+      const v0 = value(cur), t0 = time(cur); let best = null;
+      const tryL = L => { const t = time(L); if (t > limit) return; const c = (value(L) - v0) / Math.max(1, t - t0); if (c > 0 && (!best || c > best.c)) best = { L, c }; };
+      for (const x of cur) if (x.n < x.n0 || (x.n < 5 && x.n < x.n0 + plus)) { const L = swap(cur, x, x.n + 1), a = load(L); if (x.n < x.n0 || musclesOf(exOf(S, x.it.ex)).p.every(m => a[m] <= 8)) tryL(L); }
+      const out = all.filter(x => !cur.some(y => y.i === x.i)), must = out.some(x => !x.it.optional);
+      for (const x of out) if (!must || !x.it.optional) tryL([...cur, Object.assign({}, x, { n: Math.min(2, x.n0) })].sort((a, b) => a.i - b.i));
+      if (best) cur = best.L; else plus++;
+    }
+    // A superset partner left alone becomes a normal exercise
+    const ssN = {}; cur.forEach(x => { if (x.it.ss) ssN[x.it.ss] = (ssN[x.it.ss] || 0) + 1; });
+    const out = cur.map(x => { const o = Object.assign({}, x.it, { sets: x.n + cut }); delete o.extra; if (o.ss && ssN[o.ss] < 2) delete o.ss; return o; });
+    return { items: out, secs: time(cur), full, minutes, dropped: all.filter(x => !cur.some(y => y.i === x.i)).map(x => x.it.ex), fewer: cur.filter(x => x.n < x.n0).map(x => x.it.ex), more: cur.filter(x => x.n > x.n0).map(x => x.it.ex) };
+  }
+  // Still to do in the running session, in seconds
+  function restSecs(S, a, k) {
+    let t = 0;
+    for (const e of a.entries) {
+      const ex = exOf(S, e.ex), n = e.sets.filter(x => !x.done).length; if (!ex || e.skip || !n) continue;
+      t += n === e.sets.length ? itemSecs(ex, n) : n * (workSecs(ex) + (ex.rest || 90));
+    }
+    return t * (k || 1);
   }
 
   // ---------- Trainer tips ----------
@@ -554,7 +883,7 @@
   }
 
   // ---------- Nutrition for muscle gain ----------
-  const DEFAULT_PROFILE = { goal: 'aufbau', level: 'fortgeschritten', trainTime: 'abends', trainDays: [], diet: 'vegetarisch', fishDay: 1, meatDay: 6, meals: 4, sex: 'm', avoid: '' };
+  const DEFAULT_PROFILE = { minutes: 0, goal: 'aufbau', level: 'fortgeschritten', trainTime: 'abends', trainDays: [], diet: 'vegetarisch', fishDay: 1, meatDay: 6, meals: 4, sex: 'm', avoid: '' };
   function profile(S) { return Object.assign({}, DEFAULT_PROFILE, (S.coach || {}).profile || {}); }
   function lastWeight(S) {
     const bw = (S.training.bodyweight || []).filter(b => +b.kg > 0).sort((a, b) => a.date < b.date ? -1 : 1);
@@ -749,9 +1078,9 @@
     }));
     const ctx = {
       zweck: 'Personal Training und Ernährung für gesunden Muskelaufbau',
-      profil: { ziel: P.goal === 'halten' ? 'Muskeln halten' : 'Muskelaufbau', gewichtung: '60 % Haltung, 40 % Aufbau', erfahrung: P.level, trainings_pro_woche: (S.settings.goals || {}).gym || 2, minuten_pro_training: Math.max(...S.training.plans.map(p => p.minutes || 60)), lauf_pro_woche: (S.settings.goals || {}).run || 0, trainingszeit: P.trainTime, ernaehrung: P.diet === 'vegetarisch' ? 'überwiegend vegetarisch, ' + (P.fishDay != null ? 'einmal pro Woche Lachs, ' : '') + (P.meatDay != null ? 'einmal pro Woche Rindersteak' : '') : P.diet, mag_nicht: P.avoid || undefined },
+      profil: { ziel: P.goal === 'halten' ? 'Muskeln halten' : 'Muskelaufbau', gewichtung: '60 % Haltung, 40 % Aufbau', erfahrung: P.level, trainings_pro_woche: (S.settings.goals || {}).gym || 2, minuten_pro_training: +P.minutes || Math.max(...S.training.plans.map(p => p.minutes || 60)), lauf_pro_woche: (S.settings.goals || {}).run || 0, trainingszeit: P.trainTime, supersaetze: (S.coach || {}).ss ? 'ja' : 'nein, Geräte sind oft besetzt oder stehen weit auseinander', ernaehrung: P.diet === 'vegetarisch' ? 'überwiegend vegetarisch, ' + (P.fishDay != null ? 'einmal pro Woche Lachs, ' : '') + (P.meatDay != null ? 'einmal pro Woche Rindersteak' : '') : P.diet, mag_nicht: P.avoid || undefined },
       ziele_aus_der_app: { koerpergewicht_kg: T.w, kalorien: T.kcal, eiweiss_g: T.protein, eiweiss_pro_mahlzeit_g: T.perMeal, fett_g: T.fat, kohlenhydrate_g: T.carbs },
-      plaene: S.training.plans.filter(p => p.id !== 'home').map(p => ({ id: p.id, name: p.name, minuten: p.minutes, uebungen: p.items.map(it => Object.assign({ supersatz: it.ss || undefined, optional: it.optional || undefined }, exOut(it.ex))) })),
+      plaene: S.training.plans.filter(p => p.id !== 'home').map(p => ({ id: p.id, name: p.name, minuten: p.minutes, uebungen: p.items.map(it => Object.assign({ supersatz: (S.coach || {}).ss && it.ss || undefined, optional: it.optional || undefined }, exOut(it.ex), it.sets ? { saetze: it.sets } : {})) })),
       katalog: entries(S).filter(c => !inPlans(S).has(c.id)).map(c => ({ id: c.id, name: c.name, art: KIND_NAME[c.kind], muskeln: c.muscles.p.map(k => MUSCLE_NAME[k]) })),
       saetze_pro_muskel_und_woche: volume(S, today).map(m => ({ muskel: m.l, geplant: m.planned, letzte_7_tage: m.done })),
       trainings_letzte_8_wochen: sessions,
@@ -813,7 +1142,7 @@
     if (c.t === 'entfernen') { const i = pl.items.findIndex(it => it.ex === c.from); return i >= 0 && !!planRemove(S, c.plan, i); }
     const x = S.training.exercises[c.ex]; if (!x) return false;
     if (c.t === 'wdh') { x.repMin = c.min; x.repMax = c.max; return true; }
-    if (c.t === 'saetze') { x.sets = c.n; return true; }
+    if (c.t === 'saetze') { x.sets = c.n; S.training.plans.forEach(p => p.items.forEach(it => { if (it.ex === c.ex) delete it.sets; })); return true; }
     if (c.t === 'pause') { x.rest = c.s; return true; }
     return false;
   }
@@ -919,7 +1248,7 @@
   }
 
   const api = { MUSCLES, MUSCLE_NAME, POSTURE, VOL, musclesOf, kindOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
-    planAdd, planReplace, planRemove, planMove, inPlans, tune, exHistory, summary, liveRecord, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, weightTrend,
+    planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

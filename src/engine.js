@@ -381,17 +381,36 @@
   function lastEntry(S, exId) {
     for (const s of sessionsSorted(S)) {
       const e = s.entries.find(x => x.ex === exId && x.sets.some(st => st.done));
-      if (e) return { date: s.date, sets: e.sets.filter(st => st.done), imported: !!s.imported, rir: e.rir == null ? null : +e.rir, res: e.res == null ? null : +e.res };
+      if (e) return { date: s.date, sets: e.sets.filter(st => st.done), imported: !!s.imported, rir: e.rir == null ? null : +e.rir, res: e.res == null ? null : +e.res, pain: !!e.pain };
     }
     return null;
   }
   const roundTo = (x, step) => Math.round(x / step) * step;
+  // Weight grid: quarter kilos only where the step needs them (1.25 kg), otherwise halves
+  const gridOf = inc => (inc * 2) % 1 ? 0.25 : 0.5;
+  // Machines that take weight off (assisted pull-ups and dips): less is harder (2.30)
+  const ASSIST = ['g_dips_ass', 'g_pullup_ass'];
+  const isAssist = ex => !!(ex && (ex.assist || ASSIST.includes(ex.id)));
+  // Weight one or more steps harder (n > 0) or easier (n < 0); null where the equipment ends
+  function stepKg(ex, kg, n) {
+    if (!(ex.inc > 0)) return null;
+    const v = roundTo(kg + (isAssist(ex) ? -n : n) * ex.inc, gridOf(ex.inc));
+    return v < 0 || (!isAssist(ex) && v <= 0) || (ex.max && v > ex.max) ? null : v;
+  }
+  // Repetitions to expect at another weight (Epley). Assisted machines count body weight minus assistance.
+  function repsAt(ex, reps, from, to, body) {
+    const load = kg => isAssist(ex) ? Math.max(5, (body || 75) - kg) : kg;
+    const a = load(from), b = load(to);
+    return a > 0 && b > 0 ? 30 * (a / b * (1 + reps / 30) - 1) : reps;
+  }
+  const bodyKg = S => { const L = (S.training.bodyweight || []).slice().sort((a, b) => a.date < b.date ? -1 : 1); return L.length ? +L[L.length - 1].kg : 75; };
+  const kgWord = v => fmtNum(v, 2) + ' kg';
   function suggestion(S, ex) {
     const last = lastEntry(S, ex.id);
     const time = ex.type === 'time';
     if (!last) return { kg: ex.max ? Math.min(ex.start, ex.max) : ex.start, reps: ex.repMin, state: 'start', why: ex.estimate ? 'Startgewicht geschätzt. Wähle es so, dass ' + ex.repMax + ' saubere Wiederholungen gerade noch gehen.' : (time ? 'Starte mit ' + ex.repMin + ' Sekunden.' : 'Startwert') };
-    const sets = last.sets;
-    const kg = Math.max(...sets.map(s => +s.kg || 0));
+    const sets = last.sets, assist = isAssist(ex);
+    const kg = (assist ? Math.min : Math.max)(...sets.map(s => +s.kg || 0));
     const reps = sets.map(s => +s.reps || 0);
     const enough = sets.length >= Math.min(ex.sets, 3) || sets.length >= ex.sets;
     const allTop = enough && reps.every(r => r >= ex.repMax);
@@ -403,10 +422,16 @@
       return { kg: 0, reps: Math.min(Math.max(...reps) + plus, ex.repMax), state: plus > 5 ? 'up' : 'same', why: plus > 5 ? 'Letztes Mal wären noch ' + last.res + ' s mehr gegangen. Jetzt ' + plus + ' Sekunden länger anpeilen.' : '5 Sekunden mehr als beim letzten Mal anpeilen.' };
     }
     if (allTop && ex.inc > 0 && ex.max && kg + ex.inc > ex.max) return { kg: ex.max, reps: ex.repMax + 2, state: 'up', why: 'Mehr Gewicht geben deine Hanteln nicht her. Jetzt ' + (ex.repMax + 2) + ' Wiederholungen anpeilen oder 3 Sekunden langsam ablassen.' };
-    if (allTop && ex.inc > 0) { const n = roundTo(kg + ex.inc, ex.inc < 1 ? 0.25 : 0.5); return { kg: n, reps: ex.repMin, state: 'up', why: 'Letztes Mal alle Sätze mit ' + ex.repMax + ' Wdh. Jetzt die nächste Stufe.' }; }
+    const n = stepKg(ex, kg, 1);
+    if (allTop && n != null) {
+      // Light weights with a coarse step (10 to 12.5 kg is a quarter more): repetitions first, then the weight (2.30)
+      const low = Math.min(...reps), there = repsAt(ex, low + (last.rir == null ? 1 : Math.min(5, last.rir)), kg, n, bodyKg(S)) - 1;
+      if (kg > 0 && low < 30 && there < ex.repMin * 0.7) return { kg, reps: low + 2, state: 'reps', why: 'Der nächste Schritt auf ' + kgWord(n) + ' ist groß. Erst mehr Wiederholungen mit ' + kgWord(kg) + ', dann wechseln.' };
+      return { kg: n, reps: ex.repMin, state: 'up', why: 'Letztes Mal alle Sätze mit ' + ex.repMax + ' Wdh. ' + (assist ? 'Jetzt eine Stufe weniger Unterstützung.' : 'Jetzt die nächste Stufe.') };
+    }
     if (allTop) return { kg, reps: ex.repMax + 2, state: 'up', why: 'Alle Sätze geschafft. Mehr Wiederholungen oder eine schwerere Variante.' };
     // Reserve noted in the session (2.17): four or more repetitions left means the weight was too light
-    if (!anyLow && last.rir != null && last.rir >= 4 && ex.inc > 0 && !(ex.max && kg + ex.inc > ex.max)) { const n = roundTo(kg + ex.inc, ex.inc < 1 ? 0.25 : 0.5); return { kg: n, reps: ex.repMin, state: 'up', why: 'Letztes Mal noch 4 oder mehr Wiederholungen Reserve. Jetzt eine Stufe schwerer.' }; }
+    if (!anyLow && last.rir != null && last.rir >= 4 && n != null) return { kg: n, reps: ex.repMin, state: 'up', why: 'Letztes Mal noch 4 oder mehr Wiederholungen Reserve. Jetzt eine Stufe ' + (assist ? 'weniger Unterstützung.' : 'schwerer.') };
     if (anyLow) return { kg, reps: ex.repMin, state: 'hold', why: 'Gewicht halten, bis alle Sätze mindestens ' + ex.repMin + ' Wdh. schaffen.' };
     return { kg, reps: Math.min(Math.min(...reps) + 1, ex.repMax), state: 'same', why: 'Gleiches Gewicht, je Satz eine Wiederholung mehr anpeilen.' };
   }
@@ -437,10 +462,15 @@
       routine: S.training.routineLog.filter(r => (r.id === 'haltung' || r.id === 'dehnen') && inW(r.date)).length
     };
   }
+  // Plans that take turns: all of them except the home workout, empty ones and plans kept apart (p.extra, 2.30)
+  function rotation(S) {
+    const all = S.training.plans.filter(p => p.id !== 'home' && p.items.length), r = all.filter(p => !p.extra);
+    return r.length ? r : all.slice(0, 1);
+  }
   function nextPlan(S) {
-    const real = sessionsSorted(S).filter(s => !s.imported && (s.plan === 'A' || s.plan === 'B'));
-    if (!real.length) return 'A';
-    return real[0].plan === 'A' ? 'B' : 'A';
+    const ids = rotation(S).map(p => p.id);
+    const real = sessionsSorted(S).filter(s => !s.imported && ids.includes(s.plan));
+    return real.length ? ids[(ids.indexOf(real[0].plan) + 1) % ids.length] : ids[0];
   }
 
   // ---------- Grooming ----------
@@ -483,7 +513,7 @@
 
   const api = { iso, parse, today, addDays, diffDays, weekday, weekStart, WD, WD_LONG, MON, fmtLong, fmtShort, fmtDate, fmtRel, isoWeek, fmtNum, hash,
     WMO, dayWeather, context, OCC, defaultOccasion, suggest, swapOptions, applyChoice, fromIds, outfitIds, keyOf, goodCombos, pool, combos, scoreCombo, setCurated, rankShoes,
-    lastEntry, suggestion, e1rm, sessionStats, series, weekCounts, nextPlan, sessionsSorted,
+    lastEntry, suggestion, isAssist, stepKg, repsAt, bodyKg, e1rm, sessionStats, series, weekCounts, rotation, nextPlan, sessionsSorted,
     initGrooming, due, dueList, dailyTasks, everyText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Engine = api;

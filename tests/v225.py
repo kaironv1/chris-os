@@ -269,4 +269,5 @@ async def main():
         await vault_part(p)
     print('v225: alles grün')
 
-asyncio.run(main())
+if __name__ == '__main__':
+    asyncio.run(main())
