@@ -1,6 +1,7 @@
 // Trainer (2.17): Muskeln und Gerätearten, Studio-Katalog, Plan bearbeiten, Satzvolumen, Varianten, Trainer-
 // Vorschläge, Ernährungsziele, Wochenplan, Einkaufsliste, Vorbereiten, KI-Kontext (nur Trainingsdaten), KI-Antwort
-// lesen und übernehmen, Import aus Text. Testdaten aus tests/fixtures, Trainings erfunden.
+// lesen und übernehmen, Import aus Text, Schwerpunkt Haltung und Muskelaufbau (2.31). Testdaten aus tests/fixtures,
+// Trainings erfunden.
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -152,7 +153,7 @@ sess(S, '2026-11-28', [{ ex: 'legpress', sets: set(80, 10), rir: 2, pain: true }
 sess(S, '2026-09-01', [{ ex: 'legpress', sets: set(70, 10) }]);
 let C = G.aiContext(S, TODAY, {});
 const txt = JSON.stringify(C);
-eq(Object.keys(C), ['zweck', 'profil', 'ziele_aus_der_app', 'plaene', 'katalog', 'saetze_pro_muskel_und_woche', 'trainings_letzte_8_wochen', 'koerpergewicht', 'laeufe_letzte_4_wochen']);
+eq(Object.keys(C), ['zweck', 'schwerpunkt', 'profil', 'ziele_aus_der_app', 'plaene', 'katalog', 'saetze_pro_muskel_und_woche', 'trainings_letzte_8_wochen', 'koerpergewicht', 'laeufe_letzte_4_wochen']);
 for (const bad of ['kopf', 'Alex', 'Musterstadt', '1990', 'wardrobe', 'vault', 'health', 'Allergie', S.profile.name]) ok(!txt.includes(bad), 'nicht im Kontext: ' + bad);
 eq(C.trainings_letzte_8_wochen.length, 1); eq(C.trainings_letzte_8_wochen[0].uebungen[0].zwickt, true);
 ok(C.plaene.length === 2 && C.plaene[0].uebungen[0].id === 'legpress' && C.katalog.every(k => !G.inPlans(S).has(k.id)));
@@ -423,5 +424,65 @@ G.ensure(S, 'g_landpress');
 S.training.sessions = [{ id: 'z1', date: '2026-11-28', plan: 'frei', name: 'Freies Training', secs: 1800, entries: [{ ex: 'legpress', sets: set(109, 10) }] }, { id: 'z2', date: '2026-11-30', plan: 'frei', name: 'Freies Training', secs: 1800, entries: [{ ex: 'legpress', sets: set(109, 10) }, { ex: 'g_landpress', sets: set(10, 10) }] }];
 sm = G.summary(S, 'z2'); eq([sm.tried, sm.prev, sm.first], [['g_landpress'], null, false]);
 eq(sm.next.id, 'A');
+
+// 24. Schwerpunkt Haltung und Muskelaufbau (2.31): eine Definition für Zeitwahl, Varianten, Vorschläge und KI
+S = state(); const X3 = S.training.exercises, near = (a, b, m) => ok(Math.abs(a - b) < 0.006, m + ': ' + a);
+eq(['cablerow', 'chestpress', 'latpull'].map(id => G.focusOf(X3[id])), ['haltung', 'aufbau', 'beides']);
+eq(G.split(S, [['cablerow', 3], ['chestpress', 2], ['latpull', 3], ['gibtsnicht', 5], ['legpress', 0]]), { h: 4.5, a: 3.5, share: 4.5 / 8 }, '„beides“ zählt halb und halb, Unbekanntes nicht');
+eq(G.split(S, []).share, null);
+eq([0.3, 0.55, 0.7, 0.71, null].map(G.focusState), ['haltung', 'passt', 'passt', 'aufbau', '']);
+// Eigene Übungen: ohne eigene Wahl entscheidet der Muskel, auch bei alten mit der früheren Vorgabe „Aufbau“
+const own = o => X3[G.customExercise(S, Object.assign({ name: 'Eigenes Gerät' }, o))];
+eq([own({ group: 'Oberer Rücken' }), own({ group: 'Brust' }), own({ group: 'Beine' }), own({ group: 'Oberer Rücken', focus: 'aufbau' }), own({ group: 'Brust', focus: 'beides' })].map(G.focusOf), ['haltung', 'aufbau', 'aufbau', 'aufbau', 'beides']);
+eq([G.focusOf({ custom: true, focus: 'aufbau', muscles: { p: ['ruecken'], s: [] } }), G.focusOf({ custom: true, focus: 'aufbau', focusSet: true, muscles: { p: ['ruecken'], s: [] } }), G.focusOf({ focus: 'aufbau', group: 'Rumpf', name: 'Bauchmaschine' })], ['haltung', 'aufbau', 'aufbau'], 'alte Vorgabe zählt nur bei eigenen Übungen nicht');
+// Geplant ohne Optionales, geschafft in vier Wochen
+let bl = G.balance(S, TODAY); eq([bl.plan.h, bl.plan.a, bl.done.share, bl.done.n], [25, 19, null, 0]);
+sess(S, '2026-11-28', [{ ex: 'cablerow', sets: set(40, 10, 3) }, { ex: 'chestpress', sets: [{ kg: 40, reps: 10, done: true }, { kg: 40, reps: 0, done: true }] }]); sess(S, '2026-11-03', [{ ex: 'legpress', sets: set(80, 10, 4) }]); sess(S, '2026-11-02', [{ ex: 'legpress', sets: set(80, 10, 4) }]);
+bl = G.balance(S, TODAY); eq([bl.done.h, bl.done.a, bl.done.n], [3, 5, 2], '28 Tage, nur gemachte Sätze'); S.training.sessions = [];
+// Zeitwahl: nie weiter weg von der Haltung als der Plan selbst, sonst mindestens 55 %; der Aufbau verschwindet nicht
+for (const id of ['A', 'B']) {
+  const p = S.training.plans.find(x => x.id === id), whole = G.split(S, p.items.map(it => [it.ex, G.setsOf(S, it)])).share;
+  for (let min = 20; min <= 120; min += 5) {
+    const f = G.fit(S, noSs(p), min, { plan: id, pace: 1 }), q = G.split(S, f.items.map(it => [it.ex, it.sets]));
+    assert.ok(q.share >= Math.min(whole, G.FOCUS.low) - 1e-9, 'Haltung bleibt: ' + [id, min, q.share, whole]);
+    assert.ok(q.a >= 1.5 && (min < 30 || q.share <= 0.72), 'Aufbau bleibt: ' + [id, min, q.share]);
+    if (f.more.length && whole < G.FOCUS.low) assert.ok(q.share > whole, 'mehr Zeit zuerst für die Haltung: ' + [id, min]);
+  }
+  n++;
+}
+ft = G.fit(S, noSs(PA2), 60, { plan: 'A', pace: 1 }); ok(!ft.dropped.length && ft.more.length && ft.more.every(id => G.focusOf(X3[id]) === 'haltung'), 'passt der Plan, bleibt er ganz, die zusätzlichen Sätze gehen in die Haltung');
+// Varianten: die Haltungsmuskeln bleiben im Plan, eine Haltungsübung wird keine reine Aufbau-Übung
+for (let w = 0; w < 10; w++) for (const id of ['cablerow', 'rdl', 'facepull', 'pallof', 'hipthrust', 'latpull', 'revfly', 'backext', 'plank']) {
+  const need = G.musclesOf(X3[id]).p.filter(k => G.POSTURE.includes(k));
+  G.alternatives(S, id, { today: E.addDays(TODAY, w * 7) }).slice(0, 3).forEach(c => assert.ok(need.every(k => c.muscles.p.includes(k) || c.muscles.s.includes(k)) && !(G.focusOf(X3[id]) === 'haltung' && c.focus === 'aufbau'), id + ' durch ' + c.name));
+} n++;
+// Vorschläge: zuerst die Haltung, dann der Aufbau; der kleinste Schritt zuerst; alles lässt sich zurücknehmen
+const focTips = () => G.tips(S, TODAY, {}).filter(t => t.kind === 'focus' || t.kind === 'vol'), plansNow = () => JSON.stringify([S.training.plans, S.training.exercises.pallof.sets]);
+eq(focTips().map(t => t.id), ['vol:ruecken_u', 'vol:brust'], 'Haltung vor Aufbau');
+let ft1 = focTips()[0]; eq([ft1.alt, ft1.plan], ['g_backext_m', 'A'], 'in den Plan, der den Muskel noch nicht trainiert'); ok(/für die Haltung/.test(ft1.title) && /etwa \d+ Minuten mehr/.test(ft1.text), ft1.text);
+let snap3 = plansNow(), back = G.applyFill(S, ft1); eq(PA2 && S.training.plans[0].items.slice(-1)[0].ex, 'g_backext_m'); back(); eq(plansNow(), snap3, 'zurückgenommen');
+G.applyFill(S, ft1); ft1 = focTips()[0]; eq([ft1.id, ft1.more && ft1.more.ex], ['vol:rumpf', 'pallof'], 'ein Satz mehr reicht'); snap3 = plansNow(); back = G.applyFill(S, ft1); eq(X3.pallof.sets, 3); back(); eq(plansNow(), snap3);
+// Schiefe Pläne: Wer den Vorschlägen folgt, landet im Gleichgewicht
+const follow = () => { let k = 0; for (; k < 25; k++) { const t = focTips()[0]; if (!t) break; assert.ok(G.applyFill(S, t), 'nicht übernommen: ' + t.id); } return k; };
+for (const [what, cut] of [['ohne Haltung', x => G.focusOf(x) !== 'haltung'], ['nur Haltung', x => G.focusOf(x) === 'haltung'], ['ohne Rumpf', x => G.musclesOf(x).p[0] !== 'rumpf']]) {
+  S = state(); S.training.plans.forEach(p => { if (p.id !== 'home') p.items = p.items.filter(it => cut(S.training.exercises[it.ex])); });
+  const t0 = focTips()[0], st0 = G.focusState(G.balance(S, TODAY).plan.share); if (st0 !== 'passt') eq(t0.id, 'focus:' + st0, what);
+  const k = follow(), end = G.balance(S, TODAY).plan.share; ok(k < 25 && G.focusState(end) === 'passt' && !focTips().length, what + ': nach ' + k + ' Schritten ' + end);
+}
+S = state(); S.training.plans.forEach(p => { p.items = p.items.filter(it => G.musclesOf(S.training.exercises[it.ex]).p[0] !== 'rumpf'); }); eq(G.volume(S, TODAY).find(m => m.k === 'rumpf').planned, 0, 'fehlt ein Haltungsmuskel ganz, steht er trotzdem in der Liste');
+// Zu langer Plan: Tausch statt noch einer Übung, die neue ist nicht optional
+S = state(); S.training.plans[0].items.push({ ex: 'legext' }, { ex: 'dbbench' }, { ex: 'dblatraise' }, { ex: 'dbcurl' });
+ft1 = focTips()[0]; eq([ft1.id, !!ft1.out, ft1.plan], ['focus:haltung', true, 'A']); const long0 = S.training.plans[0].items.length; ok(/statt/.test(ft1.text), ft1.text);
+back = G.applyFill(S, ft1); const inIt = S.training.plans[0].items.find(it => it.ex === ft1.alt); ok(inIt && !inIt.optional && S.training.plans[0].items.length === long0 && !S.training.plans[0].items.some(it => it.ex === ft1.out.ex)); back(); ok(S.training.plans[0].items.some(it => it.ex === ft1.out.ex));
+S.coach.declined['focus:haltung'] = TODAY; ok(!focTips().some(t => t.kind === 'focus'), 'abgelehnt bleibt weg');
+// Zwicken geht weiter vor
+S = state(); sess(S, '2026-11-28', [{ ex: 'cablerow', sets: set(40, 10), pain: true }]); eq(G.tips(S, TODAY, {}).map(t => t.kind).slice(0, 2), ['pain', 'vol'], 'erst Gesundheit, dann der Schwerpunkt');
+// Vorlagen und KI
+S = state(); for (const k of ['ganz', 'unter', 'haltung', 'kurz']) { const t = G.planNew(S, { from: 'tpl:' + k, extra: true }), v = G.split(S, t.items.map(it => [it.ex, G.setsOf(S, it)])).share; assert.ok(v >= 0.5, k + ' ' + v); G.planDelete(S, t.id); } n++;
+cx = G.aiContext(S, TODAY, {}); eq([cx.schwerpunkt.haltung_geplant_prozent, cx.schwerpunkt.haltung_letzte_4_wochen_prozent, cx.schwerpunkt.haltungsmuskeln.length], [57, null, 5]);
+ok(/Haltung/.test(cx.zweck) && /Muskelaufbau/.test(cx.zweck) && cx.plaene[0].uebungen.every(u => /Haltung|Aufbau/.test(u.ziel)) && cx.katalog.every(u => /Haltung|Aufbau/.test(u.ziel)));
+ok(/Haltung \(60 %\)/.test(G.aiSystem()) && /Muskelaufbau \(40 %\)/.test(G.aiSystem()) && /55 und 70 %/.test(G.aiSystem()));
+snap3 = JSON.stringify(S.training); near(G.shareAfter(S, { t: 'ersetzen', plan: 'A', from: 'cablerow', to: 'g_pecdeck' }, TODAY), 22 / 44, 'Rudern gegen Butterfly'); near(G.shareAfter(S, { t: 'saetze', ex: 'facepull', n: 5 }, TODAY), 27 / 46, 'zwei Sätze mehr'); eq(G.shareAfter(S, { t: 'entfernen', plan: 'A', from: 'gibtsnicht' }, TODAY), null);
+eq(JSON.stringify(S.training), snap3, 'nur gerechnet, nichts geändert');
 
 console.log('gym_test: ' + n + ' Prüfungen grün');

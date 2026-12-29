@@ -80,7 +80,7 @@
       <label class="field full"><span>Gerät oder Ort</span><input name="where" placeholder="z. B. Gerätenummer oder Kabelzug unten"></label>
       <label class="field"><span>Muskel</span><select name="group">${GY.GROUP_OPTS.map(([g]) => `<option>${esc(g)}</option>`).join('')}</select></label>
       <label class="field"><span>Art</span><select name="kind">${Object.entries(GY.KIND_NAME).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
-      <label class="field"><span>Ziel</span><select name="focus"><option value="aufbau">Aufbau</option><option value="haltung">Haltung</option><option value="beides">Beides</option></select></label>
+      <label class="field"><span>Zählt für</span><select name="focus"><option value="">Automatisch, nach Muskel</option><option value="haltung">Haltung</option><option value="aufbau">Aufbau</option><option value="beides">Beides</option></select></label>
       <label class="field"><span>Gewicht</span><select name="unit"><option value="kg">kg</option><option value="kg je Hand">kg je Hand</option></select></label>
       <label class="field"><span>Sätze</span><input name="sets" type="number" min="1" max="8" value="3"></label>
       <label class="field"><span>Pause in Sekunden</span><input name="rest" type="number" min="15" max="600" step="15" value="90"></label>
@@ -181,8 +181,9 @@
   function viewTrainer() {
     const t = E.today(), co = coach(), P = GY.profile(S);
     const tips = GY.tips(S, t, coachCtx());
-    const profLine = [P.goal === 'halten' ? 'Muskeln halten' : 'Gesund Masse aufbauen', (S.settings.goals || {}).gym + '× Gym pro Woche', 'Training ' + P.trainTime, P.diet === 'vegetarisch' ? 'überwiegend vegetarisch' : P.diet].join(', ');
-    return `<p class="lead" style="margin-bottom:14px">Dein Trainer plant nach dem aktuellen Stand der Trainingswissenschaft: genug harte Sätze pro Muskel, nah an der Grenze, Schritt für Schritt schwerer, mit Abwechslung, wenn es stockt. Was er vorschlägt, entscheidest du.</p>
+    const profLine = [P.goal === 'halten' ? 'Haltung, Muskeln halten' : 'Haltung und Muskelaufbau', (S.settings.goals || {}).gym + '× Gym pro Woche', 'Training ' + P.trainTime, P.diet === 'vegetarisch' ? 'überwiegend vegetarisch' : P.diet].join(', ');
+    return `<p class="lead" style="margin-bottom:14px">Dein Trainer plant nach dem aktuellen Stand der Forschung: genug harte Sätze pro Muskel, nah an der Grenze und Schritt für Schritt schwerer. Was er vorschlägt, entscheidest du.</p>
+      ${focusPanel(t, tips)}
       <div class="panel-quiet row wrap" style="margin-bottom:18px;gap:10px"><div class="grow small"><b>Dein Profil:</b> ${esc(profLine)}.</div><button class="btn sm quiet" data-a="coach.profile">${ic('edit')}Ändern</button></div>
       <div class="two-col">
         <div>${tipsPanel(tips)}${volumePanel(t)}</div>
@@ -194,23 +195,39 @@
         <p class="small ink2" style="margin-bottom:10px">Die Studio-App hat keinen Export. Schick mir Bildschirmfotos deines Trainingsprotokolls im Chat, dann mache ich daraus eine Liste zum Einlesen. Oder tipp sie selbst: eine Zeile je Übung, zum Beispiel „20.11.2026; Beinpresse; 80 kg; 10, 10, 9“.</p>
         <button class="btn sm quiet" data-a="imp.open">${ic('upload')}Verlauf einlesen</button></div>`;
   }
+  // ---------- Focus: posture and growth (2.31) ----------
+  // One bar for the plans, one for the last four weeks, both against the goal of 60 % for posture
+  const pct0 = v => Math.round(v * 100) + ' %', setsN = n => n0(n) + (n === 1 ? ' Satz' : ' Sätze');
+  function focusPanel(t, tips) {
+    const B = GY.balance(S, t), st = GY.focusState(B.plan.share); if (!st) return '';
+    const help = tips.some(x => x.id === 'focus:' + st) ? ' Was hilft, steht unter „Vorschläge“.' : ' Mehr Sätze gibst du unter Gym-Plan, „Plan bearbeiten“.';
+    const say = { passt: 'Deine Pläne treffen das Ziel: rund 60 % der Sätze für die Haltung, 40 % für den Muskelaufbau. Vorschläge, Varianten, Zeitwahl und KI richten sich danach.',
+      haltung: 'Die Haltung kommt in deinen Plänen zu kurz. Ziel sind rund 60 % der Sätze.' + help, aufbau: 'Der Muskelaufbau kommt in deinen Plänen zu kurz. Ziel sind rund 40 % der Sätze.' + help }[st];
+    const L = [['Geplant pro Woche', B.plan]]; if (B.done.share != null) L.push(['Letzte 4 Wochen, ' + B.done.n + (B.done.n === 1 ? ' Training' : ' Trainings'), B.done]);
+    const rows = L.map(([l, o]) => `<div class="foc-row"><span>${esc(l)}</span><b class="num">${pct0(o.share)} Haltung</b><div class="foc-bar" role="img" title="${setsN(o.h)} für die Haltung, ${n0(o.a)} für den Aufbau" aria-label="${esc(l)}: ${pct0(o.share)} Haltung, ${pct0(1 - o.share)} Aufbau, Ziel ${pct0(GY.FOCUS.goal)} Haltung"><div class="foc-fill">${o.h ? `<i class="foc-h" style="flex:${o.h}"></i>` : ''}${o.a ? `<i class="foc-a" style="flex:${o.a}"></i>` : ''}</div><span class="foc-goal" style="left:${GY.FOCUS.goal * 100}%"></span></div></div>`).join('');
+    return `<section class="panel foc-panel" id="coach-focus"><div class="sec-head"><h2 class="sec-title">Haltung und Muskelaufbau</h2><span class="sec-meta">${st === 'passt' ? 'passt' : 'anpassen'}</span></div>
+      <p class="small ink2">${say}</p>
+      <div class="foc">${rows}</div>
+      <div class="legend"><span><span class="sw" style="background:var(--c2)"></span>Haltung</span><span><span class="sw" style="background:var(--c1)"></span>Aufbau</span><span><span class="foc-key"></span>Ziel 60 %</span></div>
+      ${tableHtml(['Zeitraum', 'Haltung', 'Aufbau', 'Anteil Haltung'], L.map(([l, o]) => [l, setsN(o.h), setsN(o.a), pct0(o.share)]))}</section>`;
+  }
   function tipsPanel(tips) {
     const body = tips.length ? `<ul class="tips">${tips.map(tp => {
       const acts = [];
       if ((tp.kind === 'var' || tp.kind === 'stall' || tp.kind === 'pain') && tp.alt) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${esc(exName(tp.alt))} übernehmen</button>`, `<button class="btn sm ghost" data-a="coach.other" data-id="${esc(tp.id)}">Andere Variante</button>`);
-      else if (tp.kind === 'vol' && tp.alt) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${esc(exName(tp.alt))} hinzufügen</button>`);
+      else if ((tp.kind === 'vol' || tp.kind === 'focus') && (tp.more || tp.alt)) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${tp.more ? 'Einen Satz mehr' : tp.out ? 'Tauschen' : esc(exName(tp.alt)) + ' hinzufügen'}</button>`);
       else if (tp.kind === 'reps') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Auf 10 bis 15 stellen</button>`);
       else if (tp.kind === 'deload') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Nächste Woche leicht</button>`);
       else if (tp.kind === 'ai') acts.push(`<button class="btn sm" data-a="ai.quick" data-k="plan">Plan prüfen lassen</button>`);
       else if (tp.id === 'weigh') acts.push(`<button class="btn sm" data-a="weight.open">${ic('plus')}Gewicht eintragen</button>`);
       acts.push(`<button class="btn sm ghost" data-a="coach.decline" data-id="${esc(tp.id)}">${tp.kind === 'data' || tp.kind === 'food' || tp.kind === 'rir' ? 'Verstanden' : 'Nein danke'}</button>`);
       return `<li class="ctip ctip-${tp.kind}"><div class="ctip-t">${esc(tp.title)}</div><p class="small ink2">${esc(tp.text)}</p><div class="row wrap" style="gap:6px;margin-top:8px">${acts.join('')}</div></li>`;
-    }).join('')}</ul>` : `<p class="small ink2">Gerade nichts zu ändern. Trainier weiter wie geplant; ich melde mich, wenn eine Übung stockt, ein Muskel zu wenig bekommt oder eine neue Variante ansteht.</p>`;
+    }).join('')}</ul>` : `<p class="small ink2">Gerade nichts zu ändern. Trainier weiter wie geplant; ich melde mich, wenn Haltung oder Aufbau zu kurz kommen, eine Übung stockt oder eine neue Variante ansteht.</p>`;
     return `<div class="panel" id="coach-tips"><div class="sec-head"><h2 class="sec-title">Vorschläge</h2><span class="sec-meta">${tips.length ? tips.length + ' offen' : 'alles gut'}</span></div>${body}</div>`;
   }
   function volumePanel(t) {
-    const v = GY.volume(S, t).filter(m => m.k !== 'adduktor' || m.planned >= 6);
-    if (!v.length) return '';
+    const v = GY.volume(S, t).filter(m => m.k !== 'adduktor' || m.planned >= 6).sort((a, b) => b.posture - a.posture); // what carries the posture on top (2.31)
+    if (!v.some(m => m.planned || m.done)) return '';
     const max = Math.max(22, ...v.map(m => Math.max(m.planned, m.done)));
     const pct = x => Math.min(100, x / max * 100);
     const st = { wenig: 'wenig', mittel: 'mittel', gut: 'gut', viel: 'viel' };
@@ -225,11 +242,12 @@
     const recent = S.training.sessions.filter(s => s.date >= E.addDays(t, -21));
     const rirN = recent.reduce((n, s) => n + s.entries.filter(e => e.rir != null || e.res != null).length, 0), allN = recent.reduce((n, s) => n + s.entries.length, 0);
     const est = S.training.plans.flatMap(p => p.items.map(it => exById(it.ex))).filter(x => x && x.estimate && x.type !== 'time' && !GY.history(S, x.id).length);
-    const prot = coachCtx().proteinAvg;
-    const row = (ok, title, text) => `<li class="${ok ? 'done' : ''}"><span class="check" aria-hidden="true" style="box-shadow:${ok ? 'none' : ''}">${ok ? ic('check') : ''}</span><div class="check-body"><div class="check-name">${esc(title)}</div><div class="check-meta">${esc(text)}</div></div></li>`;
+    const prot = coachCtx().proteinAvg, rtGoal = (S.settings.goals || {}).routine || 0, rt = E.weekCounts(S, t).routine, hr = (S.training.routines || {}).haltung;
+    const row = (ok, title, text) => `<li class="${ok ? 'done' : ''}"><span class="check${ok ? ' on' : ''}" aria-hidden="true">${ok ? ic('check') : ''}</span><div class="check-body"><div class="check-name">${esc(title)}</div><div class="check-meta">${esc(text)}</div></div></li>`;
     return `<div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:8px">Was ich regelmäßig von dir brauche</h2><ul class="checklist">
       ${row(recent.length > 0, 'Jedes Training: Gewicht und Wiederholungen', 'Satz für Satz abhaken; daraus kommt der Vorschlag fürs nächste Mal.')}
       ${row(allN > 0 && rirN >= allN * 0.5, 'Jedes Training: Reserve nach jedem Satz', 'Wie viele Wiederholungen noch gegangen wären, 0 bis 4; bei Planks, wie viele Sekunden länger. Zeigt, ob du nah genug an die Grenze gehst.')}
+      ${rtGoal ? row(rt >= rtGoal, rtGoal + '× pro Woche: Haltungsroutine oder Dehnen', 'Diese Woche ' + rt + ' von ' + rtGoal + '.' + (hr ? ' Die Haltungsroutine dauert ' + hr.minutes + ' Minuten und steht unter Gym-Plan, „Zwischendurch“.' : '')) : ''}
       ${row(bw && E.diffDays(bw.date, t) <= 8, 'Einmal pro Woche: Körpergewicht', bw ? 'Zuletzt ' + n0(bw.kg) + ' kg am ' + E.fmtDate(bw.date) + '. Morgens nach dem Aufstehen, gleicher Wochentag.' : 'Morgens nach dem Aufstehen, gleicher Wochentag.')}
       ${row(prot != null, 'Täglich grob: Eiweiß', prot != null ? 'Zuletzt im Schnitt ' + Math.round(prot) + ' g am Tag.' : 'Unter Ernährung eintragen oder schätzen; reicht ungefähr.')}
       ${row(!recent.some(s => s.entries.some(e => e.pain)), 'Wenn etwas zwickt: „Zwickt“ antippen', 'Dann schlage ich eine schonendere Variante vor.')}
@@ -278,6 +296,7 @@
 
   // ---------- Knowledge ----------
   const SRC = {
+    posture: ['Warneke u. a. 2024, Kräftigen oder Dehnen für die Haltung', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11150224/'],
     load: ['Schoenfeld u. a. 2017, Metaanalyse leichte gegen schwere Lasten', 'https://pubmed.ncbi.nlm.nih.gov/28834797/'],
     rir: ['Robinson u. a. 2024, Nähe zum Muskelversagen', 'https://doi.org/10.1007/s40279-024-02069-2'],
     vol: ['Pelland u. a. 2024, Satzvolumen und Häufigkeit', 'https://sportrxiv.org/index.php/server/preprint/download/460/967/908'],
@@ -289,13 +308,14 @@
   const src = k => `<a class="src" href="${SRC[k][1]}" target="_blank" rel="noopener">${esc(SRC[k][0])}</a>`;
   function knowPanel() {
     const Q = [
+      ['Wie verbessert Training die Haltung?', `Vor allem durch Kraft. In einer Auswertung von 23 Studien verbesserte gezieltes Kräftigen die Haltung von Brust- und Halswirbelsäule deutlich, Dehnen allein nicht. Für Becken und unteren Rücken gibt es dazu erst zwei Studien, dort ist kein Effekt belegt. Deshalb gehen 60 % deiner Sätze an oberen Rücken, hintere Schulter, Gesäß, Rumpf und unteren Rücken. Dieselben Sätze bauen dort auch Muskeln auf, beide Ziele passen also gut zusammen. Dehnen hält dich beweglich. ${src('posture')}`],
       ['Sind 8 Wiederholungen noch aktuell?', `Ja, aber 8 ist keine Zauberzahl. Muskeln wachsen etwa gleich gut mit 6 bis 30 Wiederholungen, solange der Satz nah an die Grenze geht. Schwerer mit wenigen Wiederholungen macht stärker, leichter mit vielen schont die Gelenke. Praktisch: große Übungen 6 bis 12, kleine Übungen wie Seitheben oder Bizeps 10 bis 20. ${src('load')}`],
       ['Wie nah an die Grenze?', `Für Muskelaufbau 0 bis 3 Wiederholungen Reserve, also aufhören, wenn noch 1 bis 3 sauber gegangen wären. Näher an der Grenze bringt etwas mehr Wachstum, aber auch mehr Ermüdung; bei schweren Übungen wie Kreuzheben lieber 2 Reserve. ${src('rir')}`],
       ['Wie viele Sätze?', `Etwa 10 bis 20 harte Sätze pro Muskel und Woche, verteilt auf mindestens zwei Trainings. Mehr bringt etwas mehr, aber mit abnehmendem Nutzen. Bei zwei Trainings pro Woche lohnt es, Übungen zu wählen, die mehrere Muskeln treffen. ${src('vol')}`],
       ['Wie oft die KI den Plan prüfen lassen?', 'Etwa alle vier Wochen, also nach rund acht Trainings: Dann gibt es genug Einheiten, um Fortschritt oder Stillstand zu sehen, und der Plan hat Zeit zu wirken. Früher, wenn etwas zwickt, mehrere Übungen stehen, nach einer leichten Woche oder wenn sich dein Ziel oder deine Zeit ändert. Das Essen am besten jede Woche am Wochenende für die Woche danach. Die Vorschläge oben rechnet die App ohnehin nach jedem Training neu; sie erinnert dich, wenn der nächste KI-Check fällig ist.'],
       ['Was heißt Supersatz?', 'Zwei Übungen direkt hintereinander, erst danach die Pause; zum Beispiel Face Pull und Seitheben. Am besten für Muskeln, die sich nicht gegenseitig ermüden. Spart Zeit, ohne dass das Wachstum leidet. Zwischen den beiden Übungen nur kurz durchatmen (Vorgabe 20 Sekunden), dann die normale Pause. In einem vollen Studio klappt das selten, weil du zwei Geräte zugleich brauchst; deshalb sind Supersätze aus. Einschalten kannst du sie unter „Plan bearbeiten“.'],
       ['Woher kommt der Vorschlag für den nächsten Satz?', `Aus deinen Wiederholungen plus Reserve weiß die App, wie viele möglich waren. Davon zieht sie ab, was die Pause nicht zurückbringt: Nach einem Satz bis ans Limit fehlt deutlich mehr als mit 2 in Reserve. Sie lernt mit, wie schnell du ermüdest. Ziel sind 1 bis 2 Wiederholungen Reserve, im letzten Satz an Maschinen und Kabeln höchstens eine. Passt das Gewicht nicht mehr zum Bereich der Übung, ändert sie es. ${src('tired')}`],
-      ['Wenig Zeit?', `Dann zählen die großen Übungen für Beine, Rücken und Brust am meisten; schon zwei harte Sätze je Übung bringen viel. Genau so kürzt die App, wenn du unter Gym-Plan deine Zeit wählst. ${src('time')}`],
+      ['Wenig Zeit?', `Dann zählen die großen Übungen für Beine, Rücken und Brust am meisten; schon zwei harte Sätze je Übung bringen viel. Genau so kürzt die App, wenn du unter Gym-Plan deine Zeit wählst, und hält dabei Haltung und Aufbau im Gleichgewicht. ${src('time')}`],
       ['Wie lange Pause?', 'Bei großen Übungen 2 bis 3 Minuten, bei kleinen 1 bis 1½ Minuten. Längere Pausen bringen in den nächsten Sätzen mehr Wiederholungen und damit mehr Reiz. Die Pause stellst du je Übung im Training mit „Pause“ ein.'],
       ['Wie schwer steigern?', 'Doppelte Progression: Erst die Wiederholungen bis zur oberen Zahl hochziehen, dann das Gewicht um eine Stufe erhöhen und wieder unten anfangen. Genau so rechnet der Vorschlag im Training.'],
       ['Wie viel Eiweiß und wann?', `Etwa 1,6 bis 2,2 g je kg Körpergewicht am Tag, verteilt auf 3 bis 5 Mahlzeiten mit je rund 0,4 g je kg. Vegetarisch gut: Skyr, Magerquark, Hüttenkäse, Eier, Tofu, Tempeh, Seitan, Linsen und Kichererbsen. ${src('prot')} ${src('meal')}`],
@@ -330,7 +350,10 @@
     const ai = coach().ai, key = aiKey(), chat = ai.chat.slice(-6), pend = ai.pending;
     const model = ai.model || GY.AI_MODELS[0][0];
     const msgs = chat.map(m => `<div class="ai-msg ${m.role}">${m.role === 'user' ? esc(m.text) : mdLite(m.text)}</div>`).join('');
-    const changes = pend && pend.changes && pend.changes.length ? `<div class="ai-props"><h3 class="mini-h">Vorschläge zum Übernehmen</h3><ul class="tips">${pend.changes.map((c, i) => `<li class="ctip"><div class="ctip-t">${esc(changeText(c))}</div>${c.why ? `<p class="small ink2">${esc(c.why)}</p>` : ''}<div class="row wrap" style="gap:6px;margin-top:6px"><button class="btn sm" data-a="ai.apply" data-i="${i}">Übernehmen</button><button class="btn sm ghost" data-a="ai.skip" data-i="${i}">Nein danke</button></div></li>`).join('')}</ul></div>` : '';
+    // What a change does to the focus, before it is taken over (2.31)
+    const now = pend && pend.changes && pend.changes.length ? GY.balance(S, E.today()).plan.share : null;
+    const effect = c => { const v = now == null ? null : GY.shareAfter(S, c, E.today()); if (v == null || pct0(v) === pct0(now)) return ''; const bad = v < now && v < GY.FOCUS.low; return `<p class="small ${bad ? 'foc-warn' : 'muted'}">Haltung danach ${pct0(v)} statt ${pct0(now)}.${bad ? ' Das passt nicht zu deinem Schwerpunkt.' : ''}</p>`; };
+    const changes = pend && pend.changes && pend.changes.length ? `<div class="ai-props"><h3 class="mini-h">Vorschläge zum Übernehmen</h3><ul class="tips">${pend.changes.map((c, i) => `<li class="ctip"><div class="ctip-t">${esc(changeText(c))}</div>${c.why ? `<p class="small ink2">${esc(c.why)}</p>` : ''}${effect(c)}<div class="row wrap" style="gap:6px;margin-top:6px"><button class="btn sm" data-a="ai.apply" data-i="${i}">Übernehmen</button><button class="btn sm ghost" data-a="ai.skip" data-i="${i}">Nein danke</button></div></li>`).join('')}</ul></div>` : '';
     const weekP = pend && pend.week ? `<div class="note info" style="margin-top:10px">${ic('food')}<div class="grow">Die KI hat einen Wochenplan fürs Essen vorgeschlagen.</div><button class="btn sm" data-a="ai.weekUse">Als Wochenplan übernehmen</button></div>` : '';
     const sh = ai.share || {};
     const keyBox = limitedNow() ? `<p class="small muted">Zum Ändern des Schlüssels die App entsperren.</p>` : key
@@ -346,7 +369,7 @@
           ${GY_QUICK.map(([k, l]) => `<button class="chip" data-a="ai.quick" data-k="${k}">${esc(l)}</button>`).join('')}
           ${chat.length ? `<button class="btn sm ghost" data-a="ai.clear">Verlauf leeren</button>` : ''}</div></div>
       <details class="how" style="margin-top:10px"><summary>Was die KI sieht</summary>
-        <p class="how-text">Immer: dein Trainer-Profil, die Pläne mit Geräten, Sätzen, Pausen und Gewichten, den Geräte-Katalog, deine Trainings der letzten 8 Wochen mit Reserve und „Zwickt“, dein Körpergewicht und die Ziele für Kalorien und Eiweiß. Nie: Beschwerden, Notizen, Ärzte, Medikamente, Bericht, Outfit, Pflege, Reisen, Namen oder Orte.</p>
+        <p class="how-text">Immer: dein Trainer-Profil mit dem Schwerpunkt Haltung und Muskelaufbau, die Pläne mit Geräten, Sätzen, Pausen und Gewichten, den Geräte-Katalog, deine Trainings der letzten 8 Wochen mit Reserve und „Zwickt“, dein Körpergewicht und die Ziele für Kalorien und Eiweiß. Nie: Beschwerden, Notizen, Ärzte, Medikamente, Bericht, Outfit, Pflege, Reisen, Namen oder Orte.</p>
         <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="health"${sh.health ? ' checked' : ''}><span>Schlafstunden der letzten 14 Nächte und die Stufe der Frühwarnung von heute, damit die KI die Belastung anpasst</span></label>
         <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="week"${sh.week ? ' checked' : ''}><span>Arbeitswoche (Büro oder Homeoffice je Tag), damit der Plan zu deinen Tagen passt</span></label>
         <label class="toggle small"><input type="checkbox" data-c="ai.share" data-k="days"${sh.days ? ' checked' : ''}><span>Geplante Trainingstage aus dem Profil</span></label>
@@ -357,8 +380,8 @@
   }
   const GY_QUICK = [['plan', 'Plan prüfen'], ['var', 'Neue Varianten'], ['food', 'Essen für die Woche']];
   const QUICK_Q = {
-    plan: 'Prüf meinen Trainingsplan nach dem aktuellen Wissensstand für gesunden Muskelaufbau bei 60 % Haltung und 40 % Aufbau. Was würdest du ändern? Wenn sinnvoll, schlag konkrete Änderungen vor.',
-    var: 'Schlag mir zwei bis drei neue Varianten aus dem Katalog vor, die einen frischen Reiz setzen, ohne den Plan umzuwerfen. Begründe kurz.',
+    plan: 'Prüf meinen Trainingsplan nach dem aktuellen Wissensstand: Trifft er meinen Schwerpunkt, 60 % Haltung und 40 % Muskelaufbau? Was würdest du ändern? Wenn sinnvoll, schlag konkrete Änderungen vor.',
+    var: 'Schlag mir zwei bis drei neue Varianten aus dem Katalog vor, die einen frischen Reiz für Haltung und Muskelaufbau setzen, ohne den Plan umzuwerfen. Begründe kurz.',
     food: 'Mach mir einen Wochenplan fürs Essen für die nächste Woche, passend zu meinen Zielen, meiner Arbeitswoche und meinen Trainingstagen, mit dem, was ich am Vorabend vorbereiten kann. Überwiegend vegetarisch, einmal Lachs, einmal Rindersteak.'
   };
   function changeText(c) {
@@ -426,7 +449,7 @@
     const P = GY.profile(S);
     const wd = [1, 2, 3, 4, 5, 6, 0];
     openDialog(`${dlgHead('Dein Trainer-Profil')}<form class="form-grid" id="co-form" onsubmit="return false">
-      <label class="field"><span>Ziel</span><select name="goal"><option value="aufbau"${P.goal === 'aufbau' ? ' selected' : ''}>Gesund Masse aufbauen</option><option value="halten"${P.goal === 'halten' ? ' selected' : ''}>Muskeln halten</option></select></label>
+      <label class="field"><span>Ziel</span><select name="goal"><option value="aufbau"${P.goal === 'aufbau' ? ' selected' : ''}>Haltung und Muskelaufbau</option><option value="halten"${P.goal === 'halten' ? ' selected' : ''}>Haltung, Muskeln halten</option></select></label>
       <label class="field"><span>Erfahrung</span><select name="level">${[['einsteiger', 'Einsteiger'], ['fortgeschritten', 'Fortgeschritten'], ['erfahren', 'Erfahren']].map(([v, l]) => `<option value="${v}"${P.level === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Meist trainierst du</span><select name="trainTime">${[['morgens', 'morgens'], ['mittags', 'mittags'], ['abends', 'abends']].map(([v, l]) => `<option value="${v}"${P.trainTime === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Übliche Zeit im Gym</span><select name="minutes">${[0, ...TIMES].map(v => `<option value="${v}"${(+P.minutes || 0) === v ? ' selected' : ''}>${v ? v + ' Minuten' : 'wie der Plan'}</option>`).join('')}</select></label>
@@ -622,7 +645,8 @@
   function sumRecovery(id) {
     const x = S.training.sessions.find(y => y.id === id); if (!x) return '';
     const at = GY.sessionTime(S, x), rec = GY.recovery(S, at);
-    return `<h3 class="mini-h">Deine Muskeln nach dem Training</h3><div class="sum-rec">${recMap(rec, at)}</div>`;
+    const f = GY.split(S, x.entries.map(e => [e.ex, GY.doneSets(e)]));
+    return `<h3 class="mini-h">Deine Muskeln nach dem Training</h3>${f.share == null ? '' : `<p class="small sum-foc">${setsN(f.h)} für die Haltung, ${n0(f.a)} für den Aufbau.</p>`}<div class="sum-rec">${recMap(rec, at)}</div>`;
   }
   function recoveryPanel() {
     const rec = GY.recovery(S), busy = rec.muscles.filter(m => m.state !== 'frisch').sort((a, b) => b.load - a.load);
@@ -797,7 +821,10 @@
     'coach.accept': el => {
       const tp = findTip(el.dataset.id); if (!tp) return;
       if ((tp.kind === 'var' || tp.kind === 'stall' || tp.kind === 'pain') && tp.alt) { const n = replaceEverywhere(tp.ex, tp.alt); coach().declined[tp.id] = E.today(); save(); render(); toast(n ? exName(tp.ex) + ' ersetzt durch ' + exName(tp.alt) + '. Startgewicht prüfen.' : 'Nichts ersetzt.'); }
-      else if (tp.kind === 'vol' && tp.alt) { const pl = E.rotation(S).slice().sort((a, b) => a.items.length - b.items.length)[0]; if (pl && GY.planAdd(S, pl.id, tp.alt)) { save(); render(); toast(exName(tp.alt) + ' zu ' + pl.name + ' hinzugefügt'); } }
+      else if (tp.kind === 'vol' || tp.kind === 'focus') {
+        const pl = planBy(tp.more ? tp.more.plan : tp.plan), fresh = tp.alt && !exById(tp.alt), back = GY.applyFill(S, tp); if (!back) return;
+        save(); render(); toast((tp.more ? exName(tp.more.ex) + ' in ' + pl.name + ': ein Satz mehr' : tp.out ? exName(tp.alt) + ' statt ' + exName(tp.out.ex) + ' in ' + pl.name : exName(tp.alt) + ' zu ' + pl.name + ' hinzugefügt') + (fresh ? '. Startgewicht prüfen.' : ''), back);
+      }
       else if (tp.kind === 'reps') { tp.exs.forEach(id => { const x = exById(id); x.repMin = 10; x.repMax = 15; }); save(); render(); toast('Auf 10 bis 15 Wiederholungen gestellt'); }
       else if (tp.kind === 'deload') { const t = E.today(), thisW = E.weekStart(t), started = S.training.sessions.some(s => s.date >= thisW); coach().deload = started ? E.addDays(thisW, 7) : thisW; save(); render(); toast('Leichte Woche ab ' + E.fmtDate(coach().deload)); }
     },

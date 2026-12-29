@@ -1,4 +1,4 @@
-/* Chris OS – Trainer (2.17): Studio-Katalog, Plan bearbeiten, Trainer-Regeln nach aktuellem Wissensstand,
+/* Chris OS – Trainer (2.17), Schwerpunkt Haltung und Muskelaufbau (2.31): Studio-Katalog, Plan bearbeiten, Trainer-Regeln nach aktuellem Wissensstand,
    Ernährung für Muskelaufbau mit Wochenplan und Einkaufsliste, Kontext für die KI (nur Trainingsdaten) und
    Import eines Trainingsverlaufs aus Text. Läuft im Browser (window.Gym) und in Node (require). */
 (function (root) {
@@ -16,6 +16,8 @@
   const MUSCLE_NAME = Object.fromEntries(MUSCLES);
   // Muscles where a posture-focused plan wants enough work (60 % Haltung)
   const POSTURE = ['ruecken', 'hschulter', 'gesaess', 'rumpf', 'ruecken_u'];
+  // Muscles that carry the growth part; arms and calves grow along
+  const GROWTH = ['brust', 'quad', 'schulter', 'beinrueck'];
   // Weekly hard sets per muscle (fractional): below 6 little, 10 to 20 the range most studies find worthwhile
   const VOL = { low: 6, good: 10, high: 20 };
 
@@ -43,6 +45,35 @@
     if (g === 'Arme') return /trizeps|dips|strecken|french/.test(n) ? r(['trizeps']) : r(['bizeps']);
     return r([]);
   }
+  // ---------- Focus: posture and growth (2.31) ----------
+  // What every rule of the trainer works towards: 60 % of the sets for posture, 40 % for growth; low to high is close
+  // enough. A set counts for what its exercise is tagged with (the dots in the plan), "beides" half and half.
+  const FOCUS = { goal: 0.6, low: 0.55, high: 0.7, days: 28 };
+  const byMuscle = m => POSTURE.includes(m.p[0]) || m.p[0] === 'beinrueck' ? 'haltung' : 'aufbau';
+  // Own exercises were "Aufbau" by default before 2.31, whatever the muscle; without a choice of his own the muscle decides
+  const focusOf = ex => ex.focus && !(ex.custom && ex.focus === 'aufbau' && !ex.focusSet) ? ex.focus : byMuscle(musclesOf(ex));
+  // list: pairs of exercise id and number of sets
+  function split(S, list) {
+    let h = 0, a = 0;
+    for (const [id, n] of list) {
+      const ex = exOf(S, id); if (!ex || !(n > 0)) continue;
+      const f = focusOf(ex);
+      if (f === 'beides') { h += n / 2; a += n / 2; } else if (f === 'haltung') h += n; else a += n;
+    }
+    return { h, a, share: h + a ? h / (h + a) : null };
+  }
+  const doneSets = e => e.sets.filter(x => x.done !== false && +x.reps > 0).length;
+  // Planned per week (plans in turn, without optional exercises, like volume) and done in the last four weeks
+  function balance(S, today) {
+    const plans = E.rotation(S), per = Math.max(1, ((S.settings || {}).goals || {}).gym || 2) / Math.max(1, plans.length);
+    const from = E.addDays(today, 1 - FOCUS.days), past = S.training.sessions.filter(s => s.date >= from && s.date <= today);
+    return {
+      plan: split(S, plans.flatMap(p => p.items.filter(it => !it.optional).map(it => [it.ex, setsOf(S, it) * per]))),
+      done: Object.assign(split(S, past.flatMap(s => s.entries.map(e => [e.ex, doneSets(e)]))), { n: past.length })
+    };
+  }
+  const focusState = share => share == null ? '' : share < FOCUS.low ? 'haltung' : share > FOCUS.high ? 'aufbau' : 'passt'; // what is short
+
   // Kind of equipment, so that a variation can bring a new stimulus (machine, cable, free weight, body weight)
   const KIND_NAME = { maschine: 'Maschine', kabel: 'Kabelzug', frei: 'Freie Gewichte', koerper: 'Körpergewicht' };
   function kindOf(ex) {
@@ -201,11 +232,11 @@
     opts = opts || {};
     const lib = S.training.exercises, hidden = new Set(((S.coach || {}).hidden) || []);
     const names = new Set(Object.values(lib).map(x => core(x.name)));
-    const out = Object.values(lib).filter(x => !String(x.id).startsWith('h_') || opts.home).map(x => ({ id: x.id, name: x.name, group: x.group, kind: kindOf(x), muscles: musclesOf(x), lib: true, where: x.where || '' }));
+    const out = Object.values(lib).filter(x => !String(x.id).startsWith('h_') || opts.home).map(x => ({ id: x.id, name: x.name, group: x.group, kind: kindOf(x), muscles: musclesOf(x), focus: focusOf(x), lib: true, where: x.where || '' }));
     for (const c of CATALOG) {
       if (lib[catId(c.key)] || names.has(core(c.name))) continue;
       if (hidden.has(c.key) && !opts.all) continue;
-      out.push({ id: catId(c.key), name: c.name, group: c.group, kind: c.kind, muscles: c.muscles, lib: false, where: '', hidden: hidden.has(c.key) });
+      out.push({ id: catId(c.key), name: c.name, group: c.group, kind: c.kind, muscles: c.muscles, focus: c.focus, lib: false, where: '', hidden: hidden.has(c.key) });
     }
     return out;
   }
@@ -222,12 +253,13 @@
     const id = 'u_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const grp = GROUP_OPTS.find(g => g[0] === o.group) || GROUP_OPTS[0];
     S.training.exercises[id] = {
-      id, name: String(o.name || 'Eigene Übung').trim().slice(0, 60), where: String(o.where || '').trim().slice(0, 60), group: grp[0], focus: o.focus || 'aufbau',
+      id, name: String(o.name || 'Eigene Übung').trim().slice(0, 60), where: String(o.where || '').trim().slice(0, 60), group: grp[0], focus: ['haltung', 'aufbau', 'beides'].includes(o.focus) ? o.focus : byMuscle(grp[1]),
       type: o.type === 'time' ? 'time' : 'reps', unit: o.unit === 'kg je Hand' ? 'kg je Hand' : 'kg', sets: clampN(o.sets, 1, 8, 3), repMin: clampN(o.repMin, 1, 60, 10), repMax: clampN(o.repMax, 1, 90, 12),
       rest: clampN(o.rest, 15, 600, 90), inc: o.inc === '' || o.inc == null ? 2.5 : Math.max(0, +o.inc || 0), start: Math.max(0, +o.start || 0), estimate: !(+o.start > 0), cue: String(o.cue || '').slice(0, 200),
       kind: KIND_NAME[o.kind] ? o.kind : undefined, muscles: grp[1], alts: [], custom: true, added: true
     };
     if (S.training.exercises[id].repMax < S.training.exercises[id].repMin) S.training.exercises[id].repMax = S.training.exercises[id].repMin;
+    if (S.training.exercises[id].focus === o.focus) S.training.exercises[id].focusSet = true;
     return id;
   }
   const clampN = (v, lo, hi, d) => { const n = Math.round(+v); return isNaN(n) || v === '' || v == null ? d : Math.max(lo, Math.min(hi, n)); };
@@ -283,17 +315,17 @@
   // Starting points for a new plan: one exercise per muscle in the list, known ones first
   const TEMPLATES = [
     ['ganz', 'Ganzkörper', 'Beine, Rücken, Brust, Schultern, Rumpf', ['quad', 'ruecken', 'brust', 'beinrueck', 'hschulter', 'schulter', 'rumpf']],
-    ['ober', 'Oberkörper', 'Rücken, Brust, Schultern, Arme', ['ruecken', 'brust', 'ruecken', 'schulter', 'hschulter', 'bizeps', 'trizeps']],
+    ['ober', 'Oberkörper', 'Rücken, Brust, Schultern, Rumpf, Arme', ['ruecken', 'brust', 'hschulter', 'ruecken', 'schulter', 'rumpf', 'bizeps', 'trizeps']],
     ['unter', 'Beine und Rumpf', 'Beine, Gesäß, Waden, Rumpf', ['quad', 'beinrueck', 'gesaess', 'quad', 'waden', 'rumpf']],
     ['haltung', 'Haltung', 'Oberer Rücken, hintere Schulter, Gesäß, Rumpf', ['ruecken', 'hschulter', 'gesaess', 'ruecken', 'rumpf', 'ruecken_u']],
-    ['kurz', 'Kurz', 'Vier große Übungen, etwa 30 Minuten', ['quad', 'ruecken', 'brust', 'beinrueck']]
+    ['kurz', 'Kurz', 'Fünf Übungen für Haltung und Aufbau, etwa 35 Minuten', ['quad', 'ruecken', 'brust', 'beinrueck', 'hschulter']]
   ];
   function pickFor(S, muscles) {
     const out = [], used = inPlans(S), lastUse = {}, bad = new Set([].concat(...Object.values(((S.coach || {}).declinedAlt) || {})));
     for (const s of S.training.sessions) for (const e of s.entries) lastUse[e.ex] = Math.max(lastUse[e.ex] || 0, 1);
     for (const k of muscles) {
       const same = out.filter(o => o.muscles.p[0] === k), big = !out.length || ['quad', 'ruecken', 'brust', 'beinrueck'].includes(k);
-      const c = entries(S).filter(x => x.muscles.p[0] === k && !out.some(o => o.id === x.id)).map(x => ({ x, sc: (used.has(x.id) ? 3 : 0) + (lastUse[x.id] ? 2 : 0) + (x.lib ? 2 : 0) + (big && x.muscles.p.length + x.muscles.s.length > 1 ? 2 : 0) + (x.kind === 'koerper' ? -1 : 0)
+      const c = entries(S).filter(x => x.muscles.p[0] === k && !out.some(o => o.id === x.id)).map(x => ({ x, sc: (used.has(x.id) ? 3 : 0) + (lastUse[x.id] ? 2 : 0) + (x.lib ? 2 : 0) + (big && x.muscles.p.length + x.muscles.s.length > 1 ? 2 : 0) + (x.kind === 'koerper' ? -1 : 0) + (x.focus === 'haltung' ? 1 : 0)
         - (same.some(o => o.name.slice(0, 5) === x.name.slice(0, 5)) ? 4 : 0) - (bad.has(x.id) ? 10 : 0) })).sort((a, b) => b.sc - a.sc || (a.x.name < b.x.name ? -1 : 1))[0];
       if (c) out.push(c.x);
     }
@@ -362,7 +394,7 @@
     }
     const r1 = v => Math.round((v || 0) * 2) / 2;
     return MUSCLES.map(([k, l]) => ({ k, l, planned: r1(planned[k]), done: r1(done[k]), freq: r1(freq[k]), posture: POSTURE.includes(k) }))
-      .filter(m => m.planned || m.done);
+      .filter(m => m.planned || m.done || m.posture);
   }
   const volState = v => v < VOL.low ? 'wenig' : v < VOL.good ? 'mittel' : v <= VOL.high ? 'gut' : 'viel';
 
@@ -374,6 +406,7 @@
     const ex = S.training.exercises[exId] || (isCatId(exId) ? CAT_BY_KEY[exId.slice(2)] : null);
     if (!ex) return [];
     const m = musclesOf(ex), main = m.p[0], kind = kindOf(ex), used = inPlans(S);
+    const carries = m.p.filter(k => POSTURE.includes(k)), foc = focusOf(ex);
     const declined = new Set((((S.coach || {}).declinedAlt || {})[exId]) || []);
     const today = opts.today || E.today(), wk = E.isoWeek ? E.isoWeek(today) : 0;
     const lastUse = {};
@@ -385,6 +418,11 @@
         if (c.kind !== kind) sc += 3;
         if (!lastUse[c.id] || E.diffDays(lastUse[c.id], today) > 84) sc += 2;
         if (c.muscles.p.length === m.p.length && c.muscles.p.every(k => m.p.includes(k))) sc += 2;
+        // What an exercise does for the posture has to stay in the plan (2.31): no leg curl for a deadlift
+        if (carries.some(k => !c.muscles.p.includes(k) && !c.muscles.s.includes(k))) sc -= 5;
+        else if (c.focus === 'aufbau') sc -= foc === 'haltung' ? 4 : foc === 'beides' ? 1 : 0;
+        // Growth needs more weight over time: nothing without a next step for an exercise that has one
+        if (ex.inc > 0 && !(exOf(S, c.id).inc > 0)) sc -= 2;
         if (declined.has(c.id)) sc -= 10;
         const h = (wk * 31 + c.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0)) % 7;
         return Object.assign({}, c, { score: sc + h / 10, why: whyAlt(c, kind, lastUse[c.id], today) });
@@ -736,12 +774,15 @@
     }).filter(Boolean).sort((a, b) => a - b);
     return r.length < 2 ? 1 : Math.max(0.8, Math.min(1.4, r[Math.floor((r.length - 1) / 2)]));
   }
-  // What an hour is worth: posture first (60 %), big muscles before small ones
-  const WORTH = { ruecken: 1.6, hschulter: 1.1, gesaess: 1.4, rumpf: 0.8, ruecken_u: 0.7, brust: 1.3, quad: 1.4, beinrueck: 1.2, schulter: 1, bizeps: 0.6, trizeps: 0.6, waden: 0.4, adduktor: 0.15 };
+  // What an hour is worth: the muscles that carry the posture and the big ones before the small ones
+  const WORTH = { ruecken: 1.6, hschulter: 1.2, gesaess: 1.4, rumpf: 1, ruecken_u: 0.8, brust: 1.3, quad: 1.4, beinrueck: 1.2, schulter: 1, bizeps: 0.6, trizeps: 0.6, waden: 0.4, adduktor: 0.15 };
+  // What a set costs that is missing on one side (2.31): below 60 % posture or above 70 %, where growth comes too short
+  const TILT = 0.8;
   // Fits a plan into the time there is. Growth per muscle rises with the root of the sets (every further set gives a
   // little less), so taking away starts where it costs least per minute saved; two sets are the least an exercise
   // gets. With time left over it goes the other way: first one set more each, then a second, up to five per exercise
-  // and at most eight per muscle and day.
+  // and at most eight per muscle and day. Both ways keep posture and growth in balance (FOCUS): sets beyond the plan
+  // and optional exercises only come (back) as long as posture stays at 55 % or more. A plan that fits stays whole.
   function fit(S, items, minutes, opts) {
     opts = opts || {};
     const k = opts.pace || pace(S), limit = minutes * 60 + 29, cut = opts.deload ? 1 : 0;
@@ -749,32 +790,37 @@
     E.rotation(S).filter(p => p.id !== opts.plan).forEach(p => p.items.forEach(it => { const x = exOf(S, it.ex); if (x && !it.optional) addSets(base, x, setsOf(S, it)); }));
     let cur = items.filter(it => exOf(S, it.ex)).map((it, i) => { const n = Math.max(1, setsOf(S, it) + (it.extra || 0) - cut); return { it, i, n, n0: n }; });
     const all = cur.slice(), time = L => planSecs(S, L.map(x => Object.assign({}, x.it, { sets: x.n, extra: 0 })), { pace: k });
+    const parts = L => split(S, L.map(x => [x.it.ex, x.n]));
     const value = L => {
-      const acc = {}, half = {};
+      const acc = {}, half = {}, p = parts(L), sum = p.h + p.a;
       L.forEach(x => addSets(x.it.optional ? half : acc, exOf(S, x.it.ex), x.n));
-      let v = 0;
+      let v = -TILT * Math.max(0, FOCUS.goal * sum - p.h, p.h - FOCUS.high * sum);
       for (const [m] of MUSCLES) { const s = (acc[m] || 0) + (half[m] || 0) * 0.3; if (s) v += (WORTH[m] || 1) * (Math.sqrt((base[m] || 0) * 0.5 + s) - Math.sqrt((base[m] || 0) * 0.5)); }
       return v;
     };
+    // Value per second; a step that loses value while it takes time gets worse the longer it takes, and the other way round
+    const rate = (v, t) => v > 0 ? v / Math.max(1, t) : v * Math.max(1, t);
     const swap = (L, x, n) => n > 0 ? L.map(y => y === x ? Object.assign({}, x, { n }) : y) : L.filter(y => y !== x);
     const full = time(cur);
     while (time(cur) > limit && cur.length > 1) {
       const v0 = value(cur), t0 = time(cur), spare = cur.some(x => x.it.optional); let best = null;
       for (const x of cur) for (const n of x.n > 2 ? [x.n - 1, 0] : [0]) {
         if (!n && spare && !x.it.optional) continue; // optional exercises go before any other
-        const L = swap(cur, x, n), c = (v0 - value(L)) / Math.max(1, t0 - time(L));
+        const L = swap(cur, x, n), c = rate(v0 - value(L), t0 - time(L));
         if (!best || c < best.c) best = { L, c };
       }
       cur = best.L;
     }
-    // Room again: sets back, exercises back, then more than planned
+    // Room again: sets back, exercises back, then more than planned (only once everything but the optional is back)
     const load = L => { const a = {}; L.forEach(x => addSets(a, exOf(S, x.it.ex), x.n)); return a; };
-    for (let plus = 0; plus <= (full <= limit ? 2 : 0);) {
-      const v0 = value(cur), t0 = time(cur); let best = null;
-      const tryL = L => { const t = time(L); if (t > limit) return; const c = (value(L) - v0) / Math.max(1, t - t0); if (c > 0 && (!best || c > best.c)) best = { L, c }; };
-      for (const x of cur) if (x.n < x.n0 || (x.n < 5 && x.n < x.n0 + plus)) { const L = swap(cur, x, x.n + 1), a = load(L); if (x.n < x.n0 || musclesOf(exOf(S, x.it.ex)).p.every(m => a[m] <= 8)) tryL(L); }
+    const whole = () => all.every(x => x.it.optional || cur.some(y => y.i === x.i && y.n >= x.n0));
+    for (let plus = 0; plus <= 2 && (!plus || whole());) {
+      const v0 = value(cur), t0 = time(cur), was = parts(cur).share; let best = null;
+      const holds = L => { const s = parts(L).share; return (s >= FOCUS.low || s >= was) && (s <= FOCUS.high || s <= was); };
+      const tryL = (L, planned) => { const t = time(L); if (t > limit || !(planned || holds(L))) return; const c = rate(value(L) - v0, t - t0); if (!best || c > best.c) best = { L, c }; };
+      for (const x of cur) if (x.n < x.n0 || (x.n < 5 && x.n < x.n0 + plus)) { const L = swap(cur, x, x.n + 1), a = load(L), planned = x.n < x.n0 && !x.it.optional; if (x.n < x.n0 || musclesOf(exOf(S, x.it.ex)).p.every(m => a[m] <= 8)) tryL(L, planned); }
       const out = all.filter(x => !cur.some(y => y.i === x.i)), must = out.some(x => !x.it.optional);
-      for (const x of out) if (!must || !x.it.optional) tryL([...cur, Object.assign({}, x, { n: Math.min(2, x.n0) })].sort((a, b) => a.i - b.i));
+      for (const x of out) if (!must || !x.it.optional) tryL([...cur, Object.assign({}, x, { n: Math.min(2, x.n0) })].sort((a, b) => a.i - b.i), !x.it.optional);
       if (best) cur = best.L; else plus++;
     }
     // A superset partner left alone becomes a normal exercise
@@ -794,6 +840,73 @@
 
   // ---------- Trainer tips ----------
   const SMALL = ['schulter', 'hschulter', 'bizeps', 'trizeps', 'waden'];
+  const CARRIES = {
+    ruecken: 'Der obere Rücken zieht die Schultern nach hinten', hschulter: 'Die hintere Schulter hält die Schultern hinten', gesaess: 'Das Gesäß stützt Becken und Hüfte',
+    rumpf: 'Der Rumpf hält den Oberkörper stabil', ruecken_u: 'Der untere Rücken richtet den Oberkörper auf'
+  };
+  // Where a new exercise for a muscle goes: into the plan that does not train it yet (twice a week beats once), then
+  // into the shorter one
+  function placeFor(S, k) {
+    const has = p => p.items.some(it => !it.optional && musclesOf(exOf(S, it.ex)).p.includes(k)) ? 1 : 0, secs = p => planSecs(S, p.items.map(it => Object.assign({}, it, { ss: null })));
+    return E.rotation(S).slice().sort((a, b) => has(a) - has(b) || secs(a) - secs(b))[0] || null;
+  }
+  // The smallest step that helps a muscle: one set more in a plan where that is enough, otherwise another exercise
+  function fill(S, m, noMore) {
+    const plans = E.rotation(S), per = Math.max(1, ((S.settings || {}).goals || {}).gym || 2) / Math.max(1, plans.length), used = inPlans(S);
+    const mine = plans.flatMap(p => p.items.map((it, i) => ({ plan: p.id, i, ex: it.ex, n: setsOf(S, it), opt: it.optional }))).filter(x => { const ex = S.training.exercises[x.ex]; return ex && !x.opt && x.n < 4 && musclesOf(ex).p.includes(m.k); }).sort((a, b) => a.n - b.n);
+    if (!noMore && mine.length && m.planned + per >= VOL.low) return { more: mine[0] };
+    const want = POSTURE.includes(m.k) ? 'haltung' : 'aufbau', no = new Set([].concat(...Object.values(((S.coach || {}).declinedAlt) || {})));
+    const rank = c => (c.focus === want ? 0 : 4) + (no.has(c.id) ? 8 : 0) + (c.muscles.p[0] === m.k ? 0 : 2) + (c.muscles.p.length - 1) + (c.lib ? 0 : 0.5);
+    const c = entries(S).filter(x => x.muscles.p.includes(m.k) && !used.has(x.id)).sort((a, b) => rank(a) - rank(b))[0];
+    const to = c && placeFor(S, m.k);
+    return to ? { alt: c.id, plan: to.id } : {};
+  }
+  // The plan is long enough already: the new exercise takes the place of the one from the other side that is missed least
+  const tooLong = (S, p, more) => (planSecs(S, p.items.map(it => Object.assign({}, it, { ss: null }))) + (more || 0)) * pace(S) / 60 > (+profile(S).minutes || 60) + 8;
+  function makeRoom(S, f, side) {
+    const p = f.alt && planOf(S, f.plan); if (!p || !tooLong(S, p, itemSecs(exOf(S, f.alt), exOf(S, f.alt).sets))) return f;
+    const week = {}; E.rotation(S).forEach(q => q.items.forEach(it => { const x = exOf(S, it.ex); if (x && !it.optional) addSets(week, x, setsOf(S, it)); }));
+    const loss = it => { const n = setsOf(S, it); return musclesOf(exOf(S, it.ex)).p.reduce((v, m) => v + (WORTH[m] || 1) * (Math.sqrt(week[m] || 0) - Math.sqrt(Math.max(0, (week[m] || 0) - n))), 0) * (it.optional ? 0.3 : 1); };
+    const out = p.items.map((it, i) => ({ i, it })).filter(x => exOf(S, x.it.ex) && focusOf(exOf(S, x.it.ex)) === side).sort((a, b) => loss(a.it) - loss(b.it))[0];
+    return out ? Object.assign({}, f, { out: { i: out.i, ex: out.it.ex } }) : f;
+  }
+  function fillText(S, f, enough) {
+    if (f.more) return ' Vorschlag: ' + S.training.exercises[f.more.ex].name + ', ein Satz mehr.' + (enough ? ' Das reicht schon.' : '');
+    if (!f.alt) return ' Ein zusätzlicher Satz bei einer passenden Übung hilft schon.';
+    const x = exOf(S, f.alt);
+    if (f.out) return ' Der Plan ist schon lang, deshalb ein Tausch: ' + x.name + ' statt ' + exOf(S, f.out.ex).name + ' in ' + planOf(S, f.plan).name + '.';
+    return ' Vorschlag: ' + x.name + ' zu ' + planOf(S, f.plan).name + ' dazunehmen, etwa ' + Math.max(1, Math.round(itemSecs(x, x.sets) * pace(S) / 60)) + ' Minuten mehr.';
+  }
+  // Takes over a suggestion on focus or volume and returns how to take it back. An exercise that moves in for an
+  // optional one counts for the week, so it is no longer optional.
+  function applyFill(S, tp) {
+    const p = planOf(S, tp.more ? tp.more.plan : tp.plan); if (!p || !(tp.more || tp.alt)) return null;
+    const items = p.items.map(it => Object.assign({}, it)), id = tp.more ? tp.more.ex : null, sets = id ? S.training.exercises[id].sets : 0;
+    let done;
+    if (tp.more) { const i = p.items.findIndex(it => it.ex === id); done = i >= 0 && planSets(S, p.id, i, setsOf(S, p.items[i]) + 1); }
+    else if (tp.out) { const i = p.items.findIndex(it => it.ex === tp.out.ex); done = i >= 0 && !!planReplace(S, p.id, i, tp.alt); if (done) delete p.items[i].optional; }
+    else done = planAdd(S, p.id, tp.alt);
+    return done ? () => { p.items = items; if (id) S.training.exercises[id].sets = sets; } : null;
+  }
+  // At most two: first posture against growth as a whole, then muscles with little work, one for posture before one for growth
+  function focusTips(S, today, fresh) {
+    const out = [], share = balance(S, today).plan.share, short = focusState(share), pc = v => Math.round(v * 100) + ' %';
+    if (share == null) return out; // nothing planned yet
+    const vol = volume(S, today), of = L => L.map(k => vol.find(m => m.k === k) || { k, l: MUSCLE_NAME[k], planned: 0 }).sort((a, b) => a.planned - b.planned);
+    const post = of(POSTURE), grow = of(GROWTH), taken = new Set();
+    if ((short === 'haltung' || short === 'aufbau') && fresh('focus:' + short)) {
+      const h = short === 'haltung', m = (h ? post : grow)[0]; let f = fill(S, m); taken.add(m.k);
+      if (f.more && tooLong(S, planOf(S, f.more.plan))) f = fill(S, m, true);
+      f = makeRoom(S, f, h ? 'aufbau' : 'haltung');
+      out.push(Object.assign({ id: 'focus:' + short, kind: 'focus', muscle: m.k, title: h ? 'Mehr Haltung im Plan' : 'Mehr Muskelaufbau im Plan', text: 'Von deinen geplanten Sätzen gehen ' + pc(h ? share : 1 - share) + (h ? ' in die Haltung, Ziel sind 60 %.' : ' in den Aufbau, Ziel sind 40 %.') + ' Am wenigsten bekommt: ' + m.l + '.' + fillText(S, f) }, f));
+    }
+    const low = L => L.filter(m => m.planned < VOL.low && !taken.has(m.k) && fresh('vol:' + m.k)), a = low(post), b = low(grow);
+    for (const m of [a[0], b[0], a[1], b[1]].filter(Boolean).slice(0, 2 - out.length)) {
+      const f = fill(S, m), has = m.planned ? 'Geplant sind etwa ' + fmt(m.planned) + ' Sätze pro Woche. ' : 'In deinen Plänen steht dafür keine Übung. ';
+      out.push(Object.assign({ id: 'vol:' + m.k, kind: 'vol', muscle: m.k, title: m.l + ': wenig Sätze' + (CARRIES[m.k] ? ' für die Haltung' : ''), text: has + (CARRIES[m.k] ? CARRIES[m.k] + '. Mindestens 6 harte Sätze pro Woche sollten es sein, 10 bis 20 sind ein guter Bereich.' : 'Für sichtbares Wachstum sind 10 bis 20 harte Sätze pro Muskel und Woche ein guter Bereich.') + fillText(S, f, true) }, f));
+    }
+    return out;
+  }
   function tips(S, today, ctx) {
     ctx = ctx || {};
     const co = S.coach || {}, out = [], ex = S.training.exercises;
@@ -810,6 +923,8 @@
         out.push({ id: 'pain:' + id, kind: 'pain', ex: id, alt: alt && alt.id, title: ex[id].name + ' hat gezwickt', text: 'Nimm beim nächsten Mal etwa 20 % weniger Gewicht und eine Bewegung, die sich gut anfühlt.' + (alt ? ' Vorschlag: ' + alt.name + '.' : '') + ' Hält der Schmerz an oder strahlt er aus, lass ihn ärztlich oder physiotherapeutisch abklären.' });
       }
     }
+    // Posture and growth, what everything else is there for
+    out.push(...focusTips(S, today, fresh));
     // Stalled exercises: no new best in the last three sessions
     const stalled = [];
     for (const id of used) {
@@ -833,13 +948,6 @@
       nv++;
       out.push({ id: 'var:' + id, kind: 'var', ex: id, alt: alt.id, title: 'Neue Variante für ' + ex[id].name + '?', text: 'Du machst die Übung seit ' + Math.floor(E.diffDays(h[0].date, today) / 7) + ' Wochen. ' + alt.name + ': ' + alt.why + ' Musst du nicht annehmen; was gut läuft, darf bleiben.' });
     }
-    // Little work for a muscle (planned sets per week)
-    const vol = volume(S, today);
-    vol.filter(m => m.planned < VOL.low && (m.posture || ['quad', 'brust', 'schulter', 'beinrueck'].includes(m.k))).slice(0, 2).forEach(m => {
-      if (!fresh('vol:' + m.k)) return;
-      const cand = entries(S).filter(c => c.muscles.p.includes(m.k) && !inPlans(S).has(c.id)).sort((a, b) => (a.muscles.p.length - b.muscles.p.length) || (a.lib === b.lib ? 0 : a.lib ? -1 : 1))[0];
-      out.push({ id: 'vol:' + m.k, kind: 'vol', muscle: m.k, alt: cand && cand.id, title: m.l + ': wenig Sätze', text: 'Geplant sind etwa ' + fmt(m.planned) + ' Sätze pro Woche. Für sichtbares Wachstum sind 10 bis 20 harte Sätze pro Muskel und Woche ein guter Bereich.' + (cand ? ' Vorschlag: ' + cand.name + ' dazunehmen.' : ' Ein zusätzlicher Satz bei einer passenden Übung hilft schon.') });
-    });
     // Rep ranges for small isolation exercises
     const lowRep = used.filter(id => { const x = ex[id], m = musclesOf(x); return x.type !== 'time' && x.repMax <= 12 && m.p.length === 1 && SMALL.includes(m.p[0]) && !m.s.length; });
     if (lowRep.length && fresh('reps')) out.push({ id: 'reps', kind: 'reps', exs: lowRep, title: 'Mehr Wiederholungen bei kleinen Übungen', text: 'Bei ' + lowRep.map(id => ex[id].name).join(', ') + ' wachsen die Muskeln mit 10 bis 15 Wiederholungen genauso gut wie mit 8, schonen aber die Gelenke und lassen sich feiner steigern.' });
@@ -1070,18 +1178,20 @@
   function aiContext(S, today, opts) {
     opts = opts || {};
     const ex = S.training.exercises, P = profile(S), T = targets(S, today);
-    const exOut = id => { const x = ex[id]; if (!x) return null; const m = musclesOf(x); return { id, name: x.name, geraet: x.where || '', art: KIND_NAME[kindOf(x)], muskeln: m.p.map(k => MUSCLE_NAME[k]), helfer: m.s.map(k => MUSCLE_NAME[k]), saetze: x.sets, wdh: x.type === 'time' ? x.repMin + '–' + x.repMax + ' s' : x.repMin + '–' + x.repMax, pause_s: x.rest || 90, steigerung_kg: x.inc || 0, einheit: x.unit }; };
+    const ZIEL = { haltung: 'Haltung', aufbau: 'Aufbau', beides: 'Haltung und Aufbau' }, B = balance(S, today), pc = v => v == null ? null : Math.round(v * 100);
+    const exOut = id => { const x = ex[id]; if (!x) return null; const m = musclesOf(x); return { id, name: x.name, ziel: ZIEL[focusOf(x)], geraet: x.where || '', art: KIND_NAME[kindOf(x)], muskeln: m.p.map(k => MUSCLE_NAME[k]), helfer: m.s.map(k => MUSCLE_NAME[k]), saetze: x.sets, wdh: x.type === 'time' ? x.repMin + '–' + x.repMax + ' s' : x.repMin + '–' + x.repMax, pause_s: x.rest || 90, steigerung_kg: x.inc || 0, einheit: x.unit }; };
     const from = E.addDays(today, -56);
     const sessions = S.training.sessions.filter(s => s.date >= from).sort((a, b) => a.date < b.date ? -1 : 1).map(s => ({
       datum: s.date, plan: s.name, minuten: s.minutes || null,
       uebungen: s.entries.map(e => ({ id: e.ex, name: (ex[e.ex] || {}).name || e.ex, saetze: e.sets.map(x => (ex[e.ex] || {}).type === 'time' ? x.reps + ' s' + (x.res != null ? ' (noch ' + x.res + ' s möglich)' : '') : (+x.kg || 0) + ' kg × ' + (+x.reps || 0) + (x.rir != null ? ' (Reserve ' + x.rir + ')' : '')), reserve: e.rir == null ? null : e.rir, zwickt: e.pain || undefined }))
     }));
     const ctx = {
-      zweck: 'Personal Training und Ernährung für gesunden Muskelaufbau',
-      profil: { ziel: P.goal === 'halten' ? 'Muskeln halten' : 'Muskelaufbau', gewichtung: '60 % Haltung, 40 % Aufbau', erfahrung: P.level, trainings_pro_woche: (S.settings.goals || {}).gym || 2, minuten_pro_training: +P.minutes || Math.max(...S.training.plans.map(p => p.minutes || 60)), lauf_pro_woche: (S.settings.goals || {}).run || 0, trainingszeit: P.trainTime, supersaetze: (S.coach || {}).ss ? 'ja' : 'nein, Geräte sind oft besetzt oder stehen weit auseinander', ernaehrung: P.diet === 'vegetarisch' ? 'überwiegend vegetarisch, ' + (P.fishDay != null ? 'einmal pro Woche Lachs, ' : '') + (P.meatDay != null ? 'einmal pro Woche Rindersteak' : '') : P.diet, mag_nicht: P.avoid || undefined },
+      zweck: 'Personal Training für eine aufrechte, stabile Haltung und Muskelaufbau, dazu die passende Ernährung',
+      schwerpunkt: { ziel: '60 % der Sätze für die Haltung, 40 % für den Aufbau; 55 bis 70 % Haltung sind in Ordnung', haltungsmuskeln: POSTURE.map(k => MUSCLE_NAME[k]), haltung_geplant_prozent: pc(B.plan.share), haltung_letzte_4_wochen_prozent: pc(B.done.share) },
+      profil: { ziel: P.goal === 'halten' ? 'Haltung verbessern, Muskeln halten' : 'Haltung verbessern, Muskeln aufbauen', gewichtung: '60 % Haltung, 40 % Aufbau', erfahrung: P.level, trainings_pro_woche: (S.settings.goals || {}).gym || 2, minuten_pro_training: +P.minutes || Math.max(...S.training.plans.map(p => p.minutes || 60)), lauf_pro_woche: (S.settings.goals || {}).run || 0, trainingszeit: P.trainTime, supersaetze: (S.coach || {}).ss ? 'ja' : 'nein, Geräte sind oft besetzt oder stehen weit auseinander', ernaehrung: P.diet === 'vegetarisch' ? 'überwiegend vegetarisch, ' + (P.fishDay != null ? 'einmal pro Woche Lachs, ' : '') + (P.meatDay != null ? 'einmal pro Woche Rindersteak' : '') : P.diet, mag_nicht: P.avoid || undefined },
       ziele_aus_der_app: { koerpergewicht_kg: T.w, kalorien: T.kcal, eiweiss_g: T.protein, eiweiss_pro_mahlzeit_g: T.perMeal, fett_g: T.fat, kohlenhydrate_g: T.carbs },
       plaene: S.training.plans.filter(p => p.id !== 'home').map(p => ({ id: p.id, name: p.name, minuten: p.minutes, uebungen: p.items.map(it => Object.assign({ supersatz: (S.coach || {}).ss && it.ss || undefined, optional: it.optional || undefined }, exOut(it.ex), it.sets ? { saetze: it.sets } : {})) })),
-      katalog: entries(S).filter(c => !inPlans(S).has(c.id)).map(c => ({ id: c.id, name: c.name, art: KIND_NAME[c.kind], muskeln: c.muscles.p.map(k => MUSCLE_NAME[k]) })),
+      katalog: entries(S).filter(c => !inPlans(S).has(c.id)).map(c => ({ id: c.id, name: c.name, ziel: ZIEL[c.focus], art: KIND_NAME[c.kind], muskeln: c.muscles.p.map(k => MUSCLE_NAME[k]) })),
       saetze_pro_muskel_und_woche: volume(S, today).map(m => ({ muskel: m.l, geplant: m.planned, letzte_7_tage: m.done })),
       trainings_letzte_8_wochen: sessions,
       koerpergewicht: (S.training.bodyweight || []).filter(b => b.date >= E.addDays(today, -84)).sort((a, b) => a.date < b.date ? -1 : 1).map(b => ({ datum: b.date, kg: +b.kg })),
@@ -1103,6 +1213,7 @@
   function aiSystem() {
     return [
       'Du bist ein Personal Trainer und Sporternährungsberater. Du arbeitest nach dem aktuellen Stand der Trainingswissenschaft und Sportmedizin (Metaanalysen und Positionspapiere, zum Beispiel zu Wiederholungsbereichen, Nähe zum Muskelversagen, Satzvolumen pro Muskel und Woche, Trainingshäufigkeit, Eiweißbedarf und Mahlzeitenverteilung).',
+      'Der Schwerpunkt steht fest und gilt für jede Antwort: erstens eine aufrechte, stabile Haltung (60 %), zweitens Muskelaufbau (40 %). Die Haltung tragen vor allem oberer Rücken, hintere Schulter, Gesäß, Rumpf und unterer Rücken; sie verbessert sich durch Kräftigen, Dehnen allein reicht nach heutigem Stand nicht. Prüf jeden Vorschlag daran: Nach deinen Änderungen soll der Anteil der Haltungs-Sätze ("schwerpunkt" im Kontext) zwischen 55 und 70 % liegen. Tausch eine Übung mit "ziel" Haltung nur gegen eine andere mit diesem Ziel, und plan für den Oberkörper mehr Zug- als Druckübungen. Ausdauer, Abnehmen oder Maximalkraft sind nur ein Thema, wenn danach gefragt wird. Widerspricht eine Frage dem Schwerpunkt, sag das offen und nenn den besseren Weg.',
       'Antworte auf Deutsch, knapp und konkret, in kurzen Absätzen ohne Fachchinesisch. Erkläre Fachbegriffe in einem Halbsatz. Sag ehrlich, wo die Studienlage unsicher ist.',
       'Steht "erholung" im Kontext, richte die Belastung danach: nach mehreren kurzen Nächten oder bei „Achtung“ lieber mehr Wiederholungen in Reserve und etwas weniger Sätze, bei „Schonen“ oder „Arzt fragen“ kein Krafttraining.',
       'Du siehst nur die Trainingsdaten im Kontext (und, falls vorhanden, Schlafstunden und die Stufe der Frühwarnung). Stelle keine Diagnosen und empfiehl keine Medikamente oder Dosierungen. Bei Schmerzen rätst du zu weniger Gewicht oder einer anderen Übung und bei anhaltenden Beschwerden zur ärztlichen oder physiotherapeutischen Abklärung.',
@@ -1145,6 +1256,11 @@
     if (c.t === 'saetze') { x.sets = c.n; S.training.plans.forEach(p => p.items.forEach(it => { if (it.ex === c.ex) delete it.sets; })); return true; }
     if (c.t === 'pause') { x.rest = c.s; return true; }
     return false;
+  }
+  // Share of posture in the plans if a change from the AI were taken over; nothing is changed here (2.31)
+  function shareAfter(S, c, today) {
+    const T = { settings: S.settings, coach: S.coach, training: { exercises: JSON.parse(JSON.stringify(S.training.exercises)), plans: JSON.parse(JSON.stringify(S.training.plans)), sessions: S.training.sessions } };
+    return applyChange(T, c) ? balance(T, today).plan.share : null;
   }
   // A week plan from the AI in the app's own form (macros from the food table)
   function weekFromAi(S, w, monday, F) {
@@ -1247,8 +1363,8 @@
     return n;
   }
 
-  const api = { MUSCLES, MUSCLE_NAME, POSTURE, VOL, musclesOf, kindOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
-    planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, weightTrend,
+  const api = { MUSCLES, MUSCLE_NAME, POSTURE, GROWTH, FOCUS, focusOf, focusState, split, balance, shareAfter, doneSets, VOL, musclesOf, kindOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
+    planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, applyFill, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

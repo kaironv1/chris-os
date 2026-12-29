@@ -14,7 +14,7 @@
   }
   function timePanel() {
     return `<div class="panel time-panel"><h2 class="sec-title">Wie viel Zeit hast du heute?</h2>${timeChips()}
-      <p class="small muted">Weniger Zeit: Die großen Übungen bleiben, kleine fallen weg oder verlieren einen Satz. Mehr Zeit: zusätzliche Sätze. Dein Plan selbst ändert sich nicht.</p></div>`;
+      <p class="small muted">Weniger Zeit: Die wichtigsten Übungen für Haltung und Aufbau bleiben, der Rest fällt weg oder verliert Sätze. Mehr Zeit: zusätzliche Sätze, zuerst für die Haltung. Dein Plan selbst ändert sich nicht.</p></div>`;
   }
   // What a plan means today: supersets only if wanted, the remembered muscle choice, then the time
   function todayPlan(p, o) {
@@ -65,12 +65,18 @@
         <label class="field"><span>Name</span><input value="${esc(p.name)}" maxlength="40" data-c="plan.name" data-plan="${esc(pid)}"></label>
         <label class="field"><span>Schwerpunkt</span><input value="${esc(p.focus || '')}" maxlength="80" placeholder="z. B. Rücken, Beine" data-c="plan.focus" data-plan="${esc(pid)}"></label></div>
       <div class="sec-head" style="margin:18px 0 4px"><h3 class="sec-title">Übungen</h3><span class="sec-meta">${n ? 'etwa ' + min + ' Minuten' : ''}</span></div>
-      ${n ? `<ul class="pe-list">${rows}</ul>` : '<p class="small ink2">Noch leer. Füg die erste Übung hinzu.</p>'}
+      ${planFocus(p)}${n ? `<ul class="pe-list">${rows}</ul>` : '<p class="small ink2">Noch leer. Füg die erste Übung hinzu.</p>'}
       <button class="btn quiet block" data-a="plan.add" data-plan="${esc(pid)}" style="margin-top:10px">${ic('plus')}Übung hinzufügen</button>
       <div class="settings-list" style="margin-top:14px">
         ${turns ? `<div><label class="toggle"><input type="checkbox" data-c="plan.turn" data-plan="${esc(pid)}"${p.extra ? '' : ' checked'}><span><span class="lbl">Im Wechsel trainieren</span><span class="hint" style="display:block">Die Pläne im Wechsel kommen der Reihe nach dran und zählen für die Sätze pro Woche. Ausgeschaltet startest du den Plan, wann du willst.</span></span></label></div>` : ''}
         <div><label class="toggle"><input type="checkbox" data-c="plan.ss"${ssOn() ? ' checked' : ''}><span><span class="lbl">Supersätze</span><span class="hint" style="display:block">Gilt für alle Pläne. Ausgeschaltet machst du jede Übung einzeln fertig, mit der normalen Pause.</span></span></label></div></div>
       <div class="sheet-foot"><button class="btn ghost left" data-a="plan.delete" data-plan="${esc(pid)}"${turns ? '' : ' disabled'}>${ic('trash')}Löschen</button><button class="btn quiet" data-a="plan.copy" data-plan="${esc(pid)}">${ic('copy')}Kopieren</button><button class="btn" data-a="dlg.close">Fertig</button></div></div>`);
+  }
+  // Share of posture in one plan and in all plans that take turns, right where sets and exercises change (2.31)
+  function planFocus(p) {
+    const own = GY.split(S, p.items.filter(it => !it.optional).map(it => [it.ex, GY.setsOf(S, it)])).share; if (own == null) return '';
+    const week = E.rotation(S).some(x => x.id === p.id) ? GY.balance(S, E.today()).plan.share : null, low = (week == null ? own : week) < GY.FOCUS.low;
+    return `<p class="small ${low ? 'foc-warn' : 'muted'} pe-foc">${pct0(own)} Haltung in diesem Plan${week == null ? '' : ', ' + pct0(week) + ' in der ganzen Woche'}. Ziel sind 60 %.</p>`;
   }
   function newPlanDialog() {
     const P = S.training.plans.filter(p => p.id !== 'home' && p.items.length);

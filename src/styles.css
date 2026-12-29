@@ -1482,3 +1482,22 @@ dialog .toast { margin-left: 0; bottom: 24px; }
   .ex-list li.has-edit > .ex-edit { grid-column: 2; grid-row: 1 / span 2; }
   .ex-list li.has-edit .ex-dose, .ex-list li.has-edit .ex-next { text-align: left; white-space: normal; }
 }
+/* ---------- Focus on posture and growth (2.31) ---------- */
+.foc-panel { margin-bottom: 16px; }
+.foc { display: grid; gap: 14px; margin: 14px 0 12px; }
+.foc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: baseline; font-size: 14px; }
+.foc-bar { position: relative; grid-column: 1 / -1; height: 8px; }
+.foc-fill { display: flex; gap: 2px; height: 100%; border-radius: 4px; overflow: hidden; }
+.foc-fill i { display: block; min-width: 0; }
+.foc-h { background: var(--c2); }
+.foc-a { background: var(--c1); }
+.foc-goal { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+.foc-key { display: inline-block; width: 2px; height: 12px; border-radius: 1px; margin: 0 8px 0 4px; vertical-align: -2px; background: var(--ink); }
+.foc-panel .legend { flex-wrap: wrap; }
+.foc-warn { color: var(--rust); }
+.ctip-focus { background: var(--olive-wash); }
+.pe-foc { margin: 0 0 6px; }
+.sum-foc { margin: 0 0 8px; }
+/* Done items in the trainer's list are no buttons: their tick was white on white */
+.check.on { background: var(--olive); box-shadow: none; color: #fff; }
+:root[data-theme="dark"] .check.on { color: #161a0c; }
