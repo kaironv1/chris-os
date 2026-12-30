@@ -12,8 +12,10 @@
   // ---------- Training mode without unlocking (2.17) ----------
   // While a gym session runs (started less than four hours ago), coming back after a minute opens the training
   // without the fingerprint; everything else asks for it.
-  const trainingKeep = () => !!(S && S.training && S.training.active && Date.now() - S.training.active.start < 4 * 3600e3);
-  const limitedOk = r => r.top === 'training' && ['', 'session', 'trainer'].includes(r.sub || '');
+  // The same holds for a stretching session (2.32) for an hour; in it only the timer opens without the fingerprint.
+  const mobKeep = () => { const a = S && S.mob && S.mob.active; return !!(a && Date.now() - a.start < 3600e3); };
+  const trainingKeep = () => !!(S && S.training && S.training.active && Date.now() - S.training.active.start < 4 * 3600e3) || mobKeep();
+  const limitedOk = r => r.top === 'training' && ((!mb.only && ['', 'session', 'trainer'].includes(r.sub || '')) || (r.sub === 'dehnen' && (mobKeep() || !!mb.fin)));
   const limitedNow = () => !!(WEB && Lock.limited && Lock.limited());
 
   // ---------- Lighter week ----------
@@ -162,12 +164,17 @@
   async function restClear() {
     try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) (await reg.getNotifications({ tag: 'chrisos-rest' })).forEach(n => n.close()); } catch (e) { /* nothing open */ }
   }
-  let wakeLk = null;
+  // Two calls in a row must not ask twice: the first lock would stay on for good. want: still needed when the answer comes
+  let wakeLk = null, wakeAsk = false, wakeWant = false;
   async function wakeOn() {
-    if (!S || !S.settings.wakeLock || !S.training.active || wakeLk || !('wakeLock' in navigator) || document.hidden) return;
-    try { wakeLk = await navigator.wakeLock.request('screen'); wakeLk.addEventListener('release', () => { wakeLk = null; }); } catch (e) { wakeLk = null; }
+    // The stretching timer keeps it on without asking: nobody taps the phone in the middle of a stretch (2.32)
+    if (!S || !(mb.on || (S.settings.wakeLock && S.training.active)) || !('wakeLock' in navigator) || document.hidden) return;
+    wakeWant = true; if (wakeLk || wakeAsk) return;
+    wakeAsk = true;
+    try { const w = await navigator.wakeLock.request('screen'); w.addEventListener('release', () => { if (wakeLk === w) wakeLk = null; }); wakeLk = w; } catch (e) { wakeLk = null; }
+    wakeAsk = false; if (!wakeWant) wakeOff();
   }
-  function wakeOff() { if (wakeLk) { const w = wakeLk; wakeLk = null; w.release().catch(() => {}); } }
+  function wakeOff() { wakeWant = false; if (wakeLk) { const w = wakeLk; wakeLk = null; w.release().catch(() => {}); } }
   function restDialog(ei) {
     const e = S.training.active.entries[ei], ex = exById(e.ex);
     ui.coach.restE = ei;
@@ -247,7 +254,7 @@
     return `<div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:8px">Was ich regelmäßig von dir brauche</h2><ul class="checklist">
       ${row(recent.length > 0, 'Jedes Training: Gewicht und Wiederholungen', 'Satz für Satz abhaken; daraus kommt der Vorschlag fürs nächste Mal.')}
       ${row(allN > 0 && rirN >= allN * 0.5, 'Jedes Training: Reserve nach jedem Satz', 'Wie viele Wiederholungen noch gegangen wären, 0 bis 4; bei Planks, wie viele Sekunden länger. Zeigt, ob du nah genug an die Grenze gehst.')}
-      ${rtGoal ? row(rt >= rtGoal, rtGoal + '× pro Woche: Haltungsroutine oder Dehnen', 'Diese Woche ' + rt + ' von ' + rtGoal + '.' + (hr ? ' Die Haltungsroutine dauert ' + hr.minutes + ' Minuten und steht unter Gym-Plan, „Zwischendurch“.' : '')) : ''}
+      ${rtGoal ? row(rt >= rtGoal, rtGoal + '× pro Woche: Haltungsroutine oder Dehnen', 'Diese Woche ' + rt + ' von ' + rtGoal + '.' + ' Abends steht der Vorschlag auf Heute.' + (hr ? ' Die Haltungsroutine dauert ' + hr.minutes + ' Minuten und steht unter Gym-Plan, „Zwischendurch“.' : '')) : ''}
       ${row(bw && E.diffDays(bw.date, t) <= 8, 'Einmal pro Woche: Körpergewicht', bw ? 'Zuletzt ' + n0(bw.kg) + ' kg am ' + E.fmtDate(bw.date) + '. Morgens nach dem Aufstehen, gleicher Wochentag.' : 'Morgens nach dem Aufstehen, gleicher Wochentag.')}
       ${row(prot != null, 'Täglich grob: Eiweiß', prot != null ? 'Zuletzt im Schnitt ' + Math.round(prot) + ' g am Tag.' : 'Unter Ernährung eintragen oder schätzen; reicht ungefähr.')}
       ${row(!recent.some(s => s.entries.some(e => e.pain)), 'Wenn etwas zwickt: „Zwickt“ antippen', 'Dann schlage ich eine schonendere Variante vor.')}
@@ -303,7 +310,10 @@
     prot: ['Morton u. a. 2018, Eiweiß und Muskelaufbau', 'https://pubmed.ncbi.nlm.nih.gov/28698222/'],
     meal: ['Schoenfeld und Aragon 2018, Eiweiß je Mahlzeit', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5828430/'],
     tired: ['Refalo u. a. 2023, Ermüdung je nach Reserve', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9908800/'],
-    time: ['Iversen u. a. 2021, Training mit wenig Zeit', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8449772/']
+    time: ['Iversen u. a. 2021, Training mit wenig Zeit', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8449772/'],
+    stretch: ['Ingram u. a. 2025, Dosis beim Dehnen', 'https://pubmed.ncbi.nlm.nih.gov/39614059/'],
+    rom: ['Alizadeh u. a. 2023, Krafttraining und Beweglichkeit', 'https://pubmed.ncbi.nlm.nih.gov/36622555/'],
+    delphi: ['Warneke u. a. 2025, Empfehlungen von 20 Fachleuten', 'https://pubmed.ncbi.nlm.nih.gov/40513717/']
   };
   const src = k => `<a class="src" href="${SRC[k][1]}" target="_blank" rel="noopener">${esc(SRC[k][0])}</a>`;
   function knowPanel() {
@@ -698,6 +708,7 @@
       ${r.prs.length ? `<h3 class="mini-h">Neue Bestwerte</h3><ul class="sum-list">${r.prs.map(x => `<li>${ic('trophy')}<span><b>${esc(x.name)}</b>: ${x.time ? x.reps + ' s' : n0(x.kg) + ' kg × ' + x.reps}</span></li>`).join('')}</ul>` : ''}
       ${r.better.length ? `<h3 class="mini-h">Stärker als letztes Mal</h3><ul class="sum-list">${r.better.map(x => `<li>${ic('up')}<span><b>${esc(x.name)}</b>: ${n0(x.kg)} × ${x.reps} statt ${n0(x.pkg)} × ${x.preps}</span></li>`).join('')}</ul>` : ''}
       ${p ? `<h3 class="mini-h">Im Vergleich</h3><div class="hist-wrap"><table class="tbl sum-tbl"><thead><tr><th></th><th class="r">Heute</th><th class="r">Letztes Mal</th>${av && av.n > 1 ? `<th class="r">Schnitt ${av.n}</th>` : ''}</tr></thead><tbody>${cmpRows.map(x => `<tr><td>${x[0]}</td><td class="r num"><b>${x[1]}</b><span class="small muted sum-d">${esc(x[4])}</span></td><td class="r num">${x[2]}</td>${av && av.n > 1 ? `<td class="r num">${x[3]}</td>` : ''}</tr>`).join('')}</tbody></table></div><p class="small muted">Letztes Mal: ${E.fmtDate(p.date)}${av && av.n > 1 ? `; Schnitt der letzten ${av.n} Trainings mit diesem Plan` : ''}.</p>` : ''}
+      ${r.date === E.today() ? mobSummary() : ''}
       <h3 class="mini-h">Diese Woche</h3><p class="small">${esc(weekTxt)}.</p>
       ${r.skipped.length ? `<p class="small muted">Heute nicht gemacht: ${esc(r.skipped.join(', '))}.</p>` : ''}
       <h3 class="mini-h">Fürs nächste Training</h3>

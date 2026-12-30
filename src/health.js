@@ -1,4 +1,4 @@
-/* Health logic: symptom catalog, episodes, early warning, breath factors, home workout, stretching, calendar files. */
+/* Health logic: symptom catalog, episodes, early warning, breath factors, home workout, calendar files. Stretching: mob.js. */
 (function (root) {
   'use strict';
   const E = root.Engine || (typeof require !== 'undefined' ? require('./engine.js') : null);
@@ -491,60 +491,6 @@
     return slots.slice(0, n).map((opts, i) => ({ slot: i, ex: (picks && picks[i] && opts.includes(picks[i])) ? picks[i] : opts[0], opts, ss: 'H' + Math.floor(i / 2) }));
   }
 
-  // ---------- Stretching ----------
-  const STRETCHES = [
-    { id: 'katzekuh', n: 'Katze-Kuh', sec: 45, cue: 'Im Vierfüßlerstand den Rücken rund und lang machen, im Rhythmus des Atems.', tags: ['ruecken'], when: 'beide' },
-    { id: 'thorax', n: 'Thorax-Rotation', sec: 30, side: true, cue: 'Im Vierfüßlerstand eine Hand an den Hinterkopf, Ellbogen zur Decke aufdrehen.', tags: ['ruecken', 'brust', 'nacken'], when: 'beide' },
-    { id: 'worlds', n: 'Weltbeste Dehnung', sec: 40, side: true, cue: 'Großer Ausfallschritt, Hand innen neben den Fuß, Oberkörper zur Seite aufdrehen.', tags: ['huefte', 'ruecken', 'beine'], when: 'morgen' },
-    { id: 'hueftkreis', n: 'Hüftkreisen im Stand', sec: 30, cue: 'Hände an die Hüfte, große, langsame Kreise in beide Richtungen.', tags: ['huefte'], when: 'morgen' },
-    { id: 'armkreis', n: 'Armkreisen rückwärts', sec: 30, cue: 'Große Kreise, Schultern weg von den Ohren.', tags: ['schulter', 'nacken'], when: 'morgen' },
-    { id: 'wandengel', n: 'Wandengel', sec: 45, cue: 'Po, Rücken und Hinterkopf an der Wand, Arme langsam hoch und runter schieben.', tags: ['schulter', 'nacken', 'brust'], when: 'beide' },
-    { id: 'hocke', n: 'Tiefe Hocke halten', sec: 40, cue: 'Fersen am Boden, Ellbogen schieben die Knie sanft nach außen.', tags: ['huefte', 'fuesse'], when: 'morgen' },
-    { id: 'beinpendel', n: 'Beinpendel', sec: 25, side: true, cue: 'An der Wand festhalten, Bein locker vor und zurück schwingen.', tags: ['huefte', 'beine'], when: 'morgen' },
-    { id: 'kurzfuss', n: 'Kurzfuß', sec: 30, side: true, cue: 'Zehen lang lassen, Fußballen Richtung Ferse ziehen und halten.', tags: ['fuesse'], when: 'beide' },
-    { id: 'kinn', n: 'Kinn zurückschieben', sec: 30, cue: 'Leichtes Doppelkinn, Blick geradeaus, langsam wiederholen.', tags: ['nacken'], when: 'beide' },
-    { id: 'kind', n: 'Kindhaltung', sec: 60, cue: 'Gesäß zu den Fersen, Arme lang nach vorn, ruhig in den Rücken atmen.', tags: ['ruecken', 'schulter'], when: 'abend' },
-    { id: 'tuer', n: 'Brustdehnung im Türrahmen', sec: 40, side: true, cue: 'Unterarm an den Rahmen, Oberkörper sanft wegdrehen.', tags: ['brust', 'schulter'], when: 'beide' },
-    { id: 'hueftbeuger', n: 'Hüftbeuger im Halbkniestand', sec: 45, side: true, cue: 'Po des hinteren Beins anspannen, Becken einrollen. Die Dehnung spürst du vorn an der Hüfte.', tags: ['huefte'], when: 'beide' },
-    { id: 'taube', n: 'Taube', sec: 60, side: true, cue: 'Vorderes Bein angewinkelt vor dir, Oberkörper langsam nach vorn sinken lassen.', tags: ['huefte', 'ruecken'], when: 'abend' },
-    { id: 'hamstring', n: 'Beinrückseite im Liegen', sec: 45, side: true, cue: 'Handtuch um den Fuß, gestrecktes Bein sanft zu dir ziehen.', tags: ['beine'], when: 'abend' },
-    { id: 'nackenseite', n: 'Nacken seitlich', sec: 30, side: true, cue: 'Ohr Richtung Schulter, die andere Schulter sanft nach unten schieben.', tags: ['nacken'], when: 'beide' },
-    { id: 'trapez', n: 'Nacken diagonal', sec: 30, side: true, cue: 'Nase Richtung Achsel, die Hand liegt nur leicht auf dem Hinterkopf.', tags: ['nacken'], when: 'abend' },
-    { id: 'drehung', n: 'Liegende Drehung', sec: 45, side: true, cue: 'Auf dem Rücken, Knie zur Seite sinken lassen, Blick zur Gegenseite.', tags: ['ruecken'], when: 'abend' },
-    { id: 'wade', n: 'Wade an der Wand', sec: 30, side: true, cue: 'Ferse am Boden, Knie gestreckt, Becken Richtung Wand.', tags: ['beine', 'fuesse'], when: 'abend' },
-    { id: 'schmetterling', n: 'Schmetterling', sec: 45, cue: 'Fußsohlen aneinander, Knie sinken lassen, Rücken lang.', tags: ['huefte'], when: 'abend' },
-    { id: 'atmung', n: 'Ruhige Atmung', sec: 60, cue: '4 Sekunden ein, 6 Sekunden aus. Hilft beim Runterkommen.', tags: ['ganz'], when: 'abend', last: true }
-  ];
-  const STRETCH_FOCUS = { ganz: 'Ganzkörper', nacken: 'Nacken und Schultern', huefte: 'Hüfte und Rücken' };
-  const FOCUS_TAGS = { ganz: null, nacken: ['nacken', 'schulter', 'brust'], huefte: ['huefte', 'ruecken', 'beine'] };
-  const itemSec = s => (s.side ? s.sec * 2 : s.sec) + 5;
-  function stretchPlan(when, minutes, focus) {
-    const tags = FOCUS_TAGS[focus] || null;
-    const pool = STRETCHES.filter(s => (s.when === when || s.when === 'beide') && !s.last);
-    const score = s => (tags ? (s.tags.some(t => tags.includes(t)) ? 2 : 0) : 1) + (s.when === when ? 1 : 0);
-    const sorted = pool.slice().sort((a, b) => score(b) - score(a));
-    const target = minutes * 60;
-    const out = []; let t = 0;
-    const finisher = when === 'abend' ? STRETCHES.find(s => s.last) : null;
-    const reserve = finisher ? itemSec(finisher) : 0;
-    for (const s of sorted) { if (t + itemSec(s) > target - reserve + 20) continue; out.push(s); t += itemSec(s); if (t >= target - reserve) break; }
-    // natural order: keep library order (dynamic first, standing before floor)
-    out.sort((a, b) => STRETCHES.indexOf(a) - STRETCHES.indexOf(b));
-    if (finisher) out.push(finisher);
-    return out;
-  }
-  // Estimated time from a dose text: "10×" ~ 3 s per rep, "10× 5 s" = 50 s, "12×, oben 2 s" = 48 s, "30 s je Seite" = 30 s per side
-  function doseSec(dose) {
-    const reps = /(\d+)\s*×/.exec(dose), hold = /(\d+)\s*s\b/.exec(dose);
-    if (reps && hold) return Math.max(20, /oben/.test(dose) ? +reps[1] * (+hold[1] + 2) : +reps[1] * +hold[1]);
-    if (hold) return +hold[1];
-    if (reps) return Math.max(20, +reps[1] * 3);
-    return 40;
-  }
-  function presetFromRoutine(r) {
-    return r.items.map((x, i) => ({ id: r.id + i, n: x.name, sec: doseSec(x.dose), side: /je Seite|je Fuß/.test(x.dose), cue: x.cue + ' (' + x.dose + ')', tags: [] }));
-  }
-
   // ---------- Calendar (.ics) ----------
   const pad = n => String(n).padStart(2, '0');
   function icsEsc(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
@@ -602,8 +548,8 @@
   const api = { SYMPTOMS, QUICK, REGIONS, FACTORS, FACH, INT, BREATH, symById, regById, symLabel, symFach, hasData, infScore, infSyms, describe,
     TZ, tzById, tzAt, parts, entry, timed, tzEntry, syncDay, course, courseText, tzWords, entryText,
     episodes, OUTCOME, measureStats, onsetFactors, warning, LEVEL, breathFactors,
-    HOME_SLOTS, HOME_FOCUS, homeCount, homePlan, STRETCHES, STRETCH_FOCUS, stretchPlan, presetFromRoutine, itemSec,
-    ics, vorsorgeDue, firstMondayJan, inFach, doseSec, sleepDebt, bedtime, dayF, trend, symDetail, datesFrom };
+    HOME_SLOTS, HOME_FOCUS, homeCount, homePlan,
+    ics, vorsorgeDue, firstMondayJan, inFach, sleepDebt, bedtime, dayF, trend, symDetail, datesFrom };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Health = api;
 })(typeof window !== 'undefined' ? window : globalThis);

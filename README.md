@@ -29,10 +29,11 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 | `src/engine.js` | Datum, Wetter, Outfit-Logik (Kombinationen, Bewertung, Teile-Tausch), Training, Pflege (`window.Engine`) |
 | `src/env.js` | Wetter, Pollen und Luft je Tag: Belastungsstufen (Pollen nach MeteoSchweiz, Europäischer Luftqualitätsindex), Tageswerte aus Stundenwerten, was abgefragt wird (`need`), Adressen, Einflüsse für die Muster (`tests`), Überblick (`summary`) (`window.Env`) |
 | `src/food.js` | Ernährung: Lebensmitteltabelle (Werte je 100 g), Texterkennung `Food.parse(text, { foods, portions, meals })`, Tagessummen, Faktoren für die Muster (`window.Food`) |
-| `src/health.js` | Gesundheit: Symptome, Tageszeiten (`TZ`, `parts`, `tzEntry`, `syncDay`, `course`), Frühwarnung, Schlafkonto, Vorsorge, Heimtraining, Dehnen, Kalender-Dateien, Verläufe (`trend`, `symDetail`) (`window.Health`) |
+| `src/health.js` | Gesundheit: Symptome, Tageszeiten (`TZ`, `parts`, `tzEntry`, `syncDay`, `course`), Frühwarnung, Schlafkonto, Vorsorge, Heimtraining, Kalender-Dateien, Verläufe (`trend`, `symDetail`) (`window.Health`) |
 | `src/exp.js` | Selbstexperimente: Vorlagen, Messgrößen, Anlegen (`create`), Tage und Zustand, Frage im Check-in (`askDay`), Erkennung aus vorhandenen Daten (`auto`, `kept`), Vergleich (`evaluate`), Wörter, Erinnerung, Vorschläge aus den eigenen Daten (`hints`), Zeile für den Wochenrückblick (`week`, `weekText`, `weekSum`) (`window.Exp`) |
 | `src/app.js` | Oberfläche, Router, Speicher, Migration, Diagramme (`SVGR` und `HOVER` je Diagrammtyp). Der Marker `/*@@UI_HEALTH@@*/` wird beim Build durch `ui-health.js`, `ui-style.js`, `ui-figure.js`, `ui-food.js`, `ui-trends.js`, `ui-review.js`, `ui-exp.js`, `ui-trip.js` und `ui-vault.js` ersetzt |
-| `src/ui-health.js` | Oberfläche Gesundheit, Heimtraining, Dehnen, Pflege-Erinnerungen |
+| `src/ui-health.js` | Oberfläche Gesundheit, Heimtraining, Pflege-Erinnerungen |
+| `src/mob.js`, `src/pose.js`, `src/ui-mob.js` | Dehnen und Mobilität: Regeln und Übungen, gezeichnete Figur, Oberfläche mit Timer (siehe unten) |
 | `src/ui-style.js` | Outfit: einzelnes Teil tauschen, Stil-Inspiration |
 | `src/ui-figure.js` | Outfit: Umschalter Figur oder Teile, Teile-Liste mit Marke, Tausch und Auswahl an der Figur |
 | `src/ui-food.js` | Ernährung: Eingabe mit Live-Erkennung (auch in der Training-Kachel auf Heute), Tagesbilanz, Liste, Dialoge, eigene Lebensmittel und Mahlzeiten, CSV |
@@ -143,3 +144,11 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 - Einlesen: Outfit, Looks, „Datei wählen“. Wiederholen, zurücknehmen und exportieren: Outfit, Kleiderschrank, „Import und Export“.
 - Speicherort: IndexedDB `haltung-fotos` mit den Schlüsseln `ks:paket` und `ks:<Foto>` (Paket), `ku:` (eigene Fotos), `kh:` (schärfere Fotos aus den Originalarchiven, nicht im Backup), `kv:` (Kopien zum Zurücknehmen). Eigene Einträge stehen getrennt in `S.closet`, deshalb überschreibt ein zweiter Import nichts.
 - Tests: `node tests/closet_test.js`, `python3 tests/v227.py`.
+
+## Dehnen und Mobilität (2.32)
+- `src/mob.js` (`window.Mob`, ohne Oberfläche, Node-testbar): sieben Zonen, 44 Übungen, Kraftsätze in tiefer Dehnung je Zone (`Gym.longOf`), gehaltene Minuten je Seite in sieben Tagen, zwei Schwerpunkte für sechs Wochen, Einheiten nach Art und Minuten (`build`), Zeit zum Umlagern (`steps`), Eintrag (`entry`), Begründung (`reason`).
+- `src/pose.js` (`window.Pose`): je Übung eine Funktion von 0 (Ausgangsstellung) bis 1 (Endstellung) aus Gelenkpunkten; `svg(id, q, { flip })`, `at(id, Sekunden, Phase)` für die Bewegung. Kein Bild, keine Bibliothek, läuft offline.
+- `src/ui-mob.js`: Vorschlag am Abend auf Heute, Timer mit Figur und Ansage, Einheit zusammenstellen, Minuten je Zone, Schwerpunkte, alle Übungen.
+- Ansage über die Sprachausgabe des Geräts (`speechSynthesis`), nur mit Stimmen, die auf dem Gerät liegen (`localService`). Im Büro stumm, außer eingeschaltet.
+- Daten: `mob` mit `focus`, `level`, `last`, `out`, `prefs` und `active` (laufende Einheit, übersteht Neuladen). Einträge in `training.routineLog` mit `date`, `id` (`dehnen`, `haltung`, `buero`), `kind`, `min`, dazu `z` (Sekunden je Zone, links und rechts), `k` (Sekunden Kräftigen) und `feel`.
+- Tests: `node tests/mob_test.js`, `python3 tests/v232.py` (Uhr, Stimmen und Bildschirmsperre nachgestellt).

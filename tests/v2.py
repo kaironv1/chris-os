@@ -183,19 +183,19 @@ async def main():
         await pg.click('button[data-a="rest.stop"]'); await pg.wait_for_timeout(100)
         await pg.click('.session-head button[data-a="session.finish"]'); await pg.wait_for_timeout(400); await pg.evaluate("(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); })()")  # 2.22: Zusammenfassung schließen
         out.append(('weekCounts', await st(pg, 'JSON.stringify(E.weekCounts(S, E.today()))')))
-        # ---------- Stretching player ----------
+        # ---------- Stretching timer (2.32: kind and minutes, starts at once, skipping everything logs nothing) ----------
         await go(pg, '#/training/zuhause', 300)
-        await pg.click('button[data-a="st.when"][data-v="abend"]'); await pg.wait_for_timeout(120)
+        await pg.click('button[data-a="st.art"][data-v="halten"]'); await pg.wait_for_timeout(120)
         await pg.click('button[data-a="st.min"][data-v="5"]'); await pg.wait_for_timeout(120)
         await pg.click('button[data-a="st.start"]'); await pg.wait_for_timeout(300)
         t0 = await pg.inner_text('[data-pl-time]')
-        await pg.click('button[data-a="pl.toggle"]'); await pg.wait_for_timeout(2300)
+        await pg.wait_for_timeout(2300)
         t1 = await pg.inner_text('[data-pl-time]')
-        out.append(('player countdown', t0, t1, await pg.inner_text('.pl-name')))
+        out.append(('player countdown', t0, t1, await pg.inner_text('.pl-name'))); assert t0 != t1
         await pg.screenshot(path='tests/v2_player.png', full_page=True)
-        n = await pg.eval_on_selector_all('.pl-list li', 'els => els.length')
-        for _ in range(n):
-            await pg.click('button[data-a="pl.next"]'); await pg.wait_for_timeout(80)
+        for _ in range(60):
+            if not await pg.evaluate("!!document.querySelector('button[data-a=\"pl.next\"]')"): break
+            await pg.click('button[data-a="pl.next"]'); await pg.wait_for_timeout(30)
         await pg.wait_for_timeout(400)
         out.append(('player done', await pg.inner_text('#view h1'), await st(pg, 'JSON.stringify(S.training.routineLog.slice(-1))')))
         # preset from Heute (Büro-Pause) logs via "nur eintragen"

@@ -103,6 +103,7 @@
     C('smithsquat', 'Kniebeuge an der Multipresse', 'maschine', 'Beine', ['quad', 'gesaess'], ['adduktor'], 'aufbau', 3, 8, 12, 150, 5, 30, 'Füße etwas vor der Stange, aufrecht bleiben.'),
     C('goblet', 'Goblet Squat', 'frei', 'Beine', ['quad', 'gesaess'], ['rumpf'], 'beides', 3, 8, 15, 120, 2, 16, 'Kurzhantel vor der Brust, Ellbogen zwischen die Knie, aufrecht tief.'),
     C('lunge', 'Ausfallschritte im Gehen', 'frei', 'Beine', ['quad', 'gesaess'], ['adduktor'], 'beides', 3, 8, 12, 120, 2, 10, 'Langer Schritt, hinteres Knie fast bis zum Boden.', { perSide: true, unit: 'kg je Hand' }),
+    C('bss', 'Bulgarian Split Squat', 'frei', 'Beine', ['quad', 'gesaess'], ['adduktor'], 'beides', 3, 8, 12, 120, 2, 10, 'Hinterer Fuß auf der Bank, langer Schritt, tief gehen. Vorn arbeitet das Bein, hinten wird der Hüftbeuger lang.', { perSide: true, unit: 'kg je Hand' }),
     C('stepup', 'Step-up auf die Box', 'frei', 'Beine', ['quad', 'gesaess'], [], 'beides', 3, 8, 12, 90, 2, 8, 'Ganzer Fuß auf die Box, nur mit dem vorderen Bein hochdrücken.', { perSide: true, unit: 'kg je Hand' }),
     C('legcurl_seat', 'Beinbeuger sitzend', 'maschine', 'Beinrückseite', ['beinrueck'], [], 'haltung', 3, 10, 15, 90, 2.5, 30, 'Oberkörper leicht nach vorne, Oberschenkelpolster fest. Sitzend dehnt die Rückseite stärker als liegend.'),
     C('legcurl_lie', 'Beinbeuger liegend', 'maschine', 'Beinrückseite', ['beinrueck'], [], 'haltung', 3, 10, 15, 90, 2.5, 25, 'Hüfte ins Polster drücken, langsam ablassen.'),
@@ -222,6 +223,28 @@
   const CAT_BY_KEY = Object.fromEntries(CATALOG.map(c => [c.key, c]));
   const catId = key => 'g_' + key;
   const isCatId = id => String(id || '').startsWith('g_') && !!CAT_BY_KEY[id.slice(2)];
+  // Zones of mob.js that an exercise takes through their length under load (2.32): such sets count like stretching.
+  // Only clear cases with a deep end position; a plausible assignment of our own, not a study value.
+  Object.entries({
+    hueft: 'bss lunge', brust: 'pecdeck cablefly cablefly_low dbfly incline_db', bws: 'rotary woodchop', nacken: 'shrug',
+    gesaess: 'legpress45 hacksquat pendulum squat smithsquat goblet lunge bss beltsquat vsquat legpress_uni frontsquat rdl_bb rdl_uni',
+    beinrueck: 'rdl_bb rdl_uni legcurl_seat backext45', wade: 'calf_stand calf_seat calf_press45 calf_sm'
+  }).forEach(([z, ks]) => ks.split(' ').forEach(k => { const c = CAT_BY_KEY[k]; (c.long = c.long || []).push(z); }));
+  // Own exercises go by the name; what stands at a wall or on the floor has no depth
+  const LONG_NAMES = [
+    [/wade/, ['wade']], [/split squat|bulgar|ausfallschritt|lunge/, ['hueft', 'gesaess']], [/rumänisch|\brdl\b/, ['beinrueck', 'gesaess']], [/beinbeuger.*sitz|sitz.*beinbeuger/, ['beinrueck']], [/rückenstrecker 45|hyperext/, ['beinrueck']],
+    [/beinpresse|kniebeuge|squat|hackenschmidt/, ['gesaess']], [/kurzhantel.*(bankdrück|schrägbank)|(bankdrück|schrägbank).*kurzhantel|butterfly|fliegende|crossover/, ['brust']], [/shrug/, ['nacken']], [/rumpfrotation|holzhacker|woodchop/, ['bws']]
+  ];
+  function longOf(ex) {
+    if (!ex) return [];
+    if (ex.long) return ex.long;
+    if (isCatId(ex.id)) return CAT_BY_KEY[ex.id.slice(2)].long || [];
+    const n = String(ex.name || '').toLowerCase(), hit = CATALOG.find(c => core(c.name) === core(ex.name));
+    if (hit) return hit.long || [];
+    if (/reverse/.test(n) || /wand|boden/.test(String(ex.where || '').toLowerCase())) return [];
+    const L = LONG_NAMES.find(([re]) => re.test(n));
+    return L ? L[1] : [];
+  }
   // Same exercise in other words ("Ausfallschritte gehend", "Ausfallschritte im Gehen"): word stems without filler
   const STOP = new Set(['im', 'am', 'an', 'mit', 'der', 'die', 'das', 'auf', 'zur', 'zum', 'und']);
   const core = s => norm(s).split(' ').filter(w => w && !STOP.has(w)).map(w => w.slice(0, 5)).sort().join(' ');
@@ -1363,7 +1386,7 @@
     return n;
   }
 
-  const api = { MUSCLES, MUSCLE_NAME, POSTURE, GROWTH, FOCUS, focusOf, focusState, split, balance, shareAfter, doneSets, VOL, musclesOf, kindOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
+  const api = { MUSCLES, MUSCLE_NAME, POSTURE, GROWTH, FOCUS, focusOf, focusState, split, balance, shareAfter, doneSets, VOL, musclesOf, kindOf, longOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
     planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, applyFill, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };

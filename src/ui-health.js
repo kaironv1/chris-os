@@ -651,69 +651,7 @@
       <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="obs.save">Speichern</button></div>`);
   }
 
-  // ---------- Stretching player ----------
-  function stretchItems(kind, minutes, focus) {
-    if (kind === 'haltung' || kind === 'buero') return H.presetFromRoutine(S.training.routines[kind]);
-    return H.stretchPlan(kind, minutes, focus);
-  }
-  function startPlayer(kind, minutes, focus) {
-    const items = stretchItems(kind, minutes, focus);
-    const title = kind === 'haltung' ? 'Haltungsroutine' : kind === 'buero' ? 'Büro-Pause' : (kind === 'morgen' ? 'Morgens' : 'Abends') + ', ' + minutes + ' Minuten, ' + H.STRETCH_FOCUS[focus];
-    ui.player = { kind, title, items, idx: 0, half: 0, left: items[0].sec, running: false, done: false, endAt: 0 };
-    location.hash = '#/training/dehnen';
-  }
-  function viewPlayer() {
-    const P = ui.player;
-    if (!P) return `<div class="page"><div class="empty">Wähle zuerst eine Einheit. <a href="#/training">Zum Training</a></div></div>`;
-    const cur = P.items[P.idx];
-    const total = P.items.reduce((s, x) => s + H.itemSec(x), 0);
-    const doneSec = P.items.slice(0, P.idx).reduce((s, x) => s + H.itemSec(x), 0);
-    const next = P.items[P.idx + 1];
-    if (P.done) return `<div class="page"><div class="player done-card"><span class="warn-ico" style="color:var(--olive)">${ic('check')}</span><h1 class="session-title">Geschafft</h1><p class="ink2">${esc(P.title)}. Gut gemacht.</p><div class="row" style="justify-content:center;margin-top:16px"><a class="btn" href="#/heute">Zu Heute</a><a class="btn quiet" href="#/training">Zum Training</a></div></div></div>`;
-    return `<div class="page"><div class="player">
-      <div class="row" style="justify-content:space-between"><span class="small muted">${esc(P.title)}</span><button class="btn sm ghost" data-a="pl.stop">Beenden</button></div>
-      <div class="meter" style="margin:12px 0 22px" aria-hidden="true"><i data-pl-prog style="width:${Math.round(doneSec / total * 100)}%"></i></div>
-      <p class="small muted num">Übung ${P.idx + 1} von ${P.items.length}${cur.side ? ', <b data-pl-side>' + (P.half ? 'rechte Seite' : 'linke Seite') + '</b>' : ''}</p>
-      <h1 class="pl-name">${esc(cur.n)}</h1>
-      <div class="pl-time num" data-pl-time role="timer" aria-live="off">${fmtSec(P.left)}</div>
-      <p class="pl-cue">${esc(cur.cue)}</p>
-      <div class="row" style="justify-content:center;gap:10px;margin-top:18px">
-        <button class="icon-btn lg" data-a="pl.prev" aria-label="Vorherige Übung">${ic('back')}</button>
-        <button class="btn pl-main" data-a="pl.toggle">${P.running ? ic('pause') + 'Pause' : ic('play') + (P.idx === 0 && P.left === cur.sec && P.half === 0 ? 'Los geht’s' : 'Weiter')}</button>
-        <button class="icon-btn lg" data-a="pl.next" aria-label="Nächste Übung">${ic('skip')}</button></div>
-      ${next ? `<p class="small muted" style="margin-top:18px;text-align:center">Danach: ${esc(next.n)}</p>` : ''}
-      <p style="text-align:center;margin-top:10px"><button class="link-btn small" data-a="pl.log">Schon erledigt, nur eintragen</button></p>
-      <ol class="pl-list">${P.items.map((x, i) => `<li class="${i < P.idx ? 'past' : i === P.idx ? 'cur' : ''}"><span>${esc(x.n)}</span><span class="num muted">${x.side ? x.sec + ' s je Seite' : x.sec + ' s'}</span></li>`).join('')}</ol>
-    </div></div>`;
-  }
-  const fmtSec = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-  let plTimer = null;
-  function plTick() {
-    const P = ui.player; if (!P || !P.running) return;
-    P.left = (P.endAt - Date.now()) / 1000;
-    if (P.left <= 0) {
-      const cur = P.items[P.idx];
-      if (cur.side && !P.half) { P.half = 1; P.left = cur.sec; P.endAt = Date.now() + cur.sec * 1000; beepShort(); render(); return; }
-      if (P.idx + 1 >= P.items.length) { plFinish(); beep(); return; }
-      P.idx++; P.half = 0; P.left = P.items[P.idx].sec; P.endAt = Date.now() + P.left * 1000; beepShort(); render(); return;
-    }
-    const el = document.querySelector('[data-pl-time]'); if (el) el.textContent = fmtSec(P.left);
-  }
-  function plFinish() {
-    const P = ui.player; if (!P) return;
-    P.running = false; P.done = true; clearInterval(plTimer);
-    const id = P.kind === 'buero' ? 'buero' : P.kind === 'haltung' ? 'haltung' : 'dehnen';
-    S.training.routineLog.push({ date: E.today(), id, kind: P.kind, min: Math.max(1, Math.round(P.items.reduce((s, x) => s + H.itemSec(x), 0) / 60)) });
-    save(); render();
-  }
-  const planMin = items => Math.max(1, Math.round(items.reduce((s, x) => s + H.itemSec(x), 0) / 60));
-  function beepShort() {
-    if (!S.settings.sound) return;
-    try { const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.2, ac.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.15); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.18); setTimeout(() => ac.close(), 500); } catch (e) { /* no audio */ }
-    if (navigator.vibrate) navigator.vibrate(120);
-  }
-
-  // ---------- Training builders (home + stretching) ----------
+  // ---------- Home workout; stretching and its timer are in ui-mob.js ----------
   const chipGroup = (name, opts, val, a) => `<div class="schips" role="group" aria-label="${esc(name)}">${opts.map(([v, l]) => `<button class="chip" data-a="${a}" data-v="${v}" aria-pressed="${v === val}">${esc(l)}</button>`).join('')}</div>`;
   function homeBuilder() {
     ui.home = ui.home || { focus: 'ganz', min: 30, picks: {} };
@@ -726,21 +664,9 @@
       <p class="small muted" style="margin:-6px 0 12px">Immer zwei Übungen abwechselnd als Supersatz. Es zählt für dein Wochenziel Kraft. ${S.training.equipment && S.training.equipment.dumbbells ? 'Deine Hanteln gehen bis je ' + S.training.equipment.dumbbells.max + ' kg, also in 2-kg-Schritten (je Seite eine 1-kg-Scheibe). Sind sie ausgereizt, steigert die App die Wiederholungen.' : ''}</p>
       <button class="btn block" data-a="home.start">${ic('play')}Heimtraining starten</button></div>`;
   }
-  function stretchBuilder() {
-    ui.st = ui.st || { when: new Date().getHours() < 14 ? 'morgen' : 'abend', min: 10, focus: 'ganz' };
-    const items = H.stretchPlan(ui.st.when, ui.st.min, ui.st.focus);
-    return `<div class="panel"><div class="sec-head"><h3 style="font-size:20px;font-stretch:80%">Dehnen und Mobilität</h3><span class="sec-meta">mit Timer, Schritt für Schritt</span></div>
-      <div class="hrow"><span class="hlbl">Wann</span>${seg('Wann', [['morgen', 'Morgens'], ['abend', 'Abends']], ui.st.when, { a: 'st.when' })}</div>
-      <div class="hrow"><span class="hlbl">Dauer</span>${seg('Dauer', [['5', '5 Min.'], ['10', '10 Min.'], ['15', '15 Min.']], String(ui.st.min), { a: 'st.min' })}</div>
-      <div class="hrow top"><span class="hlbl">Fokus</span>${chipGroup('Fokus', Object.entries(H.STRETCH_FOCUS), ui.st.focus, 'st.focus')}</div>
-      <p class="small ink2" style="margin:10px 0 12px">${items.length} Übungen, ca. ${planMin(items)} Minuten: ${esc(items.map(x => x.n).join(', '))}</p>
-      <button class="btn block" data-a="st.start">${ic('play')}Dehnen starten</button>
-      <h3 class="mini-h" style="margin-top:16px">Feste Abläufe</h3>
-      <div class="row wrap">${['haltung', 'buero'].map(k => { const r = S.training.routines[k]; return `<button class="btn sm quiet" data-a="pl.preset" data-k="${k}">${ic('play')}${esc(r.name)}, ${planMin(stretchItems(k))} Min.</button>`; }).join('')}</div></div>`;
-  }
   function viewHome() {
-    return `<p class="lead" style="margin-bottom:16px">Für Tage ohne Gym: ein Kurzhantel-Training, das du an Zeit und Fokus anpasst, und Dehnen mit Timer, der dich durch jede Übung führt.</p>
-      <div class="two-col">${homeBuilder()}${stretchBuilder()}</div>`;
+    return `<p class="lead" style="margin-bottom:16px">Dehnen mit Figur, Timer und Ansage, gezielt für die Stellen, die beim Krafttraining zu kurz kommen. Dazu ein Kurzhantel-Training für Tage ohne Gym.</p>
+      <div class="two-col"><div>${stretchBuilder()}</div>${homeBuilder()}</div>`;
   }
 
   // ---------- Pflege: reminders + routine ----------
@@ -948,7 +874,6 @@
       save(); closeDialog(); render(); toast('Erinnerung angelegt');
     },
     'care.del': el => confirmDlg('Erinnerung entfernen?', 'Die Aufgabe verschwindet aus der Liste.', 'Entfernen', () => { S.grooming.tasks = S.grooming.tasks.filter(t => t.id !== el.dataset.id); delete S.grooming.last[el.dataset.id]; save(); render(); }, true),
-    'pl.log': () => plFinish(),
     // report
     'rep.range': el => { ui.rep.range = el.dataset.v; render(); },
     'rep.fach': el => { ui.rep.fach = el.dataset.v; render(); },
@@ -960,7 +885,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     },
     'rep.csv': () => download('gesundheit-' + E.today() + '.csv', csvAll(), 'text/csv'),
-    // training: home + stretching
+    // training: home workout
     'home.min': el => { ui.home.min = +el.dataset.v; render(); },
     'home.focus': el => { ui.home.focus = el.dataset.v; ui.home.picks = {}; render(); },
     'home.start': () => {
@@ -968,16 +893,6 @@
       const plan = H.homePlan(ui.home.focus, ui.home.min, ui.home.picks);
       startSessionWith({ plan: 'home', name: 'Heimtraining, ' + H.HOME_FOCUS[ui.home.focus] + ' ' + ui.home.min + ' Min.', items: plan.map(p => ({ ex: p.ex, ss: p.ss })) });
     },
-    'st.when': el => { ui.st.when = el.dataset.v; render(); },
-    'st.min': el => { ui.st.min = +el.dataset.v; render(); },
-    'st.focus': el => { ui.st.focus = el.dataset.v; render(); },
-    'st.start': () => startPlayer(ui.st.when, ui.st.min, ui.st.focus),
-    'pl.preset': el => startPlayer(el.dataset.k, 0, 'ganz'),
-    'pl.quick': el => { const when = el.dataset.k; startPlayer(when, 10, 'ganz'); },
-    'pl.toggle': () => { const P = ui.player; if (!P) return; if (P.running) { P.running = false; P.left = Math.max(0, (P.endAt - Date.now()) / 1000); clearInterval(plTimer); } else { P.running = true; P.endAt = Date.now() + P.left * 1000; clearInterval(plTimer); plTimer = setInterval(plTick, 250); } render(); },
-    'pl.next': () => { const P = ui.player; if (!P) return; if (P.idx + 1 >= P.items.length) { P.left = 0; P.endAt = Date.now(); P.half = 1; plTick(); return; } P.idx++; P.half = 0; P.left = P.items[P.idx].sec; P.endAt = Date.now() + P.left * 1000; render(); },
-    'pl.prev': () => { const P = ui.player; if (!P) return; P.idx = Math.max(0, P.idx - 1); P.half = 0; P.left = P.items[P.idx].sec; P.endAt = Date.now() + P.left * 1000; render(); },
-    'pl.stop': () => { clearInterval(plTimer); ui.player = null; location.hash = '#/training'; },
     'routine.editOpen': () => openDialog(`${dlgHead('Deine Routine')}<p class="small muted" style="margin-bottom:10px">Eine Zeile pro Schritt.</p><label class="field"><span>Morgens</span><textarea id="rt-m" rows="5">${esc(S.grooming.routine.morgens.join('\n'))}</textarea></label><label class="field" style="margin-top:12px"><span>Abends</span><textarea id="rt-a" rows="5">${esc(S.grooming.routine.abends.join('\n'))}</textarea></label><div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="routine.editSave">Speichern</button></div>`),
     'routine.editSave': () => { const sp = v => v.split('\n').map(x => x.trim()).filter(Boolean); S.grooming.routine = { morgens: sp($('#rt-m').value), abends: sp($('#rt-a').value) }; save(); closeDialog(); render(); }
   };

@@ -7,7 +7,7 @@
    richtigen Angaben, Rückkehr mit Zugang, Testbericht mit allen Schritten, Schlaf nur in leere Tage, „Aus Google
    Health“ und „Laut Google Health … Übernehmen“ im Check-in, eigener Wert löscht die Herkunft, Testbericht ohne Werte,
    CORS blockiert, Abbruch bei Google, falscher state. Ohne Konsolenfehler außer den erwarteten Netzmeldungen."""
-import asyncio, datetime, json, pathlib, sys
+import asyncio, datetime, json, pathlib, re, sys
 from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from run import async_playwright, setup, URL
@@ -250,7 +250,8 @@ async def gh_part(p, dark=False):
     await pg.click('[data-a="gh.copy"]'); await pg.wait_for_selector('#dlg textarea')
     txt = await pg.input_value('#dlg textarea')
     assert 'Zugriff aus dem Browser: ok' in txt and 'Felder: interval, metadata, summary, type' in txt and 'Gleiches Fenster nach Google: ' in txt, txt
-    assert '7,2' not in txt and '7.2' not in txt and '432' not in txt and '57' not in txt, txt
+    werte = re.sub(r'\d{1,2}:\d{2}', '', txt)  # ohne Uhrzeit: um 21:57 stünde sonst zufällig der Ruhepuls darin
+    assert '7,2' not in werte and '7.2' not in werte and '432' not in werte and '57' not in werte, txt
     await pg.click('#dlg [data-a="dlg.close"]'); await pg.wait_for_timeout(80)
     # 6. Check-in: Herkunft heute, Wert von Google gestern mit Übernehmen, eigener Wert löscht die Herkunft
     await pg.evaluate("location.hash = '#/heute'"); await pg.wait_for_selector('.gh-src')

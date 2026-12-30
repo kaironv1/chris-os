@@ -666,8 +666,11 @@ dialog.sheet::backdrop { background: rgba(12, 16, 24, .42); }
 .icon-btn.lg { width: 52px; height: 52px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .icon-btn.lg svg { width: 24px; height: 24px; }
 .pl-list { list-style: none; margin: 22px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); }
-.pl-list li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 14px; color: var(--ink-2); }
-.pl-list li.past { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.pl-list li { font-size: 14px; color: var(--ink-2); }
+.pl-list li button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 5px 0; border: 0; background: none; text-align: left; }
+.pl-list li button span:last-child { flex: none; }
+.pl-list li.past { color: var(--muted); }
+.pl-list li.past button span:first-child { text-decoration: line-through; text-decoration-color: var(--line-strong); }
 .pl-list li.cur { color: var(--ink); font-weight: 650; }
 .done-card { text-align: center; padding: 40px 24px; }
 .done-card .warn-ico { margin: 0 auto 14px; }
@@ -1501,3 +1504,106 @@ dialog .toast { margin-left: 0; bottom: 24px; }
 /* Done items in the trainer's list are no buttons: their tick was white on white */
 .check.on { background: var(--olive); box-shadow: none; color: #fff; }
 :root[data-theme="dark"] .check.on { color: #161a0c; }
+
+/* ---------- Stretching and mobility (2.32) ---------- */
+/* Drawn figure: near half, far half, gap between overlapping limbs, stretched zone, working muscle, props, mat, strap, floor */
+:root { --po-n: #5F7196; --po-f: #B3BED2; --po-g: #FFFFFF; --po-z: #E8702A; --po-w: #7E8F2E; --po-p: #CBD0C6; --po-m: #E9EBE4; --po-q: #485163; --po-l: #C3C8BF; }
+:root[data-theme="dark"] { --po-n: #8FA3CC; --po-f: #4B5A76; --po-g: #19212E; --po-z: #F5994A; --po-w: #B3BE79; --po-p: #3F4A5F; --po-m: #263042; --po-q: #B7BECA; --po-l: #3B465A; }
+.pose { display: block; width: 100%; height: auto; }
+.po-n { fill: var(--po-n); }
+.po-f { fill: var(--po-f); }
+.po-h { stroke: var(--po-g); stroke-width: 1.3; }
+.po-e { fill: var(--po-g); }
+.po-p { fill: var(--po-p); }
+.po-m { fill: var(--po-m); }
+.po-l { fill: none; stroke: var(--po-l); stroke-width: 1.5; }
+.po-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.po-line.po-p, .po-line.po-da.po-m { stroke: var(--po-p); }
+.po-line.po-q { stroke: var(--po-q); }
+.po-line.po-hz { stroke: var(--po-g); }
+.po-line.po-z { stroke: var(--po-z); }
+.po-line.po-w { stroke: var(--po-w); }
+
+.mob-top { gap: 6px; margin: -6px 0 6px; }
+.mob-top .btn { margin-right: -10px; }
+.mob-prog { display: flex; gap: 3px; height: 6px; margin-bottom: 12px; }
+.mob-prog i { display: block; min-width: 4px; border-radius: 3px; background: var(--olive-wash); overflow: hidden; }
+.mob-prog b { display: block; height: 100%; border-radius: 3px; background: var(--c2); }
+.mob-stage { margin: 0 -6px 8px; }
+.mob-stage .pose { max-height: 46vh; }
+.mob-stage.halt .po-line.po-z { animation: po-pulse 2.6s ease-in-out infinite; }
+@keyframes po-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .62; } }
+.player.mob .pl-name { text-align: center; font-size: 27px; margin: 0 0 4px; }
+.mob-side { text-align: center; font-weight: 600; color: var(--ink-2); min-height: 1.5em; }
+.mob-clock { text-align: center; margin: 8px 0 6px; color: var(--muted); }
+.mob-clock.halt { color: var(--ink); }
+.mob-word { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.player.mob .pl-time { font-size: 68px; margin: 0; }
+.player.mob .pl-cue { min-height: 3em; }
+.mob-ctl { justify-content: center; gap: 10px; margin-top: 12px; }
+.mob-chips { justify-content: center; margin-top: 14px; }
+.mob-chips .chip, .mob-set .chip { height: 40px; padding: 0 14px; border-radius: 20px; }
+.mob-set .chip svg { width: 16px; height: 16px; }
+.mob-log { text-align: center; margin-top: 14px; }
+.mob-ends { justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+.mob-sum { display: inline-grid; text-align: left; margin: 16px 0 4px; }
+.mob-q { justify-content: center; }
+.mob-say { margin-top: 8px; }
+
+.mob-card { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 10px 16px; align-items: center; margin-bottom: 20px; padding: 14px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
+.mob-card h2 { font-size: 19px; font-stretch: 80%; font-weight: 660; overflow-wrap: anywhere; }
+.mob-card .mob-txt .row { align-items: flex-start; gap: 4px; margin-bottom: 4px; }
+.mob-card .mob-txt .icon-btn { margin: -8px -8px 0 0; }
+.mob-card .mob-acts { grid-column: 1 / -1; gap: 8px; }
+.mob-card.live { grid-template-columns: 104px minmax(0, 1fr) auto; }
+.mob-line { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.mob-line svg { width: 17px; height: 17px; flex: none; margin-top: 1px; }
+.mob-after { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.mob-after .btn { flex: none; }
+
+.mob-art { margin: -2px 0 6px; }
+.mob-back { margin-top: 8px; }
+.mob-out { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.mob-out svg { width: 17px; height: 17px; flex: none; color: var(--cognac); }
+.mob-strip { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; }
+.mob-strip li { min-width: 0; }
+.mob-strip button { display: flex; flex-direction: column; gap: 1px; width: 100%; height: 100%; padding: 6px 8px 8px; border: 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left; font-size: 12.5px; line-height: 1.3; color: var(--ink); overflow-wrap: break-word; }
+.mob-strip button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.mob-strip .pose { margin-bottom: 4px; }
+.mob-strip .muted { font-size: 12px; }
+.mob-go .btn.grow { flex: 1 1 210px; }
+.mob-set { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.mob-set p { margin-top: 8px; }
+
+/* Minutes per zone: one bar each against the band of 4 to 10 minutes */
+.zn { display: grid; gap: 12px; margin: 14px 0 10px; }
+.zn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: baseline; font-size: 14px; }
+.zn-l { min-width: 0; }
+.zn-bar { position: relative; grid-column: 1 / -1; height: 10px; border-radius: 2px 5px 5px 2px; background: var(--surface-2); overflow: hidden; }
+.zn-bar > i { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 0 3px 3px 0; background: var(--c1); }
+.zn-n { grid-column: 1 / -1; margin-top: -2px; }
+.zn-row.off .zn-l, .zn-row.off .zn-v { color: var(--ink-2); }
+.zn-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.zn-pick button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); text-align: left; }
+.zn-pick button b, .zn-pick button .small { display: block; }
+.zn-pick button svg { width: 20px; height: 20px; flex: none; color: transparent; }
+.zn-pick button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--olive); background: var(--olive-wash); }
+.zn-pick button[aria-pressed="true"] svg { color: var(--olive); }
+.mob-know { margin-top: 12px; }
+@media (max-width: 960px) {
+  .player.mob .pl-time { font-size: 60px; }
+}
+@media (max-width: 600px) {
+  .player.mob { padding: 14px 14px 12px; }
+  .player.mob .pl-name { font-size: 24px; }
+  .mob-chips { flex-wrap: nowrap; }
+  .mob-chips .chip { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
+  .mob-card { grid-template-columns: 96px minmax(0, 1fr); gap: 10px 12px; padding: 14px; }
+  .mob-card.live { grid-template-columns: 84px minmax(0, 1fr); }
+  .mob-card.live .btn { grid-column: 1 / -1; }
+  .mob-acts .btn:first-child { flex: 1 1 100%; }
+  .mob-acts .btn.sm { flex: 1 1 0; }
+  .mob-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .mob-strip button { padding: 5px 6px 7px; font-size: 12px; }
+  .mob-after { flex-direction: column; align-items: stretch; }
+}

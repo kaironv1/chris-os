@@ -114,8 +114,9 @@
       return w == null ? null : { v: w >= 2, why: (f.wasser != null ? 'Im Check-in ' : 'Im Ernährungsprotokoll ') + E.fmtNum(w, 1) + ' l getrunken' };
     }
     if (e.tpl === 'dehnen') {
-      const r = ((S.training && S.training.routineLog) || []).some(r => r.date === d && r.kind === 'abend');
-      return r ? { v: true, why: 'Abends gedehnt mit dem Timer' } : null;
+      // The rule says ten minutes; a session of that length takes at least eight. Shorter ones leave the question open (2.32)
+      const R = ((S.training && S.training.routineLog) || []).filter(r => r.date === d && r.kind === 'abend');
+      return R.some(r => r.min == null) || R.reduce((t, r) => t + (+r.min || 0), 0) >= 8 ? { v: true, why: 'Abends gedehnt mit dem Timer' } : null;
     }
     if (e.tpl === 'alkohol') {
       if (f.alkohol) return { v: false, why: 'Alkohol im Check-in' };

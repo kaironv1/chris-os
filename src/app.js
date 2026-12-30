@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.31';
+  const VERSION = '2.32';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -160,6 +160,7 @@
     Object.keys(st.meta.dismissed).forEach(k => {
       if (k.startsWith('review:m:')) { if (k.slice(9) < E.addDays(E.today(), -70).slice(0, 7)) delete st.meta.dismissed[k]; }
       else if (k.startsWith('review:') && k.slice(7) < E.addDays(E.today(), -21)) delete st.meta.dismissed[k];
+      else if (k.startsWith('mob:') && k.slice(4) < E.addDays(E.today(), -7)) delete st.meta.dismissed[k];
     });
     const h = st.health;
     ['days', 'epOut', 'intake'].forEach(k => { h[k] = h[k] || {}; });
@@ -176,6 +177,7 @@
     // Trips with a packing list (2.11): structure only
     st.trips = st.trips || [];
     window.Closet.ensure(st); // photographed wardrobe (2.27): structure only
+    window.Mob.ensure(st); // stretching and mobility (2.32): structure only
     // Trainer (2.17): structure only; plans and exercises stay where they are
     const co = st.coach = st.coach || {};
     co.profile = co.profile || {}; co.declined = co.declined || {}; co.declinedAlt = co.declinedAlt || {}; co.hidden = co.hidden || [];
@@ -610,7 +612,7 @@
         ${weekStrip(d)}
       </header>
       ${backupNote()}
-      ${monthToday(d)}${reviewToday(d)}
+      ${mobCard()}${monthToday(d)}${reviewToday(d)}
       ${tripToday(d)}
       <div class="today-grid">
         <div>${board(d, { fold: true })}</div>
@@ -633,9 +635,8 @@
     const last = E.sessionsSorted(S).find(s => !s.imported);
     const t = S.settings.week[E.weekday(d)];
     const breaks = S.training.routineLog.filter(r => r.date === d && r.id === 'buero').length;
-    const stretched = S.training.routineLog.some(r => r.date === d && (r.id === 'haltung' || r.id === 'dehnen'));
+    const stretched = MB.doneOn(S, d).length > 0;
     const w = H.warning(S, d);
-    const when = new Date().getHours() < 14 ? 'morgen' : 'abend';
     let main, hint = '', sum;
     if (act) {
       const min = Math.round((Date.now() - act.start) / 60000);
@@ -644,11 +645,11 @@
     } else if (w.level === 'schonen' || w.level === 'arzt') {
       sum = 'Heute kein Krafttraining, sanftes Dehnen geht';
       hint = `<div class="warn-mini wp-stop" style="margin-bottom:10px">${ic('alert')}<div><b>Heute kein Krafttraining.</b> Dein Körper braucht die Energie gerade für die Abwehr. Sanftes Dehnen geht, wenn du dich danach fühlst.</div></div>`;
-      main = `<button class="btn quiet block" data-a="pl.quick" data-k="${when}">${ic('stretch')}Sanft dehnen, 10 Minuten</button>`;
+      main = `<button class="btn quiet block" data-a="mob.quick">${ic('stretch')}Sanft dehnen, 10 Minuten</button>`;
     } else if (w.level === 'achtung') {
       sum = 'Heute lieber locker: Dehnen oder kurzes Heimtraining';
       hint = `<div class="warn-mini wp-warn" style="margin-bottom:10px">${ic('alert')}<div><b>Erste Anzeichen:</b> Heute lieber locker. Dehnen oder ein kurzes Heimtraining statt schwerer Gewichte.</div></div>`;
-      main = `<button class="btn block" data-a="pl.quick" data-k="${when}">${ic('stretch')}Dehnen, 10 Minuten</button><button class="btn quiet block" style="margin-top:8px" data-a="session.start" data-plan="${np.id}">${ic('play')}Trotzdem ${esc(np.name)}</button>${tuneBtn(np.id)}`;
+      main = `<button class="btn block" data-a="mob.quick">${ic('stretch')}Dehnen, 10 Minuten</button><button class="btn quiet block" style="margin-top:8px" data-a="session.start" data-plan="${np.id}">${ic('play')}Trotzdem ${esc(np.name)}</button>${tuneBtn(np.id)}`;
     } else {
       sum = 'Als Nächstes: ' + esc(np.name);
       main = `<h3 class="mini-h">Wie viel Zeit hast du heute?</h3>${timeChips()}${planLine(todayPlan(np))}<button class="btn block" style="margin-top:12px" data-a="session.start" data-plan="${np.id}">${ic('play')}${esc(np.name)} starten</button>${tuneBtn(np.id)}<p class="small muted" style="margin-top:6px">${last ? 'Letztes Training: ' + esc(last.name) + ' ' + E.fmtRel(last.date) + '.' : 'Dein erstes Training mit dem neuen Plan.'}</p>`;
@@ -658,9 +659,10 @@
     return fold('training', 'Training', sum2, meta, () => `<h3 class="mini-h" style="margin-top:0">Diese Woche, KW ${E.isoWeek(d)}</h3>
       <div style="margin-bottom:14px">${goalRow('Kraft', wc.gym, g.gym)}${goalRow('Laufen', wc.run, g.run, 'olive')}${goalRow('Dehnen', wc.routine, g.routine)}</div>
       ${hint}${main}
+      ${mobLine()}
       <div class="row wrap" style="margin-top:10px">
         ${w.level === 'ruhig' && !act ? `<a class="btn sm quiet" href="#/training/zuhause">${ic('home')}Heimtraining</a>` : ''}
-        ${w.level === 'ruhig' || act ? `<button class="btn sm quiet" data-a="pl.quick" data-k="${when}">${stretched ? ic('check') : ic('stretch')}${stretched ? 'Gedehnt' : 'Dehnen, 10 Min.'}</button>` : ''}
+        ${w.level === 'ruhig' || act ? `<button class="btn sm quiet" data-a="mob.quick">${stretched ? ic('check') : ic('stretch')}${stretched ? 'Noch mal dehnen' : 'Dehnen, 10 Min.'}</button>` : ''}
         <button class="btn sm quiet" data-a="run.open">${ic('run')}Lauf eintragen</button>
         ${t === 'buero' ? `<button class="btn sm quiet" data-a="pl.preset" data-k="buero">Büro-Pause${breaks ? ' (' + breaks + '× heute)' : ''}</button>` : ''}
       </div>
@@ -734,7 +736,7 @@
       <div class="panel"><ul class="checklist warm">${S.training.warmup.map(w => `<li><div class="check-body"><div class="check-name">${esc(w.name)} <span class="muted num">${esc(w.dose)}</span></div><div class="check-meta">${esc(w.cue)}</div></div></li>`).join('')}</ul></div>
       <h2 class="block-title">Zwischendurch</h2>
       <div class="three-col">
-        ${['haltung', 'buero'].map(k => `<div class="panel"><h3 style="font-size:18px;font-stretch:82%">${esc(r[k].name)}</h3><p class="small muted">${r[k].minutes} Minuten, ${esc(r[k].where)}</p><ul class="checklist" style="margin:10px 0 14px">${r[k].items.map(x => `<li><div class="check-body"><div class="check-name">${esc(x.name)} <span class="muted num">${esc(x.dose)}</span></div></div></li>`).join('')}</ul><div class="row wrap"><button class="btn sm quiet" data-a="pl.preset" data-k="${k}">${ic('play')}Mit Timer starten</button><button class="btn sm ghost" data-a="routine.open" data-id="${k}">Abhaken</button></div></div>`).join('')}
+        ${['haltung', 'buero'].filter(k => k === 'buero' || r[k]).map(k => { const R = mobRoutine(k), own = k === 'haltung'; return `<div class="panel"><h3 style="font-size:18px;font-stretch:82%">${esc(R.name)}</h3><p class="small muted">${own ? r[k].minutes + ' Minuten, ' + esc(r[k].where) : R.min + ' Minuten, im Stehen oder auf dem Stuhl, wechselt'}</p><ul class="checklist" style="margin:10px 0 14px">${R.items.map((x, i) => `<li><div class="check-body"><div class="check-name">${esc(mobName(x))} <span class="muted num">${esc(own ? r[k].items[i].dose : mobDose(x))}</span></div></div></li>`).join('')}</ul><div class="row wrap"><button class="btn sm quiet" data-a="pl.preset" data-k="${k}">${ic('play')}Mit Timer starten</button>${own ? `<button class="btn sm ghost" data-a="routine.open" data-id="${k}">Abhaken</button>` : ''}</div></div>`; }).join('')}
         <div class="panel"><h3 style="font-size:18px;font-stretch:82%">Laufen</h3><p class="small muted">1× pro Woche, locker</p>
           <p class="small ink2" style="margin:10px 0">Locker laufen, so dass du dich noch unterhalten kannst; 25 bis 40 Minuten reichen. Bei Knick-, Senk- und Spreizfüßen lohnt ein Laufschuh mit leichter Stütze. Lass dich im Fachhandel oder beim Orthopäden beraten, ob Einlagen sinnvoll sind.</p>
           <p class="small muted" style="margin-bottom:12px">${lastRun ? 'Letzter Lauf: ' + E.fmtRel(lastRun.date) + ', ' + lastRun.min + ' Min.' + (lastRun.km ? ', ' + n0(lastRun.km) + ' km' : '') : 'Noch kein Lauf eingetragen.'}</p>
@@ -803,7 +805,7 @@
     for (const s of S.training.sessions) items.push({ date: s.date, kind: 'gym', s });
     for (const r of S.training.runs) items.push({ date: r.date, kind: 'run', r });
     const rl = {};
-    for (const r of S.training.routineLog) { const k = r.date + r.id; rl[k] = rl[k] || { date: r.date, kind: 'routine', id: r.id, n: 0, min: 0 }; rl[k].n++; rl[k].min += +r.min || 0; }
+    for (const r of S.training.routineLog) { const k = r.date + r.id; rl[k] = rl[k] || { date: r.date, kind: 'routine', id: r.id, n: 0, min: 0, z: new Set() }; rl[k].n++; rl[k].min += +r.min || 0; Object.keys(r.z || {}).forEach(z => rl[k].z.add(z)); }
     items.push(...Object.values(rl));
     items.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     if (!items.length) return `<div class="empty">Noch nichts eingetragen.</div>`;
@@ -815,9 +817,9 @@
           ${x.s.imported ? '' : `<button class="icon-btn" data-a="summary.open" data-id="${x.s.id}" aria-label="Zusammenfassung ansehen" title="Zusammenfassung">${ic('trophy')}</button><button class="icon-btn" data-a="session.delete" data-id="${x.s.id}" aria-label="Training löschen">${ic('trash')}</button>`}</li>`;
       }
       if (x.kind === 'run') return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--c2)">${ic('run')}</span><div class="check-body"><div class="check-name">Laufen</div><div class="check-meta">${E.fmtDate(x.date)}, ${x.r.min} Min.${x.r.km ? ', ' + n0(x.r.km) + ' km' : ''}${x.r.feel ? ', ' + esc(x.r.feel) : ''}</div></div><button class="icon-btn" data-a="run.delete" data-id="${x.r.id}" aria-label="Lauf löschen">${ic('trash')}</button></li>`;
-      // The stretching player logs 'dehnen' for the morning and evening programmes, which have no routine of their own
+      // The stretching timer logs 'dehnen', which has no routine of its own
       const rn = (S.training.routines[x.id] || {}).name || (x.id === 'dehnen' ? 'Dehnen' : x.id);
-      return `<li><span class="check" aria-hidden="true" style="box-shadow:none">${ic('check')}</span><div class="check-body"><div class="check-name">${esc(rn)}${x.n > 1 ? ' ' + x.n + '×' : ''}</div><div class="check-meta">${E.fmtDate(x.date)}${x.min ? ', ' + x.min + ' Min.' : ''}</div></div></li>`;
+      return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--ink-2)">${ic('stretch')}</span><div class="check-body"><div class="check-name">${esc(rn)}${x.n > 1 ? ' ' + x.n + '×' : ''}</div><div class="check-meta">${E.fmtDate(x.date)}${x.min ? ', ' + x.min + ' Min.' : ''}${x.z.size ? ', ' + esc([...x.z].map(MB.zoneName).join(', ')) : ''}</div></div></li>`;
     }).join('')}</ul></div>`;
   }
 
@@ -1190,7 +1192,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health, das Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers liefert. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Dein Trainer richtet alles auf Haltung und Muskelaufbau aus, 60 zu 40: seine Vorschläge, neue Varianten, die Zeitwahl und die KI. Unter Training, Trainer siehst du, ob Pläne und Trainings das treffen. Davor: Im Training kommt nach jedem Satz ein Vorschlag für den nächsten Satz, der Fortschritt bleibt beim Scrollen oben stehen, und das Training richtet sich nach der Zeit, die du heute hast. Pläne lassen sich frei ändern und neu anlegen, Geräte jederzeit tauschen, und die Zusammenfassung zeigt deine Muskelzonen. Davor: Die Figur trägt deine eigenen Teile als Foto, sobald du die Datei mit den Freistellern einliest, und jedes Foto lässt sich bildschirmfüllend ansehen, vergrößern und weiterblättern. Davor: Der Vorschlag für heute zeigt deine eigenen Fotos, sobald er mit dem fotografierten Kleiderschrank rechnet. Davor: Unter Outfit liest du deinen fotografierten Kleiderschrank ein, mit fertigen Looks samt Tragetipps, Einkaufsideen, Fotoreihen für neue Teile und eigenem Export. Davor: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden; der Anflug zählt wie jedes Erkältungsanzeichen für die Frühwarnung. Davor: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Dehnen zielt jetzt auf die Stellen, die beim Krafttraining zu kurz kommen. Abends steht auf Heute ein Vorschlag, der Timer zeigt jede Übung als Figur und sagt sie an, und unter Training, Zuhause und Dehnen siehst du die Minuten je Zone. Davor: Dein Trainer richtet alles auf Haltung und Muskelaufbau aus, 60 zu 40: seine Vorschläge, neue Varianten, die Zeitwahl und die KI. Unter Training, Trainer siehst du, ob Pläne und Trainings das treffen. Davor: Im Training kommt nach jedem Satz ein Vorschlag für den nächsten Satz, der Fortschritt bleibt beim Scrollen oben stehen, und das Training richtet sich nach der Zeit, die du heute hast. Pläne lassen sich frei ändern und neu anlegen, Geräte jederzeit tauschen, und die Zusammenfassung zeigt deine Muskelzonen. Davor: Die Figur trägt deine eigenen Teile als Foto, sobald du die Datei mit den Freistellern einliest, und jedes Foto lässt sich bildschirmfüllend ansehen, vergrößern und weiterblättern. Davor: Der Vorschlag für heute zeigt deine eigenen Fotos, sobald er mit dem fotografierten Kleiderschrank rechnet. Davor: Unter Outfit liest du deinen fotografierten Kleiderschrank ein, mit fertigen Looks samt Tragetipps, Einkaufsideen, Fotoreihen für neue Teile und eigenem Export. Davor: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden; der Anflug zählt wie jedes Erkältungsanzeichen für die Frühwarnung. Davor: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1217,7 +1219,10 @@
     // A day chosen in the check-in holds within Gesundheit; elsewhere and on coming back it is today again (2.16)
     if (r.top !== 'gesundheit') ui.hDate = null;
     if (WEB && Lock.limited && Lock.limited() && !limitedOk(r)) Lock.lockNow();
-    if (r.top === 'training' && r.sub === 'session') wakeOn(); else wakeOff();
+    // Leaving the stretching timer pauses it (2.32): only what is held in front of it counts
+    const stretching = r.top === 'training' && r.sub === 'dehnen';
+    if (mb.on && !stretching) { mobRun(false); return; }
+    if ((r.top === 'training' && r.sub === 'session') || (stretching && mb.on)) wakeOn(); else wakeOff();
     if (vaultRender(rk)) { lastRoute = rk; return; }
     const scroll = rk === lastRoute ? window.scrollY : 0;
     document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', a.dataset.nav === r.top ? 'page' : 'false'));
@@ -1229,6 +1234,7 @@
     badges();
     wireCharts();
     ksPaint();
+    mobMount();
     sxRender(r.top === 'training' && r.sub === 'session');
     document.querySelectorAll('.tabs').forEach(t => { const a = t.querySelector('[aria-current="page"]'); if (a && t.scrollWidth > t.clientWidth) t.scrollLeft = Math.max(0, a.offsetLeft - 24); });
     if (focusKey) {
@@ -1651,7 +1657,7 @@
     'run.delete': el => confirmDlg('Lauf löschen?', 'Der Eintrag wird entfernt.', 'Löschen', () => { S.training.runs = S.training.runs.filter(r => r.id !== el.dataset.id); save(); render(); }, true),
     'routine.open': el => routineDialog(el.dataset.id),
     'routine.tick': el => { const on = el.getAttribute('aria-pressed') !== 'true'; el.setAttribute('aria-pressed', on); el.closest('li').classList.toggle('done', on); },
-    'routine.save': () => { S.training.routineLog.push({ date: E.today(), id: ui.routine.id }); save(); closeDialog(); render(); toast(S.training.routines[ui.routine.id].name + ' erledigt'); },
+    'routine.save': () => { S.training.routineLog.push(mobTicked(ui.routine.id, [...document.querySelectorAll('#routine-list .check')].map((b, i) => (b.getAttribute('aria-pressed') === 'true' ? i : -1)).filter(i => i >= 0))); save(); closeDialog(); render(); toast(S.training.routines[ui.routine.id].name + ' erledigt'); },
     'weight.open': () => openDialog(`${dlgHead('Körpergewicht eintragen')}<form class="form-grid" id="w-form" onsubmit="return false"><label class="field"><span>Datum</span><input type="date" name="date" value="${E.today()}"></label><label class="field"><span>Gewicht in kg</span><input type="number" step="0.1" name="kg" autofocus></label></form><div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="weight.save">Speichern</button></div>`),
     'weight.save': () => { const f = new FormData($('#w-form')); const kg = +String(f.get('kg')).replace(',', '.'); if (!kg) { toast('Bitte ein Gewicht eintragen.'); return; } const d = f.get('date') || E.today(); S.training.bodyweight = S.training.bodyweight.filter(b => b.date !== d); S.training.bodyweight.push({ date: d, kg }); save(); closeDialog(); render(); },
     'protein.add': el => { const d = el.dataset.d; S.training.protein[d] = (S.training.protein[d] || 0) + (+el.dataset.v); save(); render(); toast('+' + el.dataset.v + ' g Eiweiß', () => { S.training.protein[d] = Math.max(0, (S.training.protein[d] || 0) - (+el.dataset.v)); }); },
@@ -1774,7 +1780,7 @@
     let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(wireCharts, 150); });
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); });
     setInterval(() => { const c = document.querySelector('[data-clock]'); if (c) c.textContent = minText(+clockText()); badges(); }, 15000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { vaultOnHidden(); return; } vaultOnVisible(); refreshWeather(); refreshEnv(); refreshTrips(); if (!ui.vault.on) render(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mb.on) mobRun(false); vaultOnHidden(); return; } vaultOnVisible(); mobTidy(); refreshWeather(); refreshEnv(); refreshTrips(); if (!ui.vault.on) render(); });
   }
   // ---------- Welcome: no data on this device yet ----------
   const LOGO = '<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#3E5C8A"/><path d="M341 171A120 120 0 1 0 341 341" fill="none" stroke="#F4F1EB" stroke-width="58" stroke-linecap="round"/><circle cx="364" cy="256" r="31" fill="#D39A6A"/></svg>';
@@ -1857,6 +1863,7 @@
 
   function start() {
     shell();
+    mobTidy();
     render();
     persistStorage();
     refreshWeather();
@@ -1868,7 +1875,7 @@
     const ghBack = ghTakeReturn(); // back from the Google sign-in (2.24, K75): token out of the address first
     S = load(); applyTheme(); loadWx();
     if (WEB) {
-      Lock.init({ appName: 'Chris OS', grace: 60, method: HELLO ? 'Windows Hello' : 'Fingerabdruck', onReset: wipeDevice, keepOpen: trainingKeep, onLimited: () => { if (S && !limitedOk(route())) location.hash = '#/training/session'; } }).then(r => { ui.lockOk = r.supported; if (S && $('#view') && route().top === 'einstellungen' && !ui.vault.on) render(); });
+      Lock.init({ appName: 'Chris OS', grace: 60, method: HELLO ? 'Windows Hello' : 'Fingerabdruck', onReset: wipeDevice, keepOpen: trainingKeep, onLimited: () => { if (!S) return; mb.only = !S.training.active; if (!limitedOk(route())) location.hash = mb.only ? '#/training/dehnen' : '#/training/session'; } }).then(r => { ui.lockOk = r.supported; if (S && $('#view') && route().top === 'einstellungen' && !ui.vault.on) render(); });
       PWA.init({ onUpdate: offerUpdate });
     }
     if (!S) { welcome(); return; }
