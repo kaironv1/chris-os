@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.32';
+  const VERSION = '2.33';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -692,6 +692,7 @@
   function viewTraining(sub) {
     if (sub === 'session') return viewSession();
     if (sub === 'dehnen') return viewPlayer();
+    if (sub === 'check') return viewCheck();
     const head = `<header class="page-head"><div><h1 class="page-title">Training</h1><p class="page-sub">Schwerpunkt Haltung und Muskelaufbau, 60 zu 40. ${S.settings.goals.gym}× Gym pro Woche, dazu ${S.settings.goals.run ? S.settings.goals.run + '× Laufen und ' : ''}regelmäßig dehnen. Ohne Gym geht es mit Kurzhanteln zu Hause.</p></div></header>`;
     let body;
     if (sub === 'zuhause') body = viewHome();
@@ -732,8 +733,7 @@
     return `${act ? `<div class="note info" style="margin-bottom:18px">${ic('timer')}<div class="grow">${esc(act.name)} läuft.</div><a class="btn sm" href="#/training/session">Fortsetzen</a></div>` : ''}
       ${coachPlanNote()}${act ? '' : timePanel() + recoveryPanel()}${legend}<div class="two-col">${plans}</div>
       ${act ? '' : `<div class="row wrap plan-more"><button class="btn quiet" data-a="plan.new">${ic('plus')}Neuer Plan</button><button class="btn quiet" data-a="free.start">${ic('play')}Ohne Plan trainieren</button></div>`}
-      <h2 class="block-title">Aufwärmen vor jedem Training, ca. 5 Minuten</h2>
-      <div class="panel"><ul class="checklist warm">${S.training.warmup.map(w => `<li><div class="check-body"><div class="check-name">${esc(w.name)} <span class="muted num">${esc(w.dose)}</span></div><div class="check-meta">${esc(w.cue)}</div></div></li>`).join('')}</ul></div>
+      ${warmPlans(next)}
       <h2 class="block-title">Zwischendurch</h2>
       <div class="three-col">
         ${['haltung', 'buero'].filter(k => k === 'buero' || r[k]).map(k => { const R = mobRoutine(k), own = k === 'haltung'; return `<div class="panel"><h3 style="font-size:18px;font-stretch:82%">${esc(R.name)}</h3><p class="small muted">${own ? r[k].minutes + ' Minuten, ' + esc(r[k].where) : R.min + ' Minuten, im Stehen oder auf dem Stuhl, wechselt'}</p><ul class="checklist" style="margin:10px 0 14px">${R.items.map((x, i) => `<li><div class="check-body"><div class="check-name">${esc(mobName(x))} <span class="muted num">${esc(own ? r[k].items[i].dose : mobDose(x))}</span></div></div></li>`).join('')}</ul><div class="row wrap"><button class="btn sm quiet" data-a="pl.preset" data-k="${k}">${ic('play')}Mit Timer starten</button>${own ? `<button class="btn sm ghost" data-a="routine.open" data-id="${k}">Abhaken</button>` : ''}</div></div>`; }).join('')}
@@ -783,7 +783,7 @@
           <button class="icon-btn exb-fold" data-a="ex.close" data-e="${ei}" aria-expanded="true" aria-label="${esc(ex.name)} zuklappen" title="Zuklappen">${ic('chev')}</button></div>
         <p class="exb-cue">${esc(ex.cue || '')}</p>
         ${tried ? `<div class="exb-tried"><span class="grow">Noch in keinem Plan.</span><button class="btn sm quiet" data-a="keep.open" data-id="${esc(e.ex)}" data-from="${esc(from)}">In einen Plan</button></div>` : ''}
-        ${li < 0 ? nextBox(a, ei) : ''}
+        ${li < 0 ? warmSetLine(a, ei, ex) + nextBox(a, ei) : ''}
         <div class="sets"><span class="h">Satz</span><span class="h">${time ? '' : ex.unit === 'kg je Hand' ? 'kg je Hand' : 'kg'}</span><span class="h">${time ? 'Sek.' : 'Wdh.'}</span><span class="h"></span><span class="h last">Letztes Mal</span>${rows}</div>
         <div class="exb-foot">
           <button class="btn sm ghost" data-a="rest.pick" data-e="${ei}" aria-label="Pause nach ${esc(ex.name)}: ${restText(ex.rest || 90)}">${ic('timer')}Pause ${restText(ex.rest || 90)}</button>
@@ -793,10 +793,6 @@
         </div>
         ${exJustDone(a, ei) ? `<div class="exb-next"><button class="btn sm block" data-a="ex.fold" data-e="${ei}">${ic('check')}Fertig, zur nächsten Übung</button></div>` : ''}
       </article>`;
-  }
-  function warmupFor(a) {
-    if (a.plan !== 'home') return S.training.warmup;
-    return S.training.warmup.map(w => /face pull/i.test(w.name) ? { name: 'Reverse Fly ohne Gewicht', dose: '15×', cue: 'Leicht vorgebeugt, Arme seitlich öffnen, Schulterblätter zusammenziehen.' } : w);
   }
   function clockText() { const a = S.training.active; if (!a) return '0'; return String(Math.floor((Date.now() - a.start) / 60000)); }
 
@@ -1192,7 +1188,7 @@
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
         <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health, das Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers liefert. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Dehnen zielt jetzt auf die Stellen, die beim Krafttraining zu kurz kommen. Abends steht auf Heute ein Vorschlag, der Timer zeigt jede Übung als Figur und sagt sie an, und unter Training, Zuhause und Dehnen siehst du die Minuten je Zone. Davor: Dein Trainer richtet alles auf Haltung und Muskelaufbau aus, 60 zu 40: seine Vorschläge, neue Varianten, die Zeitwahl und die KI. Unter Training, Trainer siehst du, ob Pläne und Trainings das treffen. Davor: Im Training kommt nach jedem Satz ein Vorschlag für den nächsten Satz, der Fortschritt bleibt beim Scrollen oben stehen, und das Training richtet sich nach der Zeit, die du heute hast. Pläne lassen sich frei ändern und neu anlegen, Geräte jederzeit tauschen, und die Zusammenfassung zeigt deine Muskelzonen. Davor: Die Figur trägt deine eigenen Teile als Foto, sobald du die Datei mit den Freistellern einliest, und jedes Foto lässt sich bildschirmfüllend ansehen, vergrößern und weiterblättern. Davor: Der Vorschlag für heute zeigt deine eigenen Fotos, sobald er mit dem fotografierten Kleiderschrank rechnet. Davor: Unter Outfit liest du deinen fotografierten Kleiderschrank ein, mit fertigen Looks samt Tragetipps, Einkaufsideen, Fotoreihen für neue Teile und eigenem Export. Davor: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden; der Anflug zählt wie jedes Erkältungsanzeichen für die Frühwarnung. Davor: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Ein Beweglichkeits-Check mit sieben Bildern zeigt, wo du eng bist, und wählt danach deine Schwerpunkte beim Dehnen. Das Aufwärmen passt jetzt zu den Übungen des Tages, mit Figur und Timer, und vor der ersten schweren Übung steht ein leichter Aufwärmsatz. Davor: Dehnen zielt jetzt auf die Stellen, die beim Krafttraining zu kurz kommen. Abends steht auf Heute ein Vorschlag, der Timer zeigt jede Übung als Figur und sagt sie an, und unter Training, Zuhause und Dehnen siehst du die Minuten je Zone. Davor: Dein Trainer richtet alles auf Haltung und Muskelaufbau aus, 60 zu 40: seine Vorschläge, neue Varianten, die Zeitwahl und die KI. Unter Training, Trainer siehst du, ob Pläne und Trainings das treffen. Davor: Im Training kommt nach jedem Satz ein Vorschlag für den nächsten Satz, der Fortschritt bleibt beim Scrollen oben stehen, und das Training richtet sich nach der Zeit, die du heute hast. Pläne lassen sich frei ändern und neu anlegen, Geräte jederzeit tauschen, und die Zusammenfassung zeigt deine Muskelzonen. Davor: Die Figur trägt deine eigenen Teile als Foto, sobald du die Datei mit den Freistellern einliest, und jedes Foto lässt sich bildschirmfüllend ansehen, vergrößern und weiterblättern. Davor: Der Vorschlag für heute zeigt deine eigenen Fotos, sobald er mit dem fotografierten Kleiderschrank rechnet. Davor: Unter Outfit liest du deinen fotografierten Kleiderschrank ein, mit fertigen Looks samt Tragetipps, Einkaufsideen, Fotoreihen für neue Teile und eigenem Export. Davor: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden; der Anflug zählt wie jedes Erkältungsanzeichen für die Frühwarnung. Davor: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1222,7 +1218,8 @@
     // Leaving the stretching timer pauses it (2.32): only what is held in front of it counts
     const stretching = r.top === 'training' && r.sub === 'dehnen';
     if (mb.on && !stretching) { mobRun(false); return; }
-    if ((r.top === 'training' && r.sub === 'session') || (stretching && mb.on)) wakeOn(); else wakeOff();
+    if ((r.top === 'training' && r.sub === 'session') || (stretching && mb.on) || (r.top === 'training' && r.sub === 'check' && chkStep())) wakeOn(); else wakeOff();
+    if (r.top !== 'training' || r.sub !== 'check') ui.chkDone = false;
     if (vaultRender(rk)) { lastRoute = rk; return; }
     const scroll = rk === lastRoute ? window.scrollY : 0;
     document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', a.dataset.nav === r.top ? 'page' : 'false'));
@@ -1507,6 +1504,7 @@
     if (p.tune) a.tune = p.tune;
     if (p.limit) a.limit = p.limit;
     a.entries.forEach((e, i) => GY.carryOn(S, a, i));
+    warmOf(a); // made for these exercises (2.33)
     sx.pad = 0; ui.lastActive = null;
     save(); location.hash = '#/training/session'; render();
   }
@@ -1518,13 +1516,13 @@
       const lastOf = k => { for (let i = sets.length - 1; i >= 0; i--) if (sets[i][k] != null) return sets[i][k]; return e[k] != null ? e[k] : null; };
       return Object.assign({ ex: e.ex, sets }, lastOf('rir') != null ? { rir: lastOf('rir') } : {}, lastOf('res') != null ? { res: lastOf('res') } : {}, e.pain ? { pain: true } : {});
     }).filter(e => e.sets.length);
-    if (!entries.length) { confirmDlg('Training verwerfen?', 'Du hast noch keinen Satz abgehakt. Soll das Training ohne Speichern beendet werden?', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); location.hash = '#/training'; render(); }, true); return; }
+    if (!entries.length) { confirmDlg('Training verwerfen?', 'Du hast noch keinen Satz abgehakt. Soll das Training ohne Speichern beendet werden?', 'Verwerfen', () => { S.training.active = null; warmDrop(); save(); stopRest(); location.hash = '#/training'; render(); }, true); return; }
     const secs = Math.max(60, Math.round((Date.now() - a.start) / 1000)), skipped = a.entries.filter(e => e.skip && !e.sets.some(x => x.done)).map(e => e.ex);
     const hr = HRT.summary(a.hr); // pulse of the whole session: mean, peak, lowest, one value per minute (2.24)
     const sess = Object.assign({ id: a.id, date: a.date, plan: a.plan, name: a.name, minutes: Math.max(1, Math.round(secs / 60)), secs, end: Date.now(), entries }, skipped.length ? { skipped } : {}, hr ? { hr } : {});
     if (hold.e >= 0) holdStop(false);
     ui.lastActive = a; sx.pad = 0; // ended by mistake: the summary offers to go on (2.30)
-    S.training.sessions.push(sess); S.training.active = null; save(); stopRest(); wakeOff(); pulseStop();
+    S.training.sessions.push(sess); S.training.active = null; warmDrop(); save(); stopRest(); wakeOff(); pulseStop();
     location.hash = '#/training'; render();
     summaryDialog(sess.id); // the rewarding summary with comparison and next goals (2.22)
   }
@@ -1625,9 +1623,9 @@
     // training
     'session.start': el => { if (S.training.active) { location.hash = '#/training/session'; return; } startSession(el.dataset.plan); },
     'session.finish': () => finishSession(),
-    'session.discard': () => confirmDlg('Training verwerfen?', 'Alle Einträge dieses Trainings gehen verloren.', 'Verwerfen', () => { S.training.active = null; save(); stopRest(); wakeOff(); pulseStop(); location.hash = '#/training'; render(); }, true),
+    'session.discard': () => confirmDlg('Training verwerfen?', 'Alle Einträge dieses Trainings gehen verloren.', 'Verwerfen', () => { S.training.active = null; warmDrop(); save(); stopRest(); wakeOff(); pulseStop(); location.hash = '#/training'; render(); }, true),
     'session.delete': el => confirmDlg('Training löschen?', 'Der Eintrag wird aus dem Verlauf entfernt.', 'Löschen', () => { S.training.sessions = S.training.sessions.filter(s => s.id !== el.dataset.id); save(); render(); }, true),
-    'warm': el => { const a = S.training.active; a.warm = a.warm || {}; if (a.warm[el.dataset.i]) delete a.warm[el.dataset.i]; else a.warm[el.dataset.i] = 1; if (warmupFor(a).every((w, i) => a.warm[i])) delete a.warmShut; save(); render(); },
+    'warm': el => { const a = S.training.active; a.warm = a.warm || {}; if (a.warm[el.dataset.i]) delete a.warm[el.dataset.i]; else a.warm[el.dataset.i] = 1; if (warmOf(a).every((w, i) => a.warm[i])) delete a.warmShut; save(); render(); },
     'set.done': el => {
       const a = S.training.active, ei = +el.dataset.e, si = +el.dataset.s, e = a.entries[ei], st = e.sets[si], ex = exById(e.ex);
       const want = st.done ? null : GY.nextSet(S, a, ei); // the suggestion this set is ticked with

@@ -68,6 +68,9 @@
     const any = w => w.wc.gym + w.wc.run + w.wc.routine;
     t = any(A) || any(B) ? part(A, true) + (any(B) ? '; ' + prevW + ' ' + part(B, false) : '') + '.' : 'Kein Training eingetragen.';
     L.push({ k: 'Training', t });
+    // Stretching per zone, the mobility check and tense days next to it (2.33)
+    t = MB.reviewText(S, A.we, MB.period(S, A.ws, A.we), MB.period(S, B.ws, B.we), prevW, M);
+    if (t) L.push({ k: 'Dehnen', t });
     // Body weight over the month (2.18): the trainer plans with it
     if (M && A.bw.length >= 2) { const a = A.bw[0], b = A.bw[A.bw.length - 1], dk = +b.kg - +a.kg; L.push({ k: 'Gewicht', t: n0(a.kg) + ' kg am ' + E.fmtShort(a.date) + ', ' + n0(b.kg) + ' kg am ' + E.fmtShort(b.date) + (Math.abs(dk) < 0.15 ? ', etwa gleich.' : ' (' + (dk > 0 ? 'plus ' : 'minus ') + n0(Math.abs(dk)) + ' kg).') }); }
     // Protein

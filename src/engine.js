@@ -408,7 +408,7 @@
   function suggestion(S, ex) {
     const last = lastEntry(S, ex.id);
     const time = ex.type === 'time';
-    if (!last) return { kg: ex.max ? Math.min(ex.start, ex.max) : ex.start, reps: ex.repMin, state: 'start', why: ex.estimate ? 'Startgewicht geschätzt. Wähle es so, dass ' + ex.repMax + ' saubere Wiederholungen gerade noch gehen.' : (time ? 'Starte mit ' + ex.repMin + ' Sekunden.' : 'Startwert') };
+    if (!last) return { kg: ex.max ? Math.min(ex.start, ex.max) : ex.start, reps: ex.repMin, state: 'start', why: ex.estimate ? 'Startgewicht geschätzt. Wähle es so, dass ' + ex.repMax + ' saubere Wiederholungen gerade noch gehen.' : (time ? 'Starte mit ' + ex.repMin + ' Sekunden.' : 'Das ist dein Startwert.') };
     const sets = last.sets, assist = isAssist(ex);
     const kg = (assist ? Math.min : Math.max)(...sets.map(s => +s.kg || 0));
     const reps = sets.map(s => +s.reps || 0);

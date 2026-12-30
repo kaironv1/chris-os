@@ -31,7 +31,7 @@
     const T = GY.targets(S, E.today());
     const days = [...Array(7)].map((_, i) => E.addDays(E.today(), -i - 1)).filter(d => (S.nutrition.log[d] || []).length || S.training.protein[d]);
     const avg = days.length >= 4 ? days.reduce((a, d) => a + protTotal(d), 0) / days.length : null;
-    return { proteinAvg: avg, proteinTarget: T.protein };
+    return { proteinAvg: avg, proteinTarget: T.protein, tight: MB.tight(S, E.today()) };
   }
 
   // ---------- Exercise dialog: replace, remove, move ----------
@@ -168,7 +168,7 @@
   let wakeLk = null, wakeAsk = false, wakeWant = false;
   async function wakeOn() {
     // The stretching timer keeps it on without asking: nobody taps the phone in the middle of a stretch (2.32)
-    if (!S || !(mb.on || (S.settings.wakeLock && S.training.active)) || !('wakeLock' in navigator) || document.hidden) return;
+    if (!S || !(mb.on || (route().sub === 'check' && chkStep()) || (S.settings.wakeLock && S.training.active)) || !('wakeLock' in navigator) || document.hidden) return;
     wakeWant = true; if (wakeLk || wakeAsk) return;
     wakeAsk = true;
     try { const w = await navigator.wakeLock.request('screen'); w.addEventListener('release', () => { if (wakeLk === w) wakeLk = null; }); wakeLk = w; } catch (e) { wakeLk = null; }
@@ -222,7 +222,7 @@
     const body = tips.length ? `<ul class="tips">${tips.map(tp => {
       const acts = [];
       if ((tp.kind === 'var' || tp.kind === 'stall' || tp.kind === 'pain') && tp.alt) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${esc(exName(tp.alt))} übernehmen</button>`, `<button class="btn sm ghost" data-a="coach.other" data-id="${esc(tp.id)}">Andere Variante</button>`);
-      else if ((tp.kind === 'vol' || tp.kind === 'focus') && (tp.more || tp.alt)) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${tp.more ? 'Einen Satz mehr' : tp.out ? 'Tauschen' : esc(exName(tp.alt)) + ' hinzufügen'}</button>`);
+      else if ((tp.kind === 'vol' || tp.kind === 'focus' || tp.kind === 'long') && (tp.more || tp.alt || tp.fix)) acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">${tp.fix ? 'Fest einplanen' : tp.more ? 'Einen Satz mehr' : tp.out ? 'Tauschen' : esc(exName(tp.alt)) + ' hinzufügen'}</button>`);
       else if (tp.kind === 'reps') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Auf 10 bis 15 stellen</button>`);
       else if (tp.kind === 'deload') acts.push(`<button class="btn sm" data-a="coach.accept" data-id="${esc(tp.id)}">Nächste Woche leicht</button>`);
       else if (tp.kind === 'ai') acts.push(`<button class="btn sm" data-a="ai.quick" data-k="plan">Plan prüfen lassen</button>`);
@@ -325,6 +325,7 @@
       ['Wie oft die KI den Plan prüfen lassen?', 'Etwa alle vier Wochen, also nach rund acht Trainings: Dann gibt es genug Einheiten, um Fortschritt oder Stillstand zu sehen, und der Plan hat Zeit zu wirken. Früher, wenn etwas zwickt, mehrere Übungen stehen, nach einer leichten Woche oder wenn sich dein Ziel oder deine Zeit ändert. Das Essen am besten jede Woche am Wochenende für die Woche danach. Die Vorschläge oben rechnet die App ohnehin nach jedem Training neu; sie erinnert dich, wenn der nächste KI-Check fällig ist.'],
       ['Was heißt Supersatz?', 'Zwei Übungen direkt hintereinander, erst danach die Pause; zum Beispiel Face Pull und Seitheben. Am besten für Muskeln, die sich nicht gegenseitig ermüden. Spart Zeit, ohne dass das Wachstum leidet. Zwischen den beiden Übungen nur kurz durchatmen (Vorgabe 20 Sekunden), dann die normale Pause. In einem vollen Studio klappt das selten, weil du zwei Geräte zugleich brauchst; deshalb sind Supersätze aus. Einschalten kannst du sie unter „Plan bearbeiten“.'],
       ['Woher kommt der Vorschlag für den nächsten Satz?', `Aus deinen Wiederholungen plus Reserve weiß die App, wie viele möglich waren. Davon zieht sie ab, was die Pause nicht zurückbringt: Nach einem Satz bis ans Limit fehlt deutlich mehr als mit 2 in Reserve. Sie lernt mit, wie schnell du ermüdest. Ziel sind 1 bis 2 Wiederholungen Reserve, im letzten Satz an Maschinen und Kabeln höchstens eine. Passt das Gewicht nicht mehr zum Bereich der Übung, ändert sie es. ${src('tired')}`],
+      ['Wie aufwärmen?', `Ein paar lockere Bewegungen für die Gelenke, die gleich arbeiten, dann ein leichter Satz der ersten großen Übung mit etwa halbem Gewicht. Fachleute raten bei wenig Zeit, sich auf diesen Aufwärmsatz zu beschränken. Lange gehaltene Dehnungen gehören nicht davor: Über 60 Sekunden je Muskel kosten sie Kraft. Dein Aufwärmen richtet sich nach den Übungen des Tages und nach deinem Beweglichkeits-Check. ${src('time')} ${src('delphi')}`],
       ['Wenig Zeit?', `Dann zählen die großen Übungen für Beine, Rücken und Brust am meisten; schon zwei harte Sätze je Übung bringen viel. Genau so kürzt die App, wenn du unter Gym-Plan deine Zeit wählst, und hält dabei Haltung und Aufbau im Gleichgewicht. ${src('time')}`],
       ['Wie lange Pause?', 'Bei großen Übungen 2 bis 3 Minuten, bei kleinen 1 bis 1½ Minuten. Längere Pausen bringen in den nächsten Sätzen mehr Wiederholungen und damit mehr Reiz. Die Pause stellst du je Übung im Training mit „Pause“ ein.'],
       ['Wie schwer steigern?', 'Doppelte Progression: Erst die Wiederholungen bis zur oberen Zahl hochziehen, dann das Gewicht um eine Stufe erhöhen und wieder unten anfangen. Genau so rechnet der Vorschlag im Training.'],
@@ -832,9 +833,12 @@
     'coach.accept': el => {
       const tp = findTip(el.dataset.id); if (!tp) return;
       if ((tp.kind === 'var' || tp.kind === 'stall' || tp.kind === 'pain') && tp.alt) { const n = replaceEverywhere(tp.ex, tp.alt); coach().declined[tp.id] = E.today(); save(); render(); toast(n ? exName(tp.ex) + ' ersetzt durch ' + exName(tp.alt) + '. Startgewicht prüfen.' : 'Nichts ersetzt.'); }
-      else if (tp.kind === 'vol' || tp.kind === 'focus') {
-        const pl = planBy(tp.more ? tp.more.plan : tp.plan), fresh = tp.alt && !exById(tp.alt), back = GY.applyFill(S, tp); if (!back) return;
-        save(); render(); toast((tp.more ? exName(tp.more.ex) + ' in ' + pl.name + ': ein Satz mehr' : tp.out ? exName(tp.alt) + ' statt ' + exName(tp.out.ex) + ' in ' + pl.name : exName(tp.alt) + ' zu ' + pl.name + ' hinzugefügt') + (fresh ? '. Startgewicht prüfen.' : ''), back);
+      else if (tp.kind === 'vol' || tp.kind === 'focus' || tp.kind === 'long') {
+        const pl = planBy(tp.more ? tp.more.plan : tp.plan), fresh = tp.alt && !exById(tp.alt), undo = GY.applyFill(S, tp); if (!undo) return;
+        // For a tight zone one step at a time (2.33): the next one in eight weeks, when this has had time to work
+        if (tp.kind === 'long') coach().declined[tp.id] = E.today();
+        const back = () => { undo(); if (tp.kind === 'long') delete coach().declined[tp.id]; };
+        save(); render(); toast((tp.fix ? exName(tp.fix.ex) + ' in ' + pl.name + ' fest eingeplant' : tp.more ? exName(tp.more.ex) + ' in ' + pl.name + ': ein Satz mehr' : tp.out ? exName(tp.alt) + ' statt ' + exName(tp.out.ex) + ' in ' + pl.name : exName(tp.alt) + ' zu ' + pl.name + ' hinzugefügt') + (fresh ? '. Startgewicht prüfen.' : ''), back);
       }
       else if (tp.kind === 'reps') { tp.exs.forEach(id => { const x = exById(id); x.repMin = 10; x.repMax = 15; }); save(); render(); toast('Auf 10 bis 15 Wiederholungen gestellt'); }
       else if (tp.kind === 'deload') { const t = E.today(), thisW = E.weekStart(t), started = S.training.sessions.some(s => s.date >= thisW); coach().deload = started ? E.addDays(thisW, 7) : thisW; save(); render(); toast('Leichte Woche ab ' + E.fmtDate(coach().deload)); }

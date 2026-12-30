@@ -227,7 +227,7 @@ async def zuhause(p, dark):
     b, pg, errs = await fresh(p, at(9), dark=dark, hash='#/training/zuhause', prep=prep); tag = '-dunkel' if dark else ''
     row = lambda k: pg.locator('.zn-row', has_text=k).first
     assert '4,5 min' in await row('Hüftbeuger').inner_text() and '2 min' in await row('Brust und vordere').inner_text() and '0 min' in await row('Nacken').inner_text() and 'Schwerpunkt' in await row('Hüftbeuger').inner_text()
-    assert await row('Gesäß').evaluate("e => e.classList.contains('off')") and 'über Krafttraining versorgt' in await row('Gesäß').inner_text()
+    assert await row('Gesäß').evaluate("e => e.classList.contains('off')") and 'Über Krafttraining versorgt' in await row('Gesäß').inner_text()
     r = await row('Hüftbeuger').evaluate("e => { const b = e.querySelector('.zn-bar').getBoundingClientRect(), i = e.querySelector('.zn-bar i').getBoundingClientRect(), v = e.querySelector('.vol-band').getBoundingClientRect(); return [i.width / b.width, (v.left - b.left) / b.width, v.width / b.width]; }")
     assert abs(r[0] - 4.5 / 12) < 0.01 and abs(r[1] - 4 / 12) < 0.01 and abs(r[2] - 6 / 12) < 0.01, ('Balken und Band', r)
     await pg.click('#mob-zones .table-view summary'); assert '4:30' in await pg.inner_text('#mob-zones tbody tr >> nth=0') and await pg.locator('#mob-zones tbody tr').count() == 7; await fits(pg, 'Minuten je Zone')
@@ -243,7 +243,7 @@ async def zuhause(p, dark):
     assert await pg.locator('#mob-build [data-a="st.zone"][aria-pressed="true"]').all_inner_texts() == ['Nacken', 'Wade']
     await pg.click('[data-a="mob.focus"]'); await pg.click('[data-a="mob.fauto"]'); await pg.wait_for_timeout(80); assert 'Automatisch gewählt' in await pg.inner_text('#mob-zones')
     # Alle Übungen, Bewegung im Fenster, nur diese starten
-    await pg.click('[data-a="mob.lib"]'); await pg.wait_for_selector('#dlg .mob-strip'); assert await pg.locator('#dlg .mob-strip li').count() == 44; await fits(pg, 'Alle Übungen'); await shot(pg, 'alle' + tag)
+    await pg.click('[data-a="mob.lib"]'); await pg.wait_for_selector('#dlg .mob-strip'); assert await pg.locator('#dlg .mob-strip li').count() == 47; await fits(pg, 'Alle Übungen'); await shot(pg, 'alle' + tag)
     for k in ('hueft_sofa', 'buch', 'kurzfuss', 'nackenseite'):
         await pg.click(f'#dlg [data-a="mob.ex"][data-id="{k}"]'); await pg.wait_for_selector('#dlg [data-pose]'); await fits(pg, k); a = await pg.evaluate("document.querySelector('#dlg [data-pose]').innerHTML"); await pg.clock.run_for(1700); assert a != await pg.evaluate("document.querySelector('#dlg [data-pose]').innerHTML"), k + ' bewegt sich'
         if k != 'nackenseite':

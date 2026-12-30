@@ -1,7 +1,7 @@
 // Trainer (2.17): Muskeln und Gerätearten, Studio-Katalog, Plan bearbeiten, Satzvolumen, Varianten, Trainer-
 // Vorschläge, Ernährungsziele, Wochenplan, Einkaufsliste, Vorbereiten, KI-Kontext (nur Trainingsdaten), KI-Antwort
-// lesen und übernehmen, Import aus Text, Schwerpunkt Haltung und Muskelaufbau (2.31). Testdaten aus tests/fixtures,
-// Trainings erfunden.
+// lesen und übernehmen, Import aus Text, Schwerpunkt Haltung und Muskelaufbau (2.31), Aufwärmsatz und Kraft für enge
+// Stellen aus dem Beweglichkeits-Check (2.33). Testdaten aus tests/fixtures, Trainings erfunden.
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -484,5 +484,39 @@ ok(/Haltung/.test(cx.zweck) && /Muskelaufbau/.test(cx.zweck) && cx.plaene[0].ueb
 ok(/Haltung \(60 %\)/.test(G.aiSystem()) && /Muskelaufbau \(40 %\)/.test(G.aiSystem()) && /55 und 70 %/.test(G.aiSystem()));
 snap3 = JSON.stringify(S.training); near(G.shareAfter(S, { t: 'ersetzen', plan: 'A', from: 'cablerow', to: 'g_pecdeck' }, TODAY), 22 / 44, 'Rudern gegen Butterfly'); near(G.shareAfter(S, { t: 'saetze', ex: 'facepull', n: 5 }, TODAY), 27 / 46, 'zwei Sätze mehr'); eq(G.shareAfter(S, { t: 'entfernen', plan: 'A', from: 'gibtsnicht' }, TODAY), null);
 eq(JSON.stringify(S.training), snap3, 'nur gerechnet, nichts geändert');
+
+// 2.33: Aufwärmsatz nur bei der ersten großen Übung für Beine und für Oberkörper, etwa halbes Gewicht, nie doppelt
+S = state(); const live = (ids, done) => ({ id: 'live', plan: 'A', entries: ids.map((ex, i) => ({ ex, orig: ex, ss: null, sets: [0, 1, 2].map(() => ({ kg: G.setsOf ? S.training.exercises[ex].start : 0, reps: null, done: false })) })) });
+let LV = live(['legpress', 'cablerow', 'chestpress', 'rdl', 'pallof', 'bicep']); const ws = () => LV.entries.map((_, i) => G.warmSet(S, LV, i));
+let w0 = ws(); ok(w0[0] && w0[1] && !w0.slice(2).some(Boolean), JSON.stringify(w0)); eq(w0[0].reps, 8);
+[0, 1].forEach(i => { const x = S.training.exercises[LV.entries[i].ex], plan = G.nextSet(S, LV, i).kg; ok(w0[i].kg >= plan * 0.4 && w0[i].kg <= plan * 0.6 && Math.abs(w0[i].kg / x.inc - Math.round(w0[i].kg / x.inc)) < 1e-9, x.name + ': ' + w0[i].kg + ' von ' + plan + ' in Stufen von ' + x.inc); });
+Object.assign(LV.entries[0].sets[0], { done: true, reps: 10 }); eq(ws().map(Boolean), [false, true, false, false, false, false], 'nach dem ersten Satz für die Beine nicht mehr, für oben schon');
+LV = live(['cablerow', 'legpress']); LV.entries[0].skip = true; eq(ws().map(Boolean), [false, true], 'ausgelassen: keiner'); LV = live(['plank', 'latraise']); eq(ws().map(Boolean), [false, false], 'Halten und kleine Übungen brauchen keinen'); eq([G.warmSet(S, null, 0), G.warmSet(S, LV, 9)], [null, null]);
+eq(['legpress', 'cablerow', 'pallof'].map(id => G.areaOf(S.training.exercises[id])), ['unten', 'oben', '']);
+
+// 2.33: Enge Stelle aus dem Check: zuerst Kraft über die volle Länge, mit dem kleinsten Eingriff; Haltung bleibt mindestens bei 55 %
+const Zt = (k, sets) => [{ k, l: { hueft: 'Hüftbeuger', brust: 'Brust und vordere Schulter', bws: 'Brustwirbelsäule', nacken: 'Nacken', beinrueck: 'Beinrückseite', wade: 'Wade und Sprunggelenk' }[k], sets: sets || 0, how: 'links eng, rechts frei', date: TODAY }];
+const longTip = (k, sets) => G.tips(S, TODAY, { tight: Zt(k, sets) }).find(t => t.kind === 'long'), snapP = () => JSON.stringify([S.training.plans, Object.values(S.training.exercises).filter(x => !String(x.id).startsWith('g_')).map(x => [x.id, x.sets])]);
+S = state(); ok(!G.tips(S, TODAY, {}).some(t => t.kind === 'long') && !G.tips(S, TODAY, { tight: [] }).some(t => t.kind === 'long'), 'ohne enge Stelle kein Vorschlag');
+for (const k of ['hueft', 'brust', 'bws', 'nacken', 'beinrueck']) {
+  S = state(); const t = longTip(k, k === 'hueft' ? 3 : 0); ok(t && t.id === 'long:' + k && t.text.includes('links eng, rechts frei') && t.title.startsWith('Beweglicher mit Gewichten: ') && !/[→·•]/.test(t.text), k); ok(k === 'hueft' ? /Nur 3 Kraftsätze pro Woche führen/.test(t.text) : /Keine deiner Kraftübungen/.test(t.text), t.text);
+  const a = snapP(), was = G.balance(S, TODAY).plan.share, len = S.training.plans.map(p => p.items.length), un = G.applyFill(S, t), now = G.balance(S, TODAY).plan.share; ok(un && now >= Math.min(was, G.FOCUS.low) - 1e-9, k + ': Haltung ' + was + ' auf ' + now);
+  if (t.out) eq(S.training.plans.map(p => p.items.length), len, 'ein Tausch macht den Plan nicht länger'); if (t.alt) ok(G.longOf(S.training.exercises[t.alt]).includes(k), t.alt + ' macht ' + k + ' lang'); un(); eq(snapP(), a, k + ' zurückgenommen');
+}
+// Abgelehnt: acht Wochen Ruhe; optional im Plan: nur fest einplanen
+S = state(); S.coach.declined['long:bws'] = TODAY; ok(!longTip('bws')); S.coach.declined['long:bws'] = E.addDays(TODAY, -57); ok(longTip('bws'));
+const optional = id => { S = state(); G.ensure(S, id); S.training.plans.find(p => p.id === 'A').items.push({ ex: id, optional: true }); };
+optional('g_pecdeck'); ok(!longTip('brust').fix, 'fest eingeplanter Butterfly drückt die Haltung unter 55 %, also ein anderer Weg');
+optional('g_woodchop'); { const t = longTip('bws'); eq([t.fix, t.plan], [{ ex: 'g_woodchop' }, 'A']); ok(/fest einplanen statt optional/.test(t.text)); const un = G.applyFill(S, t); ok(!S.training.plans.find(p => p.id === 'A').items.slice(-1)[0].optional); un(); ok(S.training.plans.find(p => p.id === 'A').items.slice(-1)[0].optional); }
+// Zufällige Pläne: nie weniger Haltung als vorher oder als 55 %, nie ein Haltungsmuskel ohne Übung, der vorher eine hatte
+{ let seed = 11, seen = 0; const rnd = m => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % m; };
+  for (let i = 0; i < 60; i++) {
+    S = state(); const pool = G.entries(S).filter(c => c.kind !== 'koerper').map(c => c.id); S.training.plans.filter(p => p.id === 'A' || p.id === 'B').forEach(p => { p.items = []; for (let j = 0; j < 4 + rnd(4); j++) { const id = pool[rnd(pool.length)]; G.ensure(S, id); if (!p.items.some(it => it.ex === id)) p.items.push({ ex: id }); } });
+    const t = longTip(['hueft', 'brust', 'bws', 'nacken', 'beinrueck', 'wade'][i % 6]); if (!t) continue; seen++;
+    const load = () => Object.fromEntries(G.volume(S, TODAY).map(m => [m.k, m.planned])), v0 = load(), was = G.balance(S, TODAY).plan.share; assert.ok(G.applyFill(S, t), t.id); const v1 = load(), now = G.balance(S, TODAY).plan.share;
+    assert.ok(now >= Math.min(was, G.FOCUS.low) - 0.0011, [i, t.id, was, now].join(' ')); G.POSTURE.forEach(k => assert.ok(!v0[k] || v1[k] > 0, i + ' ' + t.text + ' nimmt ' + k));
+  }
+  ok(seen >= 40, 'Vorschläge geprüft: ' + seen);
+}
 
 console.log('gym_test: ' + n + ' Prüfungen grün');

@@ -4,7 +4,7 @@ aus der angegebenen Reserve (auch in der Pausenleiste, ohne 15-Sekunden-Knöpfe)
 Übungen und Aufwärmen auf und zu, auch nach dem Neuladen; keine Supersätze, außer eingeschaltet; besetztes Gerät später
 machen oder tauschen, neue Geräte dazu und in einen Plan; Pläne bearbeiten, anlegen, kopieren, löschen; Training ohne
 Plan; Muskelzonen in der Zusammenfassung. Hell und dunkel, ohne Konsolenfehler."""
-import asyncio, pathlib, sys
+import asyncio, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from run import async_playwright, setup, URL
 from v225 import OVER
@@ -115,7 +115,7 @@ async def aufwaermen(pg):
     """Einmal zugeklappt bleibt das Aufwärmen zu: nach einem Satz, nach dem Neuladen, im nächsten Training."""
     assert await pg.locator('.warm-box .checklist').count() == 1
     await pg.click('.warm-box [data-a="warm"] >> nth=0'); await pg.wait_for_timeout(80)
-    assert await pg.locator('.warm-box .checklist').count() == 1 and '1 von 5' in await pg.inner_text('.warm-box')
+    assert await pg.locator('.warm-box .checklist').count() == 1 and re.search(r'1 von \d', await pg.inner_text('.warm-box'))
     await pg.click('[data-a="warm.fold"]'); await pg.wait_for_timeout(80)
     assert await pg.locator('.warm-box .checklist').count() == 0
     await pg.click('#ex-0 [data-a="set.done"][data-s="0"]'); await pg.wait_for_timeout(120)

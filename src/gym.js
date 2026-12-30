@@ -247,7 +247,9 @@
   }
   // Same exercise in other words ("Ausfallschritte gehend", "Ausfallschritte im Gehen"): word stems without filler
   const STOP = new Set(['im', 'am', 'an', 'mit', 'der', 'die', 'das', 'auf', 'zur', 'zum', 'und']);
-  const core = s => norm(s).split(' ').filter(w => w && !STOP.has(w)).map(w => w.slice(0, 5)).sort().join(' ');
+  // Kept per name: every look at an own exercise compares it with the whole catalog
+  const CORE = new Map();
+  const core = s => { let v = CORE.get(s); if (v == null) { v = norm(s).split(' ').filter(w => w && !STOP.has(w)).map(w => w.slice(0, 5)).sort().join(' '); CORE.set(s, v); } return v; };
   const norm = s => String(s || '').toLowerCase().replace(/ß/g, 'ss').replace(/[äÄ]/g, 'a').replace(/[öÖ]/g, 'o').replace(/[üÜ]/g, 'u').replace(/[^a-z0-9]+/g, ' ').trim();
 
   // Library plus catalog for the picker. Catalog entries already in the library (same name) are not offered twice.
@@ -633,6 +635,21 @@
     return n;
   }
 
+  // ---------- One light set first (2.33) ----------
+  // The first exercise for the legs and the first for the upper body get a light set with about half the weight: getting the same
+  // movement ready is what counts before lifting (Iversen 2021). It is no set of its own. Null when none is needed: small
+  // exercises, holds, body weight, or once the area has done a set.
+  const LOWER = ['quad', 'beinrueck', 'gesaess', 'adduktor', 'waden'], UPPER = ['brust', 'ruecken', 'hschulter', 'schulter', 'bizeps', 'trizeps'];
+  const areaOf = ex => { const m = musclesOf(ex).p[0]; return LOWER.includes(m) ? 'unten' : UPPER.includes(m) ? 'oben' : ''; };
+  function warmSet(S, a, ei) {
+    const e = a && a.entries[ei], ex = e && S.training.exercises[e.ex], area = areaOf(ex);
+    if (!area || e.skip || ex.type === 'time' || E.isAssist(ex) || !(ex.inc > 0) || ex.repMin > 10) return null;
+    const same = a.entries.filter(x => !x.skip && areaOf(S.training.exercises[x.ex]) === area);
+    if (same[0] !== e || same.some(x => x.sets.some(y => y.done))) return null;
+    const n = nextSet(S, a, ei), kg = n ? +n.kg || 0 : 0, half = Math.round(kg * 0.5 / ex.inc) * ex.inc;
+    return half >= ex.inc && half <= kg * 0.75 ? { kg: half, reps: 8 } : null;
+  }
+
   // ---------- Recovery per muscle (2.23, K71) ----------
   // Estimate from the sets of the last 7 days: a set counts fully for the main muscles and half for the helpers.
   // Each session leaves fatigue that fades linearly; more sets take longer (36 h plus 8 h per set, at most 96 h).
@@ -900,16 +917,57 @@
     if (f.out) return ' Der Plan ist schon lang, deshalb ein Tausch: ' + x.name + ' statt ' + exOf(S, f.out.ex).name + ' in ' + planOf(S, f.plan).name + '.';
     return ' Vorschlag: ' + x.name + ' zu ' + planOf(S, f.plan).name + ' dazunehmen, etwa ' + Math.max(1, Math.round(itemSecs(x, x.sets) * pace(S) / 60)) + ' Minuten mehr.';
   }
-  // Takes over a suggestion on focus or volume and returns how to take it back. An exercise that moves in for an
+  // Takes over a suggestion on focus, volume or a tight zone and returns how to take it back. An exercise that moves in for an
   // optional one counts for the week, so it is no longer optional.
   function applyFill(S, tp) {
-    const p = planOf(S, tp.more ? tp.more.plan : tp.plan); if (!p || !(tp.more || tp.alt)) return null;
+    const p = planOf(S, tp.more ? tp.more.plan : tp.plan); if (!p || !(tp.more || tp.alt || tp.fix)) return null;
     const items = p.items.map(it => Object.assign({}, it)), id = tp.more ? tp.more.ex : null, sets = id ? S.training.exercises[id].sets : 0;
     let done;
-    if (tp.more) { const i = p.items.findIndex(it => it.ex === id); done = i >= 0 && planSets(S, p.id, i, setsOf(S, p.items[i]) + 1); }
+    if (tp.fix) { const it = p.items.find(x => x.ex === tp.fix.ex && x.optional); if (it) { delete it.optional; done = true; } }
+    else if (tp.more) { const i = p.items.findIndex(it => it.ex === id); done = i >= 0 && planSets(S, p.id, i, setsOf(S, p.items[i]) + 1); }
     else if (tp.out) { const i = p.items.findIndex(it => it.ex === tp.out.ex); done = i >= 0 && !!planReplace(S, p.id, i, tp.alt); if (done) delete p.items[i].optional; }
     else done = planAdd(S, p.id, tp.alt);
     return done ? () => { p.items = items; if (id) S.training.exercises[id].sets = sets; } : null;
+  }
+  // ---------- Strength for a tight zone (2.33) ----------
+  // Z from the mobility check (tight in mob.js): { k, l, sets, how, date }. Lifting through the full range makes about as mobile as
+  // stretching and costs no extra evening (Alizadeh 2023), so the plan comes first: an optional exercise that already does it, then a swap for the
+  // same muscles, then one set more, then a new exercise. A swap never loses a posture muscle or the length of another zone,
+  // and posture keeps its 55 %.
+  function longFill(S, Z, today) {
+    const plans = E.rotation(S), used = inPlans(S), no = new Set([].concat(...Object.values(((S.coach || {}).declinedAlt) || {})));
+    const long = it => longOf(exOf(S, it.ex)).includes(Z.k), was = balance(S, today).plan.share;
+    // Tried on a copy: posture keeps its share, and no posture muscle falls out of the plan or below its six sets because of it
+    const post = T => { const v = volume(T, today); return POSTURE.map(k => (v.find(m => m.k === k) || {}).planned || 0); }, had = post(S);
+    const ok = f => {
+      const T = planCopy(S); applyFill(T, f); const v = balance(T, today).plan.share; if (v != null && was != null && v < Math.min(FOCUS.low, was) - 0.001) return null;
+      return post(T).every((n, i) => (!had[i] || n > 0) && (had[i] < VOL.low || n >= VOL.low)) ? f : null;
+    };
+    const open = plans.filter(p => !p.items.some(it => !it.optional && long(it)));
+    for (const p of open) { const it = p.items.find(x => x.optional && long(x) && kindOf(exOf(S, x.ex)) !== 'koerper'); if (it && ok({ fix: { ex: it.ex }, plan: p.id })) return { fix: { ex: it.ex }, plan: p.id }; }
+    const cand = entries(S).filter(c => !used.has(c.id) && !no.has(c.id) && c.kind !== 'koerper' && longOf(exOf(S, c.id)).includes(Z.k));
+    // Shrugs take the neck through its length, but they do not replace rowing
+    const swaps = Z.k === 'nacken' ? [] : open.flatMap(p => p.items.flatMap((it, i) => {
+      const o = exOf(S, it.ex), m = musclesOf(o), carries = m.p.filter(k => POSTURE.includes(k));
+      return cand.filter(c => c.muscles.p[0] === m.p[0] && carries.every(k => c.muscles.p.includes(k) || c.muscles.s.includes(k)) && longOf(o).every(z => longOf(exOf(S, c.id)).includes(z)) && !(focusOf(o) === 'haltung' && c.focus === 'aufbau') && ok({ alt: c.id, plan: p.id, out: { ex: it.ex } }))
+        .map(c => ({ c, p, i, it, sc: m.s.filter(k => c.muscles.s.includes(k) || c.muscles.p.includes(k)).length * 2 + (c.lib ? 1 : 0) + (c.kind === kindOf(o) ? 1 : 0) - (it.optional ? 2 : 0) }));
+    })).sort((a, b) => b.sc - a.sc || (a.c.name < b.c.name ? -1 : 1));
+    if (swaps.length) { const w = swaps[0]; return { alt: w.c.id, plan: w.p.id, out: { i: w.i, ex: w.it.ex }, same: true }; }
+    const mine = plans.flatMap(p => p.items.map((it, i) => ({ plan: p.id, i, ex: it.ex, n: setsOf(S, it), opt: it.optional, it }))).filter(x => !x.opt && x.n < 4 && long(x.it) && S.training.exercises[x.ex]).sort((a, b) => a.n - b.n)
+      .map(x => ({ more: { plan: x.plan, i: x.i, ex: x.ex, n: x.n } })).find(ok) || {};
+    if (!open.length || !cand.length) return mine;
+    const p = open.slice().sort((a, b) => planSecs(S, a.items) - planSecs(S, b.items))[0], rank = c => ({ haltung: 0, beides: 1, aufbau: 3 }[c.focus] || 0) + (c.lib ? 0 : 0.5) + (c.kind === 'maschine' ? 0 : 0.2);
+    const c = cand.filter(x => ok({ alt: x.id, plan: p.id })).sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1))[0];
+    return c ? makeRoom(S, { alt: c.id, plan: p.id }, 'aufbau') : mine;
+  }
+  function longTips(S, today, tight, fresh) {
+    for (const Z of tight || []) {
+      if (!fresh('long:' + Z.k)) continue;
+      const f = longFill(S, Z, today); if (!(f.alt || f.more || f.fix)) continue;
+      const nm = id => exOf(S, id).name, say = f.fix ? nm(f.fix.ex) + ' in ' + planOf(S, f.plan).name + ' fest einplanen statt optional.' : f.same ? nm(f.alt) + ' statt ' + nm(f.out.ex) + ' in ' + planOf(S, f.plan).name + '. Dieselben Muskeln, kaum mehr Zeit.' : '';
+      return [Object.assign({ id: 'long:' + Z.k, kind: 'long', zone: Z.k, title: 'Beweglicher mit Gewichten: ' + Z.l, text: 'Beim Beweglichkeits-Check am ' + E.fmtShort(Z.date) + ' ' + Z.how + '. ' + (Z.sets ? 'Nur ' + fmt(Z.sets) + (Z.sets === 1 ? ' Kraftsatz' : ' Kraftsätze') + ' pro Woche ' + (Z.sets === 1 ? 'führt' : 'führen') + ' die Stelle in die volle Länge, ab 6 reicht es. ' : 'Keine deiner Kraftübungen führt die Stelle in die volle Länge. ') + 'Das macht ähnlich beweglich wie Dehnen und spart dir Zeit.' + (say ? ' Vorschlag: ' + say : fillText(S, f)) }, f)];
+    }
+    return [];
   }
   // At most two: first posture against growth as a whole, then muscles with little work, one for posture before one for growth
   function focusTips(S, today, fresh) {
@@ -948,6 +1006,8 @@
     }
     // Posture and growth, what everything else is there for
     out.push(...focusTips(S, today, fresh));
+    // A zone that was tight in the mobility check: strength over its full length first, stretching on top (2.33)
+    out.push(...longTips(S, today, ctx.tight, fresh));
     // Stalled exercises: no new best in the last three sessions
     const stalled = [];
     for (const id of used) {
@@ -1281,10 +1341,8 @@
     return false;
   }
   // Share of posture in the plans if a change from the AI were taken over; nothing is changed here (2.31)
-  function shareAfter(S, c, today) {
-    const T = { settings: S.settings, coach: S.coach, training: { exercises: JSON.parse(JSON.stringify(S.training.exercises)), plans: JSON.parse(JSON.stringify(S.training.plans)), sessions: S.training.sessions } };
-    return applyChange(T, c) ? balance(T, today).plan.share : null;
-  }
+  const planCopy = S => ({ settings: S.settings, coach: S.coach, training: { exercises: JSON.parse(JSON.stringify(S.training.exercises)), plans: JSON.parse(JSON.stringify(S.training.plans)), sessions: S.training.sessions } });
+  function shareAfter(S, c, today) { const T = planCopy(S); return applyChange(T, c) ? balance(T, today).plan.share : null; }
   // A week plan from the AI in the app's own form (macros from the food table)
   function weekFromAi(S, w, monday, F) {
     F = F || FoodRef();
@@ -1386,8 +1444,8 @@
     return n;
   }
 
-  const api = { MUSCLES, MUSCLE_NAME, POSTURE, GROWTH, FOCUS, focusOf, focusState, split, balance, shareAfter, doneSets, VOL, musclesOf, kindOf, longOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
-    planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, applyFill, weightTrend,
+  const api = { MUSCLES, MUSCLE_NAME, POSTURE, GROWTH, FOCUS, focusOf, focusState, split, balance, shareAfter, doneSets, VOL, musclesOf, kindOf, longOf, exOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
+    planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, warmSet, areaOf, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, applyFill, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

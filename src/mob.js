@@ -1,10 +1,12 @@
 /* Chris OS – Dehnen und Mobilität (2.32, K84 bis K86): Zonen, Übungen, Bedarf je Zone aus gehaltenen Minuten und Kraftsätzen,
    zwei Schwerpunkte für sechs Wochen, Einheiten nach Art und Minuten, Eintrag nur mit dem, was gehalten wurde.
+   Seit 2.33: Beweglichkeits-Check (wählt die Schwerpunkte), Aufwärmen passend zum Gym-Plan, Verspannung neben den Minuten.
    Die Figur zu jeder Übung zeichnet pose.js. Läuft im Browser (window.Mob) und in Node (require). */
 (function (root) {
   'use strict';
   const E = root.Engine || (typeof require !== 'undefined' ? require('./engine.js') : null);
   const G = () => root.Gym || (typeof require !== 'undefined' ? require('./gym.js') : null);
+  const HL = () => root.Health || (typeof require !== 'undefined' ? require('./health.js') : null);
 
   // ---------- Zones ----------
   // reg: places on the body map that take the zone out for the day when they hurt
@@ -80,6 +82,9 @@
     X('beinpendel', 'Beinpendel', 'hueft', 'bewegen', 1, 0, 25, 'Linkes Bein schwingt', 'Wand', 'An der Wand festhalten, Bein locker vor und zurück schwingen.', 'Bein locker vor und zurück schwingen.', { r: ['huefte'] }),
     X('hueftkreis', 'Hüftkreisen im Stand', 'gesaess', 'bewegen', 1, 0, 30, '', 'im Stehen', 'Hände an die Hüfte, große, langsame Kreise in beide Richtungen.', '', { r: ['huefte', 'unterer_ruecken'] }),
     X('armkreis', 'Armkreisen rückwärts', 'brust', 'bewegen', 1, 0, 30, '', 'im Stehen', 'Große Kreise, Schultern weg von den Ohren.', '', { r: ['schulter'] }),
+    X('kniebeuge', 'Kniebeuge ohne Gewicht', 'gesaess', 'bewegen', 1, 0, 30, '', 'im Stehen', 'Füße schulterbreit, Arme nach vorn. Langsam tief und wieder hoch, die Fersen bleiben am Boden.', 'Langsam tief und wieder hoch, Fersen bleiben am Boden.', { r: ['knie', 'huefte'] }),
+    X('hueftbeuge', 'Hüfte beugen, Rücken lang', 'beinrueck', 'bewegen', 1, 0, 30, '', 'im Stehen', 'Knie leicht gebeugt, die Hüfte weit nach hinten schieben, der Rücken bleibt lang. Mit dem Po wieder aufrichten.', 'Hüfte nach hinten schieben, Rücken lang, mit dem Po aufrichten.', { r: ['unterer_ruecken'] }),
+    X('armoeffnen', 'Arme öffnen und umarmen', 'brust', 'bewegen', 1, 0, 30, '', 'im Stehen', 'Umarme dich selbst, dann öffne die Arme weit nach hinten. Locker im Wechsel.', 'Dich selbst umarmen, dann die Arme weit öffnen, im Wechsel.', { r: ['schulter'] }),
     X('seitschritt', 'Seitlicher Ausfallschritt', 'gesaess', 'bewegen', 1, 0, 25, 'Gewicht nach links', 'im Stehen', 'Breiter Stand, Gewicht langsam auf ein Bein verlagern, das andere bleibt gestreckt.', 'Gewicht langsam auf ein Bein verlagern und zurück.', { r: ['knie', 'huefte'] }),
 
     X('kind', 'Kindhaltung', '', 'ruhe', 1, 1, 60, '', 'Matte', 'Gesäß zu den Fersen, Arme lang nach vorn, ruhig in den Rücken atmen.', '', { r: ['knie'] }),
@@ -95,10 +100,12 @@
   const PART = { hueft: ['bridge', 'deadbug'], brust: ['wandengel', 'yheben'], bws: ['yheben', 'wandengel'], nacken: ['kinn', 'schulterblatt'], gesaess: ['bridge'], beinrueck: ['bridge'], wade: ['kurzfuss', 'wadenheben'] };
 
   // ---------- State ----------
-  // S.mob = { focus: { zones, from, own }, level: { zone: 1|2 }, last: { exercise: day }, out: { zone: day }, prefs: { voice, gap, min }, active }
+  // S.mob = { focus: { zones, from, own }, level: { zone: 1|2 }, last: { exercise: day }, out: { zone: day }, prefs: { voice, gap, min }, active,
+  //   checks: [{ date, a: { zone: [left, right] or [both] } }], draft: a check under way, later: day the check was put off }
   function ensure(S) {
     const m = S.mob = S.mob || {};
     ['level', 'last', 'out', 'prefs'].forEach(k => { m[k] = m[k] || {}; });
+    m.checks = m.checks || [];
     return m;
   }
   const M = S => S.mob || {};
@@ -135,16 +142,74 @@
   const unzoned = (S, today) => ((S.training || {}).routineLog || []).filter(r => !r.z && (r.id === 'dehnen' || r.id === 'haltung') && r.date >= E.addDays(today, -6) && r.date <= today).length;
   // Everything about the zones in one place: minutes, sets, covered, focus
   function need(S, today) {
-    const h = held(S, today), st = strength(S, today), F = focus(S, today, st);
-    return ZONES.map(z => ({ k: z.k, l: z.l, s: z.s || z.l, secs: h[z.k], min: perSide(h[z.k]), sets: st.by[z.k], covered: st.by[z.k] >= COVER, focus: F.zones.includes(z.k), src: st.src }));
+    const h = held(S, today), st = strength(S, today), F = focus(S, today, st), L = levels(S);
+    return ZONES.map(z => ({ k: z.k, l: z.l, s: z.s || z.l, secs: h[z.k], min: perSide(h[z.k]), sets: st.by[z.k], covered: st.by[z.k] >= COVER, focus: F.zones.includes(z.k), src: st.src, check: L[z.k] || null }));
   }
 
+  // ---------- Mobility check (2.33) ----------
+  // One question per zone, left and right where it makes sense. a: answers from free to tight (0, 1, 2), each with its picture in
+  // pose.js (c_<zone>). They follow tests that professionals use (Thomas test, knee to wall, seated rotation), but the limits are not
+  // validated for testing oneself: the result only chooses the focus. In the order wall, standing, chair, bed. r: more places that must not hurt.
+  const LV = ['frei', 'etwas eng', 'eng'], CHECK_DAYS = 42, LATER_DAYS = 14;
+  const TESTS = [
+    { z: 'brust', n: 'Arme an die Wand', sd: '', ort: 'Wand', r: ['oberer_ruecken'], cue: 'Po, Rücken und Hinterkopf an die Wand. Arme auf Schulterhöhe anwinkeln, Hände nach oben, dann Ellbogen und Hände zur Wand führen. Kein Hohlkreuz.', say: 'Rücken an die Wand. Arme auf Schulterhöhe anwinkeln, Ellbogen und Hände zur Wand führen.', q: 'Was berührt die Wand?', a: ['Ellbogen und Handrücken', 'Nur die Ellbogen', 'Auch die Ellbogen nicht'] },
+    { z: 'wade', n: 'Knie zur Wand', sd: 'Linker Fuß vorn', ort: 'Wand, am besten barfuß', r: ['knie'], cue: 'Fuß gerade vor die Wand, die Ferse bleibt am Boden. Rück ihn so weit zurück, dass das Knie die Wand gerade noch berührt.', say: 'Fuß so weit zurück, dass das Knie die Wand gerade noch berührt. Die Ferse bleibt am Boden.', q: 'Wie viel Platz ist zwischen Zehen und Wand?', a: ['Eine Handbreit oder mehr', 'Zwei bis drei Finger', 'Höchstens ein Finger'] },
+    { z: 'beinrueck', n: 'Zum Boden greifen', sd: '', ort: 'im Stehen', r: ['unterer_ruecken'], cue: 'Füße zusammen, Knie gestreckt. Beug dich langsam nach vorn und lass die Arme hängen, ohne zu wippen.', say: 'Knie gestreckt, langsam nach vorn beugen, Arme hängen lassen.', q: 'Wie weit kommen die Fingerspitzen?', a: ['Bis zum Boden', 'Bis zu den Knöcheln', 'Nur bis zum Schienbein'] },
+    { z: 'bws', n: 'Im Sitzen drehen', sd: 'Nach links drehen', ort: 'Stuhl', r: ['unterer_ruecken'], cue: 'Aufrecht sitzen, Knie zusammen, Arme vor der Brust verschränkt. Dreh den Oberkörper, Becken und Knie bleiben vorn. Das Bild zeigt dich von oben.', say: 'Aufrecht sitzen, Arme verschränken. Oberkörper drehen, Knie bleiben vorn.', q: 'Wohin zeigt dein Brustbein?', a: ['Weiter als halb zur Seite', 'Etwa halb zur Seite', 'Deutlich weniger'] },
+    { z: 'nacken', n: 'Über die Schulter schauen', sd: 'Kopf nach links', ort: 'Stuhl', r: [], cue: 'Aufrecht sitzen, die Schultern bleiben vorn und unten. Dreh nur den Kopf, so weit es ohne Druck geht. Das Bild zeigt dich von oben.', say: 'Schultern bleiben vorn. Nur den Kopf drehen, so weit es ohne Druck geht.', q: 'Wohin zeigt dein Kinn?', a: ['Zur Schulter', 'Zwischen Schlüsselbein und Schulter', 'Höchstens zum Schlüsselbein'] },
+    { z: 'gesaess', n: 'Knöchel aufs Knie', sd: 'Linker Knöchel auf dem rechten Knie', ort: 'Stuhl', r: ['knie', 'huefte'], cue: 'Aufrecht sitzen, den Knöchel aufs andere Knie legen und das Knie locker sinken lassen. Nicht nachdrücken.', say: 'Knöchel aufs andere Knie legen und das Knie locker sinken lassen.', q: 'Wie liegt der Unterschenkel?', a: ['Etwa waagerecht', 'Das Knie steht etwas höher', 'Das Knie zeigt deutlich nach oben'] },
+    { z: 'hueft', n: 'Ein Knie zur Brust', sd: 'Rechtes Knie zur Brust, linkes Bein liegt', ort: 'Bettkante', r: ['knie', 'unterer_ruecken'], cue: 'Rücklings aufs Bett, die Knie an der Kante. Zieh ein Knie mit beiden Händen zur Brust, bis der untere Rücken flach aufliegt. Das andere Bein bleibt locker.', say: 'Rücklings aufs Bett, die Knie an der Kante. Ein Knie zur Brust ziehen, das andere Bein bleibt locker.', q: 'Liegt der andere Oberschenkel auf?', a: ['Ja, ganz', 'Fast, eine flache Hand passt darunter', 'Nein, er hebt sich deutlich ab'] }
+  ];
+  const test = k => TESTS.find(t => t.z === k) || null;
+  const testSide = (k, s) => { const t = test(k); return t && t.sd && s != null ? (s ? swapSide(t.sd) : t.sd) : ''; };
+  // What is asked today: a place that hurts is left out, with everything that would load it
+  function checkPlan(S, day) {
+    const hurt = pain(S, day), out = TESTS.filter(t => zoneOut(S, day, t.z, hurt) || hits(hurt, t.r)).map(t => t.z);
+    return { steps: TESTS.filter(t => !out.includes(t.z)).flatMap(t => (t.sd ? [0, 1] : [null]).map(s => ({ z: t.z, s }))), out };
+  }
+  // Newest answer per zone: v as saved, lv the tighter side, sum both sides
+  function levels(S, before) {
+    const out = {};
+    (M(S).checks || []).forEach(c => { if (!before || c.date < before) Object.entries(c.a || {}).forEach(([k, v]) => { const n = v.filter(x => x != null); if (zone(k) && n.length) out[k] = { v, lv: Math.max(...n), sum: n.reduce((a, b) => a + b, 0), date: c.date }; }); });
+    return out;
+  }
+  const lastCheck = S => (M(S).checks || []).slice(-1)[0] || null;
+  // Never done or six weeks ago; "Später" keeps it quiet for two weeks
+  function checkDue(S, day) {
+    const c = lastCheck(S), l = M(S).later;
+    return (!c || E.diffDays(c.date, day) >= CHECK_DAYS) && !(l && E.diffDays(l, day) < LATER_DAYS);
+  }
+  // "links eng, rechts frei", one word when both sides are alike
+  const lvText = v => (v.length < 2 || v[0] === v[1] ? LV[v[0]] : [0, 1].filter(i => v[i] != null).map(i => (i ? 'rechts ' : 'links ') + LV[v[i]]).join(', '));
+  // Saves the answers and lets them choose the focus, unless he chose it himself. A second check on the same day adds to the first.
+  function saveCheck(S, a, day) {
+    const m = ensure(S), c = {};
+    TESTS.forEach(t => { const v = ((a || {})[t.z] || []), w = (t.sd ? [0, 1] : [0]).map(i => (LV[v[i]] ? v[i] : null)); if (w.some(n => n != null)) c[t.z] = w; });
+    if (!Object.keys(c).length) return false;
+    const same = m.checks.find(x => x.date === day);
+    if (same) Object.assign(same.a, c); else { m.checks.push({ date: day, a: c }); m.checks.sort((x, y) => (x.date < y.date ? -1 : 1)); if (m.checks.length > 24) m.checks.shift(); }
+    delete m.later;
+    if (!(m.focus && m.focus.own)) m.focus = { zones: autoFocus(S, day), from: day, own: false };
+    return true;
+  }
+  // What changed against the last answer before: only whole steps count, finer differences are noise when testing oneself
+  function changes(S) {
+    const c = lastCheck(S), out = []; if (!c) return out;
+    const old = levels(S, c.date);
+    Object.entries(c.a).forEach(([k, v]) => v.forEach((n, i) => { const o = old[k] ? old[k].v[i] : null; if (n != null && o != null && n !== o) out.push({ z: k, s: v.length > 1 ? i : null, from: o, to: n }); }));
+    return out;
+  }
+  const changeText = x => zoneName(x.z) + (x.s == null ? '' : x.s ? ' rechts' : ' links') + ' ' + LV[x.to] + ' statt ' + LV[x.from];
+
   // ---------- Focus ----------
-  // Until the mobility check (2.33) comes: hip flexors and chest, unless strength training already covers them; then the next in line
+  // Without a mobility check: hip flexors and chest, unless strength training already covers them; then the next in line.
+  // With one (2.33): the tightest that strength training does not cover, then tight ones it does cover (who is stiff gains most),
+  // then what was not tested, last of all what is free
   const ORDER = ['hueft', 'brust', 'bws', 'nacken', 'wade', 'gesaess', 'beinrueck'];
   function autoFocus(S, today, st) {
-    const by = (st || strength(S, today)).by;
-    return ORDER.filter(k => !(by[k] >= COVER)).concat(ORDER.filter(k => by[k] >= COVER)).slice(0, 2);
+    const by = (st || strength(S, today)).by, L = levels(S), cov = k => by[k] >= COVER;
+    const rank = k => (L[k] && L[k].lv ? (cov(k) ? 100 : 200) + L[k].lv * 10 + L[k].sum : L[k] ? (cov(k) ? 0 : 20) : cov(k) ? 10 : 30);
+    return ORDER.slice().sort((a, b) => rank(b) - rank(a) || ORDER.indexOf(a) - ORDER.indexOf(b)).slice(0, 2);
   }
   // Own choice stays until it is changed; the automatic one is looked at again after six weeks
   function focus(S, today, st) {
@@ -253,16 +318,56 @@
     return flat();
   }
   // Dynamic, from the floor to standing: for the morning or before sport
+  const LINE = ['bridge', 'katzekuh', 'wechsel90', 'worlds', 'knie_wand', 'hueftkreis', 'schulterblatt', 'armkreis', 'armoeffnen', 'beinpendel', 'seitschritt', 'hueftbeuge', 'kniebeuge'];
+  const inLine = L => L.slice().sort((a, b) => LINE.indexOf(a.ex) - LINE.indexOf(b.ex));
   function moving(S, o, zones, f) {
     const goal = o.min * 60, pool = EX.filter(x => x.art === 'bewegen' && !blocked(S, o.day, x, o.hurt));
     const rank = pool.map((x, i) => ({ x, i, s: (zones.includes(x.z) ? 2 : 0) + (x.id === 'katzekuh' ? 1 : 0) })).sort((a, b) => b.s - a.s || (lastOf(S, a.x.id) < lastOf(S, b.x.id) ? -1 : lastOf(S, a.x.id) > lastOf(S, b.x.id) ? 1 : a.i - b.i)).map(r => r.x);
-    const LINE = ['katzekuh', 'wechsel90', 'worlds', 'knie_wand', 'hueftkreis', 'armkreis', 'beinpendel', 'seitschritt'];
-    const sorted = L => L.slice().sort((a, b) => LINE.indexOf(a.ex) - LINE.indexOf(b.ex));
     let L = [];
     const rot = o.n ? rank.slice(o.n % rank.length).concat(rank.slice(0, o.n % rank.length)) : rank;
-    rot.forEach(x => { const t = sorted(L.concat([item(x.id)])); if (secs(t, f) <= goal + 25) L = t; });
+    rot.forEach(x => { const t = inLine(L.concat([item(x.id)])); if (secs(t, f) <= goal + 25) L = t; });
     for (let g = 0; g < 10; g++) { const it = L.filter(a => a.n < 2).find(a => secs(L.map(b => (b === a ? Object.assign({}, b, { n: b.n + 1 }) : b)), f) <= goal + 20); if (!it) break; it.n++; }
     return L;
+  }
+  // Before strength training (2.33): what the muscles and joints of today's exercises need. Numbers: how well a movement gets
+  // something ready. m:<movement> is the same movement without weight, z:<zone> counts when the check found it tight and today needs it.
+  const READY = {
+    bridge: { gesaess: 0.8, beinrueck: 0.3, 'm:thrust': 1.4 }, katzekuh: { rumpf: 1, ruecken_u: 0.8, ruecken: 0.4, 'z:bws': 1 }, wechsel90: { gesaess: 0.5, adduktor: 0.6, 'z:gesaess': 1 },
+    worlds: { gesaess: 0.6, quad: 0.5, beinrueck: 0.5, ruecken: 0.5, adduktor: 0.4, 'm:split': 1.4, 'z:hueft': 1, 'z:bws': 0.6 }, knie_wand: { waden: 1, quad: 0.3, 'm:calf': 0.6, 'z:wade': 1 },
+    hueftkreis: { gesaess: 0.6, ruecken_u: 0.4, quad: 0.3 }, schulterblatt: { ruecken: 0.8, hschulter: 0.7, 'm:row': 1, 'm:down': 0.5 }, armkreis: { schulter: 1, ruecken: 0.4, hschulter: 0.4, brust: 0.3, trizeps: 0.3, bizeps: 0.3, 'm:over': 1.2, 'm:down': 0.8 },
+    armoeffnen: { brust: 1, hschulter: 0.6, schulter: 0.4, ruecken: 0.2, 'm:press': 1.2, 'm:rear': 0.7, 'z:brust': 1 }, beinpendel: { beinrueck: 0.7, gesaess: 0.5, quad: 0.3, 'z:hueft': 0.8 }, seitschritt: { adduktor: 1, gesaess: 0.5, quad: 0.4 },
+    hueftbeuge: { beinrueck: 0.9, gesaess: 0.6, ruecken_u: 0.8, 'm:hinge': 1.4, 'z:beinrueck': 1 }, kniebeuge: { quad: 0.9, gesaess: 0.6, adduktor: 0.4, waden: 0.3, 'm:squat': 1.4 }
+  };
+  const MOVES = [[/reverse|face pull|außenrot|auseinander|y-heben/, 'rear'], [/split squat|bulgar|ausfallschritt|lunge|step-?up/, 'split'], [/kreuzheben|\brdl\b|swing|pull-through|rückenstrecker|hyper/, 'hinge'], [/hip.?thrust|bridge|gesäßmaschine|kickback/, 'thrust'],
+    [/kniebeuge|squat|beinpresse|beinstrecker|schlitten/, 'squat'], [/schulterpress|schulterdrück|military|arnold|landmine/, 'over'], [/latzug|klimmz|chin-?up|überz/, 'down'], [/rudern|\brow\b/, 'row'], [/bankdrück|brustpresse|butterfly|crossover|fliegende|liegestütz|dips|zur brust/, 'press'], [/wade/, 'calf']];
+  const USES = { hueft: ['quad', 'gesaess'], brust: ['brust', 'schulter'], bws: ['ruecken', 'schulter'], gesaess: ['quad', 'gesaess'], beinrueck: ['beinrueck'], wade: ['quad', 'waden'] };
+  const PARTS = [['Beine und Hüfte', ['quad', 'beinrueck', 'gesaess', 'adduktor', 'waden']], ['Rücken', ['ruecken', 'hschulter']], ['Brust', ['brust']], ['Schultern', ['schulter']], ['Rumpf', ['rumpf', 'ruecken_u']]];
+  // list: [{ ex, n }] in the order of the session; the first two count more, that is where the joints are still cold.
+  // The same exercises always give the same warm-up. o: { day, min }
+  function warmup(S, list, o) {
+    o = Object.assign({ min: 4 }, o);
+    const gym = G(), hurt = pain(S, o.day), f = slow(S), w = {}, L = levels(S), cov = {}, goal = o.min * 60 + 20;
+    const plus = (k, n) => { w[k] = (w[k] || 0) + n; };
+    (list || []).forEach((it, i) => {
+      const x = gym.exOf(S, it.ex), m = gym.musclesOf(x), n = (it.n || 3) * (i < 2 ? 1.3 : 1), mv = x && MOVES.find(([re]) => re.test(x.name.toLowerCase()));
+      m.p.forEach(k => plus(k, n)); m.s.forEach(k => plus(k, n / 2)); if (mv) plus('m:' + mv[1], n * 1.5);
+    });
+    if (!Object.keys(w).length) ['quad', 'gesaess', 'beinrueck', 'ruecken', 'brust', 'schulter', 'rumpf'].forEach(k => { w[k] = 3; }); // free session: a bit of everything
+    const parts = PARTS.map(([l, ks]) => [l, ks.reduce((t, k) => t + (w[k] || 0), 0)]), top = Math.max(...parts.map(p => p[1]));
+    const eng = Object.keys(USES).filter(k => L[k] && L[k].lv && USES[k].some(m => w[m] >= 2)).sort((a, b) => L[b].lv - L[a].lv || L[b].sum - L[a].sum);
+    eng.forEach(k => { w['z:' + k] = L[k].lv * 6; });
+    const left = m => Math.exp(-1.2 * (cov[m] || 0)), gain = x => Object.entries(READY[x.id]).reduce((t, [m, r]) => t + Math.sqrt(w[m] || 0) * left(m) * (1 - Math.exp(-1.2 * r)), 0);
+    let items = [], pool = Object.keys(READY).map(ex).filter(x => !blocked(S, o.day, x, hurt));
+    const put = x => { items = inLine(items.concat([item(x.id, 1, Math.min(30, x.sec))])); pool = pool.filter(y => y !== x); Object.entries(READY[x.id]).forEach(([m, r]) => { cov[m] = (cov[m] || 0) + r; }); };
+    // The tightest zone goes first, both sides of it cost time and would lose otherwise
+    const must = eng.length && L[eng[0]].lv === 2 ? pool.filter(x => READY[x.id]['z:' + eng[0]]).sort((x, y) => READY[y.id]['z:' + eng[0]] - READY[x.id]['z:' + eng[0]])[0] : null;
+    if (must) put(must);
+    while (pool.length) {
+      const t0 = secs(items, f), best = pool.map(x => ({ x, t: secs(inLine(items.concat([item(x.id, 1, Math.min(30, x.sec))])), f) })).filter(c => c.t <= goal).map(c => Object.assign(c, { v: gain(c.x) / Math.pow(Math.max(10, c.t - t0), 0.7) })).sort((x, y) => y.v - x.v)[0];
+      if (!best || (gain(best.x) < 0.12 && items.length >= 3)) break;
+      put(best.x);
+    }
+    return { items, secs: secs(items, f), min: minutes(items, f), zones: [], out: [], art: 'warm', parts: parts.filter(p => p[1] >= top * 0.25).map(p => p[0]) };
   }
   // Office break: standing or on the chair, about three minutes, quiet
   function office(S, o, zones, next, f) {
@@ -312,7 +417,7 @@
     const z = {}; let hs = 0;
     Object.entries(a.held || {}).forEach(([k, v]) => { if (k && zone(k)) { const p = v.map(n => Math.round(n)); if (p[0] + p[1] > 0) z[k] = p; } });
     hs = Math.round(a.work || 0);
-    if (hs < MIN_SECS) return null;
+    if (hs < MIN_SECS || a.art === 'warm') return null; // warming up is part of the training, no session of its own
     const e = { date: a.date, id: a.art === 'buero' ? 'buero' : a.art === 'haltung' ? 'haltung' : 'dehnen', kind: a.kind, min: Math.max(1, Math.round((a.act || hs) / 60)) };
     if (Object.keys(z).length) e.z = z;
     if (a.kraft >= 20) e.k = Math.round(a.kraft);
@@ -333,12 +438,59 @@
   function reason(S, day, P) {
     const N = need(S, day), Z = P.zones.slice(0, 2).map(k => N.find(z => z.k === k)).filter(Boolean); if (!Z.length) return '';
     const both = Z.length > 1, free = Z.every(z => !z.covered), F = focus(S, day), out = [];
-    out.push(free ? 'Dein Krafttraining bringt ' + (both ? 'beide' : 'diese Stelle') + ' kaum in die Länge.' : Z.every(z => z.focus) ? 'Dein' + (both ? 'e Schwerpunkte' : ' Schwerpunkt') + (F.own ? ' seit dem ' + E.fmtShort(F.from) : '.') : 'Für heute gewählt.');
+    const C = levels(S), eng = Z.every(z => C[z.k] && C[z.k].lv), day1 = eng && Z.every(z => C[z.k].date === C[Z[0].k].date) ? ' am ' + E.fmtShort(C[Z[0].k].date) : '';
+    // The word fits both zones: "eng" only when each is, "nicht ganz frei" when they differ
+    const how = Z.every(z => (C[z.k] || {}).lv === 2) ? 'eng' : Z.every(z => (C[z.k] || {}).lv === 1) ? 'etwas eng' : 'nicht ganz frei';
+    out.push(eng ? 'Beim Check' + day1 + (both ? ' waren beide ' : ' war diese Stelle ') + how + (free ? ', und dein Krafttraining bringt sie kaum in die Länge.' : '.') : free ? 'Dein Krafttraining bringt ' + (both ? 'beide' : 'diese Stelle') + ' kaum in die Länge.' : Z.every(z => z.focus) ? 'Dein' + (both ? 'e Schwerpunkte' : ' Schwerpunkt') + (F.own ? ' seit dem ' + E.fmtShort(F.from) : '.') : 'Für heute gewählt.');
     out.push(Z.every(z => z.min < 0.25) ? (unzoned(S, day) ? '' : 'In den letzten 7 Tagen hast du hier nicht gedehnt.') : Z.every(z => z.min >= AIM.low) ? 'Die ' + AIM.low + ' Minuten je Seite aus den letzten 7 Tagen hast du schon geschafft.'
       : 'In den letzten 7 Tagen gedehnt: ' + list(Z.map(z => (both ? z.s + ' ' : '') + de(z.min))) + ' von ' + AIM.low + ' Minuten je Seite.');
     if (P.out && P.out.length) out.push(list(P.out.map(zoneName)) + (P.out.length > 1 ? ' bleiben' : ' bleibt') + ' heute aus, weil es dort wehtut.');
     return out.filter(Boolean).join(' ');
   }
+  // ---------- Next to the minutes (2.33): how often it was tense or hurt, from the check-in ----------
+  // n: days with a check-in, tense: days with "Verspannt", by: days with pain at a place of the zone
+  function aches(S, from, to) {
+    const D = (S.health || {}).days || {}, H = HL(), o = { n: 0, tense: 0, by: {} };
+    for (let d = from; d <= to; d = E.addDays(d, 1)) {
+      if (!H.hasData(D[d])) continue;
+      const on = Object.keys(D[d].sym || {}).filter(k => D[d].sym[k]), bm = on.filter(k => k.startsWith('bm:')).map(k => k.slice(3));
+      o.n++; if (on.includes('verspannt')) o.tense++;
+      ZONES.forEach(z => { if (hits(bm, z.reg)) o.by[z.k] = (o.by[z.k] || 0) + 1; });
+    }
+    return o;
+  }
+  const dayWord = n => n + (n === 1 ? ' Tag' : ' Tagen');
+  // Four weeks against the four before, only when both have enough days to say something
+  function tenseText(S, day) {
+    const a = aches(S, E.addDays(day, -27), day), b = aches(S, E.addDays(day, -55), E.addDays(day, -28)); if (!a.tense && !b.tense) return '';
+    return '„Verspannt“ steht in den letzten 4 Wochen an ' + a.tense + ' von ' + dayWord(a.n) + ' mit Check-in' + (b.n >= 7 ? ', in den 4 Wochen davor an ' + b.tense + ' von ' + b.n : '') + '. Ein Hinweis, kein Beweis: Schlaf, Stress und Arbeit spielen mit.';
+  }
+  // Any period for the reviews: minutes per side and week, sessions, entries without zones, tense days, a check in it
+  function period(S, from, to) {
+    const z = {}, log = ((S.training || {}).routineLog || []).filter(r => r.date >= from && r.date <= to), weeks = Math.max(1, (E.diffDays(from, to) + 1) / 7);
+    log.forEach(r => Object.entries(r.z || {}).forEach(([k, v]) => { if (zone(k)) { z[k] = z[k] || [0, 0]; z[k][0] += +v[0] || 0; z[k][1] += +v[1] || 0; } }));
+    const c = (M(S).checks || []).filter(x => x.date >= from && x.date <= to).pop();
+    return { min: Object.fromEntries(Object.entries(z).map(([k, v]) => [k, perSide(v) / weeks])), old: log.filter(r => !r.z && (r.id === 'dehnen' || r.id === 'haltung')).length, aches: aches(S, from, to), check: c ? c.date : '' };
+  }
+  // The line in the weekly and monthly review: focus zones first, what else was held, the check, tense days. prev: "in der Vorwoche"
+  function reviewText(S, day, A, B, prev, month) {
+    const F = focus(S, day).zones, has = k => (A.min[k] || 0) >= 0.25, out = [], old = A.old ? ' (Einheiten von vor Version 2.32 fehlen hier)' : '';
+    if (Object.keys(A.min).some(has)) {
+      const more = ZONES.map(z => z.k).filter(k => !F.includes(k) && has(k)).sort((a, b) => A.min[b] - A.min[a]).slice(0, 2), one = P => list(F.map(k => zoneName(k) + ' ' + de(P.min[k] || 0)));
+      out.push((month ? 'Im Schnitt je Woche ' : '') + one(A) + ' Minuten je Seite, Ziel sind ' + AIM.low + (more.length ? '; dazu ' + list(more.map(k => zoneName(k) + ' ' + de(A.min[k]))) : '') + (!B.old && Object.keys(B.min).length ? '; ' + prev + ' ' + one(B) : '') + old + '.');
+    }
+    if (A.check) {
+      const ch = (lastCheck(S) || {}).date === A.check ? changes(S) : [], up = ch.filter(x => x.to < x.from), down = ch.filter(x => x.to > x.from);
+      out.push('Beweglichkeits-Check am ' + E.fmtShort(A.check) + (up.length ? ', besser: ' + list(up.map(changeText)) : '') + (down.length ? (up.length ? '; ' : ', ') + 'enger: ' + list(down.map(changeText)) : '') + '.');
+    }
+    if (out.length && (A.aches.tense || B.aches.tense) && A.aches.n) out.push('„Verspannt“ an ' + A.aches.tense + ' von ' + dayWord(A.aches.n) + (B.aches.n ? ', ' + prev + ' an ' + B.aches.tense + ' von ' + B.aches.n : '') + '.');
+    return out.join(' ');
+  }
+  // For the trainer: zones that were tight on at least one side and get too little strength over their full length
+  function tight(S, day) {
+    return need(S, day).filter(z => z.check && z.check.lv === 2 && !z.covered).sort((a, b) => b.check.sum - a.check.sum || ORDER.indexOf(a.k) - ORDER.indexOf(b.k)).map(z => ({ k: z.k, l: z.l, sets: z.sets, how: lvText(z.check.v), date: z.check.date }));
+  }
+
   // Shorter just before bedtime: ten minutes only when they fit
   function lateMin(min, now, bed) {
     const m = /^(\d{1,2}):(\d{2})$/.exec(bed || ''); if (!m) return min;
@@ -350,7 +502,8 @@
   function weekCount(S, day) { const ws = E.weekStart(day), we = E.addDays(ws, 6); return S.training.routineLog.filter(r => (r.id === 'haltung' || r.id === 'dehnen') && r.date >= ws && r.date <= we).length; }
 
   const api = { ZONES, AIM, COVER, FOCUS_DAYS, EX, ex, zone, zoneName, sideText, swapSide, ensure, levelOf, strength, held, perSide, unzoned, need, autoFocus, focus, setFocus, keepFocus, pain, zoneOut,
-    GAP, slow, steps, secs, minutes, build, preset, byName, doseSec, alternative, dayOf, isEvening, kindOf, entry, adjust, reason, lateMin, doneOn, weekCount, list, de, MIN_SECS };
+    GAP, slow, steps, secs, minutes, build, preset, byName, doseSec, alternative, dayOf, isEvening, kindOf, entry, adjust, reason, lateMin, doneOn, weekCount, list, de, MIN_SECS,
+    LV, CHECK_DAYS, TESTS, test, testSide, checkPlan, levels, lastCheck, checkDue, lvText, saveCheck, changes, changeText, warmup, READY, aches, tenseText, period, reviewText, tight };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Mob = api;
 })(typeof window !== 'undefined' ? window : globalThis);

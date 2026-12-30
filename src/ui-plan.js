@@ -166,12 +166,37 @@
   }
   function restPaint(a, ei) { if (rest.ei !== ei || $('#rest').classList.contains('hidden')) return; rest.next = restNext(a, ei); tickRest(); }
 
-  // ---------- Warming up: once closed, it stays closed ----------
+  // ---------- Warming up: made for the exercises of the day (2.33); once closed, it stays closed ----------
+  // Movements and their choice in mob.js (warmup), the timer with figure in ui-mob.js (warmStart). Here the list with ticks.
+  const warmFor = (items, min) => MB.warmup(S, items.map(it => ({ ex: it.ex, n: it.sets && it.sets.length ? it.sets.length : GY.setsOf(S, { ex: it.ex, sets: +it.sets || 0 }) })), { day: MB.dayOf(new Date()), min: min || 4 });
+  const warmMin = limit => (limit && limit <= 45 ? 3 : 4); // little time: less of it, the light first set does most
+  // Fixed when the session starts, so that it does not change while he is at it; a session begun before 2.33 gets its own now
+  function warmOf(a) {
+    if (!a.wu) { const P = warmFor(a.entries.filter(e => !e.skip), warmMin(a.limit)); a.wu = P.items; a.wuFor = a.entries.length ? P.parts : []; a.warm = {}; }
+    return a.wu;
+  }
+  // A guided warm-up still open ends with the training
+  const warmDrop = () => { if (mobLive() && mobLive().art === 'warm') S.mob.active = null; };
+  const warmTime = W => MB.minutes(W, MB.slow(S));
   function warmBlock(a) {
-    const W = warmupFor(a), n = W.filter((w, i) => a.warm && a.warm[i]).length, all = n >= W.length;
+    const W = warmOf(a), on = i => !!(a.warm && a.warm[i]), n = W.filter((w, i) => on(i)).length, all = n >= W.length, live = mobLive() && mobLive().art === 'warm';
     const shut = a.warmShut != null ? a.warmShut : all || !!coach().warmShut;
-    return `<section class="panel warm-box"><button class="warm-head" data-a="warm.fold" aria-expanded="${!shut}"><span class="grow"><b>Aufwärmen</b> <span class="muted small num">${n} von ${W.length}</span></span><span class="fold-chev${shut ? '' : ' up'}" aria-hidden="true">${ic('chev')}</span></button>
-      ${shut ? '' : `<ul class="checklist">${W.map((w, i) => `<li class="${a.warm && a.warm[i] ? 'done' : ''}"><button class="check" data-a="warm" data-i="${i}" aria-pressed="${!!(a.warm && a.warm[i])}" aria-label="${esc(w.name)}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(w.name)} <span class="muted num">${esc(w.dose)}</span></div><div class="check-meta">${esc(w.cue)}</div></div></li>`).join('')}</ul>`}</section>`;
+    return `<section class="panel warm-box"><button class="warm-head" data-a="warm.fold" aria-expanded="${!shut}"><span class="grow"><b>Aufwärmen</b> <span class="muted small num">${n ? n + ' von ' + W.length : warmTime(W) + ' Minuten'}</span></span><span class="fold-chev${shut ? '' : ' up'}" aria-hidden="true">${ic('chev')}</span></button>
+      ${shut ? '' : `<p class="small muted warm-for">${(a.wuFor || []).length ? 'Passend zu heute: ' + esc(MB.list(a.wuFor)) + '.' : 'Für den ganzen Körper, weil beim Start noch kein Gerät feststand.'}</p>
+      ${live ? `<a class="btn sm block" href="#/training/dehnen">${ic('play')}Aufwärmen fortsetzen</a>` : `<button class="btn sm block${all ? ' quiet' : ''}" data-a="warm.go">${ic('play')}${all ? 'Noch einmal mit Timer' : 'Mit Figur und Timer'}</button>`}
+      <ul class="checklist warm-list">${W.map((w, i) => { const x = MB.ex(w.ex); return `<li class="${on(i) ? 'done' : ''}"><button class="check" data-a="warm" data-i="${i}" aria-pressed="${on(i)}" aria-label="${esc(x.n)}">${ic('check')}</button><button class="warm-pic" data-a="mob.ex" data-id="${x.id}" aria-label="${esc(x.n)} ansehen">${poseStill(x.id)}</button><div class="check-body"><div class="check-name">${esc(x.n)}</div><div class="check-meta num">${mobDose(w)}</div></div></li>`; }).join('')}</ul>`}</section>`;
+  }
+  // The light set before the first big exercise for the legs and the first for the upper body
+  function warmSetLine(a, ei, ex) {
+    const w = GY.warmSet(S, a, ei);
+    return w ? `<p class="exb-warm small">${ic('training')}<span><b>Aufwärmsatz:</b> ${w.reps} × ${esc(kgText(w.kg, ex))}, locker. Er zählt nicht mit.</span></p>` : '';
+  }
+  // On the plan page: one card per plan, the next one open
+  function warmPlans(next) {
+    const L = S.training.plans.filter(p => p.items.length).map(p => { const T = todayPlan(p); return { p, W: warmFor(T.items.map(it => ({ ex: it.ex, sets: setsToday(it) })), warmMin(T.min)) }; }).filter(x => x.W.items.length); if (!L.length) return '';
+    return `<h2 class="block-title">Aufwärmen, passend zum Plan</h2><div class="warm-plans">${L.map(({ p, W }) => `<details class="panel warm-plan"${p.id === next ? ' open' : ''}><summary><b>${esc(p.name)}</b> <span class="muted small">${W.min} Minuten: ${esc(MB.list(W.parts))}</span></summary>
+      <ul class="mob-strip">${W.items.map(it => `<li><button data-a="mob.ex" data-id="${it.ex}" aria-label="${esc(mobName(it))} ansehen">${poseStill(it.ex)}<span>${soft(mobName(it))}</span><span class="muted num">${mobDose(it)}</span></button></li>`).join('')}</ul></details>`).join('')}</div>
+      <p class="small muted warm-note">Im Training läuft das Aufwärmen auf Wunsch mit Figur und Timer. Danach steht bei der ersten großen Übung für Beine und Oberkörper ein leichter Aufwärmsatz mit etwa halbem Gewicht. Hast du wenig Zeit, reicht der. ${src('time')}</p>`;
   }
 
   // ---------- Fixed head: cards start exactly at its line ----------

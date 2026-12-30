@@ -1,7 +1,8 @@
-/* Chris OS – gezeichnete Figur für Dehnen und Mobilität (2.32, K86).
+/* Chris OS – gezeichnete Figur für Dehnen und Mobilität (2.32, K86), seit 2.33 auch die sieben Bilder des Beweglichkeits-Checks.
    Jede Übung ist eine Funktion von q (0 = Ausgangsstellung, 1 = Endstellung) und liefert Gelenkpunkte und Winkel; Knie und
    Ellbogen rechnet ik aus. Einheiten: die stehende Figur ist 224 hoch, Boden y = 0, y zeigt nach oben, Blick nach rechts.
-   Winkel in Grad: 0 rechts, 90 oben. Ansichten: s Seite, f vorn, t von oben (liegend), dazu ein Fuß groß.
+   Winkel in Grad: 0 rechts, 90 oben. Ansichten: s Seite, f vorn, t von oben (liegend), dazu ein Fuß groß und frei Gezeichnetes (d).
+   Bilder des Checks kennen dazu lv: 0 frei, 1 etwas eng, 2 eng, also dieselbe Endstellung in drei Weiten.
    Läuft im Browser (window.Pose) und in Node (require). */
 (function (root) {
   'use strict';
@@ -101,6 +102,7 @@
     hueft: (g, k) => { const G = g[k || 'L']; const [a, b] = edge(G.o, G.k, 1, 5, 0.02, 0.66); return [[g.sp.off(0.2, -6.4), a, b]]; },
     beinrueck: (g, k) => { const G = g[k || 'L']; return [edge(G.o, G.k, -1, 4.8, 0.2, 0.92)]; },
     wade: (g, k) => { const G = g[k || 'L']; return [edge(G.k, G.a, -1, 3, 0.06, 0.66)]; },
+    quad: (g, k) => { const G = g[k || 'L']; return [edge(G.o, G.k, 1, 4.8, 0.2, 0.9)]; },
     gesaess: (g, k) => { const G = g[k || 'L']; const [a, b] = edge(G.o, G.k, -1, 5.2, 0, 0.34); return [[g.sp.off(0.12, 7), pt(G.o, 7.4, (ang(G.o, G.k) + 180 + g.t + 90 + 360) % 360 > 0 ? mid(ang(G.o, G.k) - 90, g.t + 90) : 0), a, b]]; },
     brust: g => [[g.sp.off(0.66, -7.6), g.sp.off(0.82, -8), g.sp.off(0.98, -5.4)]],
     bws: g => [[g.sp.off(0.46, 5.6), g.sp.off(0.66, 7), g.sp.off(0.84, 7), g.sp.off(0.98, 5)]],
@@ -190,12 +192,46 @@
     hueftkreis: { v: 'f', z: 'huefte', m: 's', per: 4, p: q => { const a = q * 2 * Math.PI, c = [11 * Math.cos(a), 124 + 3 * Math.sin(a)], Sc = [0, 185]; return { c, t: ang(c, Sc), b: Math.hypot(Sc[0] - c[0], Sc[1] - c[1]), L: { a: [-21, 9], st: 1 }, M: { a: [21, 9], st: 1 }, A: { a: [c[0] - 14, c[1] + 6], f: -40 }, B: { a: [c[0] + 14, c[1] + 6], f: -140 } }; }, x: () => [{ s: 'a', p: [0, 112], rx: 46, ry: 11, c: 'q' }] },
     armkreis: { v: 's', z: 'brust', m: 's', per: 3.4, p: q => ({ h: [120, 126], t: 90, n: 90, L: { a: [120, 8] }, M: { a: [125, 8] }, A: { u: -90 + 360 * q, l: -84 + 360 * q }, B: { u: 90 + 360 * q, l: 96 + 360 * q } }), x: () => [{ s: 'a', p: [120, 182], rx: 62, ry: 62, full: 1, c: 'm' }] },
     seitschritt: { v: 'f', z: 'innenM', m: 'l', per: 4.5, p: q => ({ c: [l(0, -30, q), l(108, 82, q)], t: l(90, 82, q), L: { a: [-62, 9] }, M: { a: [62, 9] }, A: { a: [l(-6, -34, q), l(146, 116, q)], f: 20 }, B: { a: [l(6, -22, q), l(146, 116, q)], f: 160 } }) },
+    kniebeuge: { v: 's', z: 'quad', w: 1, m: 'l', per: 4, p: q => { const h = [l(118, 88, q), l(125, 70, q)], t = l(90, 58, q), Sh = pt(h, B, t); return { h, t, n: l(90, 76, q), L: { a: [118, 8] }, M: { a: [124, 8] }, A: { a: [Sh[0] + l(6, 66, q), Sh[1] + l(-70, 2, q)] }, B: { a: [Sh[0] + l(9, 68, q), Sh[1] + l(-70, 5, q)] } }; } },
+    hueftbeuge: { v: 's', z: 'beinrueck', m: 'l', per: 4.5, p: q => { const h = [l(118, 88, q), l(125, 117, q)], t = l(90, 22, q), Sh = pt(h, B, t); return { h, t, n: l(90, 34, q), L: { a: [118, 8] }, M: { a: [123, 8] }, A: { a: [l(Sh[0] + 5, Sh[0] - 16, q), Sh[1] - l(70, 67, q)] }, B: { a: [l(Sh[0] + 8, Sh[0] - 11, q), Sh[1] - l(70, 67, q)] } }; } },
+    armoeffnen: { v: 'f', z: 'brust', m: 'l', per: 3.2, p: q => ({ c: [0, 126], L: { a: [-15, 9], st: 1 }, M: { a: [15, 9], st: 1 }, A: { k: [l(-17, -58, q), l(156, 184, q)], a: [l(15, -91, q), l(173, 190, q) + 9 * Math.sin(q * Math.PI)] }, B: { k: [l(17, 58, q), l(153, 184, q)], a: [l(-15, 91, q), l(168, 190, q) + 9 * Math.sin(q * Math.PI)] } }) },
     // Winding down
     atmung: { v: 's', m: 'b', p: q => lie([140, 12], { belly: 5.5 * q, n: 176, L: { a: [186, 8] }, M: { a: [191, 8] }, A: { k: [110, 8], a: [116, 26 + 5.5 * q], f: 12 }, B: { u: -5, l: -1 } }), x: () => [rect(34, 0, 34, 7, 3, 'p'), mat(26, 214)] },
     kind: { v: 's', z: 'bws', p: q => ({ h: [l(126, 84, q), l(71, 29, q)], t: l(4, -10, q), c: l(0, 7, q), n: l(4, -16, q), L: { k: [126, 9], a: [72, 8], f: 180 }, M: { k: [129, 9], a: [75, 8], f: 180 }, A: { a: [206, 5], f: 0, s: 1 }, B: { a: [212, 5], f: 0, s: 1 } }), x: () => [mat(54, 232)] },
     drehung: { v: 't', z: 'bws', p: q => ({ c: [0, 100], nx: l(0, -0.9, q), legsTop: 1, L: { k: [l(-9, 40, q), l(82, 84, q)], a: [l(-11, 54, q), l(52, 34, q)], foot: false }, M: { k: [l(9, 56, q), l(82, 92, q)], a: [l(9, 68, q), l(52, 42, q)], foot: false }, A: { u: 183, l: 180 }, B: { u: -3, l: 0 } }), x: () => [rect(-84, 14, 168, 196, 9, 'm')] },
     schmetterling: { v: 'f', z: 'innen', p: q => ({ c: [0, 14], legsTop: 1, L: { k: [l(-42, -56, q), l(42, 14, q)], a: [-7, 8], foot: false }, M: { k: [l(42, 56, q), l(42, 14, q)], a: [7, 8], foot: false }, A: { a: [-8, 16], f: -80 }, B: { a: [8, 16], f: -100 } }), x: () => [mat(-76, 76)] }
   };
+
+  // ---------- Mobility check (2.33): one picture per zone, the same end position in three widths ----------
+  // lv: 0 free, 1 a little tight, 2 tight. box: fixed frame [x0, y0, x1, y1] for close-ups and views from above
+  const turned = (a, x, y) => { const c = Math.cos(a * RAD), s = Math.sin(a * RAD); return [x * c - y * s, x * s + y * c]; };
+  const arc = (r, a0, a1) => { const n = 12, p = []; for (let i = 0; i <= n; i++) p.push(turned(l(a0, a1, i / n), 0, r)); return p; };
+  const dash = (p, w, c) => Object.assign(line(p, w, c), { da: 1 });
+  const CK = {
+    // On the bed, one knee pulled in: does the other thigh stay down?
+    c_hueft: { v: 's', z: 'hueft', p: (q, lv) => { const h = [150, 70], u = l(118, [0, 11, 27][lv], q), k = [104, 112]; return lie(h, { L: { u, l: l(-24, -84, q), f: l(60, -28, q) }, M: { k, a: [158, 98], f: 50 }, A: { k: [98, 84], a: [116, 108], f: 60 }, B: { k: [96, 88], a: [112, 114], f: 60 } }); }, x: () => [rect(24, 46, 182, 12, 5, 'p'), rect(24, 20, 178, 26, 4, 'm'), rect(30, 0, 6, 20, 1, 'm'), rect(190, 0, 6, 20, 1, 'm')] },
+    // Back against the wall, elbows at shoulder height: what touches it?
+    c_brust: { v: 's', bust: 1, z: 'brust', p: (q, lv) => { const k = [[-8.6, 61], [-8.6, 61], [14, 57]][lv], a = pt(k, F + 3, [92, 60, 36][lv]); return { h: [0, 0], t: 90, n: 90, A: { k: l2([0, 20], k, q), a: l2([3, -12], a, q) } }; }, x: () => [rect(-23, -30, 9, 150, 0, 'p')] },
+    // Seen from above, sitting: how far does the breastbone turn?
+    c_bws: { v: 'd', box: [-74, -36, 46, 74], d: (q, lv) => { const a = l(0, [60, 42, 20][lv], q), R = (x, y) => turned(a, x, y);
+      return [rect(-28, -30, 56, 50, 9, 'm'), rect(-26, -34, 52, 7, 3, 'p'), dash(arc(62, 0, 90), 2, 'p'), dash([[0, 16], [0, 62]], 1.6, 'p'), line([turned(45, 0, 54), turned(45, 0, 70)], 2.4, 'q'),
+        cap([-10, -6], [-10, 40], 10, 8, 'f'), cap([10, -6], [10, 40], 10, 8, 'f'), cap([-10, 42], [-10, 53], 5, 4, 'f'), cap([10, 42], [10, 53], 5, 4, 'f'),
+        cap(R(-20, -1), R(20, -1), 9, 9, 'n h'), cap(R(-8, 2), R(8, 2), 11, 11, 'n'), cap(R(-24, 0), R(-17, 15), 6, 5, 'n h'), cap(R(24, 0), R(17, 15), 6, 5, 'n h'), cap(R(17, 15), R(-11, 12), 4.8, 3.6, 'n h'), cap(R(-17, 15), R(11, 18), 4.8, 3.6, 'n h'),
+        dot(R(0, 12.5), 2.6, 'n'), dot(R(-11.6, 0), 2.4, 'n'), dot(R(11.6, 0), 2.4, 'n'), dot(R(0, 0), 11.6, 'n h'), { s: 'z', c: 'z', w: 3.6, p: [R(0, 27), R(0, 60)] }]; } },
+    // Seen from above: how far does the chin come?
+    c_nacken: { v: 'd', box: [-52, -20, 40, 42], d: (q, lv) => { const a = l(0, [80, 58, 34][lv], q), R = (x, y) => turned(a, x, y);
+      return [dash(arc(34, 0, 90), 1.3, 'p'), dash([[0, 15], [0, 34]], 1, 'p'), cap([-28, -2], [28, -2], 9.5, 9.5, 'f'), cap([-14, 0], [14, 0], 11, 11, 'f'), { s: 'l', p: [[-3, 8], [-17, 6.4], [-30, 1]], w: 2, c: 'q' }, { s: 'l', p: [[3, 8], [17, 6.4], [30, 1]], w: 2, c: 'q' },
+        dot(R(0, 12.6), 2.6, 'n'), dot(R(-11.8, 0), 2.5, 'n'), dot(R(11.8, 0), 2.5, 'n'), dot(R(0, 0), 11.8, 'n h'), { s: 'z', c: 'z', w: 2.4, p: [R(0, 17), R(0, 33)] }]; } },
+    // Ankle on the other knee: how level is the shin?
+    c_gesaess: { v: 'f', z: 'gesaessL', p: (q, lv) => { const y = l(108, [68, 82, 98][lv], q), d = y - 70, k = [12 - Math.sqrt(Math.max(400, 54 * 54 - d * d)), y]; return { c: [0, 62], legsTop: 1, armsBack: 1, L: { k, a: [12, 70], f: 8 }, M: { k: [15, 62], a: [15, 9] }, A: { a: [-37, 57], f: -90 }, B: { a: [37, 57], f: -90 } }; }, x: () => [...chairF(0), dash([[30, 70], [-62, 70]], 1.6, 'q')] },
+    // Bending down with straight knees: how far do the fingertips get?
+    c_beinrueck: { v: 's', z: 'beinrueck', box: [28, -8, 218, 168], floor: 1, p: (q, lv) => { const h = [l(104, 98, q), l(126, 125, q)], t = l(16, [-40, -24, 2][lv], q), Sh = pt(h, B, t), a = [[134, 11], [128, 23], [127, 50]][lv]; return { h, t, c: l(4, [9, 8, 6][lv], q), n: l(6, [-62, -46, -22][lv], q), L: { a: [112, 8] }, M: { a: [117, 8] }, A: { a: l2(add(Sh, 4, -70), a, q), f: l(-88, -92, q) }, B: { a: l2(add(Sh, 8, -70), add(a, 5, 0), q), f: l(-88, -92, q) } }; } },
+    // Close-up, knee to the wall with the heel down: how much room is left in front of the toes? Shown in fingers
+    c_wade: { v: 'd', floor: 1, box: [-74, -4, 12, 80], d: (q, lv) => { const g = [10.4, 5.6, 1.6][lv], an = [-g - 22, 8.5], x = l(an[0] + 6, -8.6, q), k = [x, an[1] + Math.sqrt(56 * 56 - (x - an[0]) * (x - an[0]))], n = [4, 2, 0][lv], out = [wall(0, 90), rect(9, 0, 20, 90, 0, 'm')];
+      for (let i = 0; i < n; i++) out.push(rect(-g + 0.5 + i * 2.5, 0.8, 1.9, 8, 0.9, 'q'));
+      out.push(cap(add(an, -5, -3.2), add(an, 17, -5), 5, 3.4, 'n'), cap(k, an, 7.6, 5, 'n h'), cap(pt(k, 48, l(118, 152, q)), k, 10, 8, 'n h'), { s: 'z', c: 'z', w: 5, p: edge(k, an, -1, 3.2, 0.1, 0.72) }); return out; } }
+  };
+  const ALL = Object.assign({}, EX, CK);
 
   // ---------- The short foot, drawn large ----------
   function foot(q) {
@@ -205,10 +241,11 @@
   }
 
   // ---------- Building one picture ----------
-  function build(id, q) {
-    const x = EX[id]; if (!x) return null;
+  function build(id, q, lv) {
+    const x = ALL[id]; if (!x) return null;
     if (x.v === 'x') return { shapes: foot(q), floor: true };
-    const p = x.p(q), v = x.v, R = v === 'f' || v === 't' ? front(p) : side(p);
+    if (x.v === 'd') return { shapes: x.d(q, lv || 0), floor: !!x.floor };
+    const p = x.p(q, lv || 0), v = x.v, R = v === 'f' || v === 't' ? front(p) : side(p);
     if (p.head) headTo(R, p.head);
     const zf = v === 'f' || v === 't' ? ZF[x.z] : ZS[x.z], zone = zf ? zf(R.g).map(pts => ({ s: 'z', c: x.w ? 'w' : 'z', w: x.bust ? 5.5 : 7, p: pts })) : [];
     const props = x.x ? x.x(p) : [];
@@ -225,9 +262,10 @@
   const FIT = {};
   const map = (v, p) => v === 't' ? [-p[1], p[0]] : v === 'u' ? [p[0], -p[1]] : p;
   function bounds(id) {
-    const x = EX[id], b = [1e9, 1e9, -1e9, -1e9];
+    const x = ALL[id], b = [1e9, 1e9, -1e9, -1e9];
+    if (x.box) return x.box.slice();
     const inc = (p, r) => { const m = map(x.v, p); b[0] = Math.min(b[0], m[0] - r); b[1] = Math.min(b[1], m[1] - r); b[2] = Math.max(b[2], m[0] + r); b[3] = Math.max(b[3], m[1] + r); };
-    for (const q of [0, 0.25, 0.5, 0.75, 1]) for (const s of build(id, q).shapes) {
+    for (const lv of CK[id] ? [0, 1, 2] : [0]) for (const q of [0, 0.25, 0.5, 0.75, 1]) for (const s of build(id, q, lv).shapes) {
       if (s.s === 'c') { inc(s.a, s.ra); inc(s.b, s.rb); } else if (s.s === 'o') inc(s.p, s.r); else if (s.s === 't') s.p.forEach((p, i) => inc(p, s.r[i]));
       else if (s.s === 'l') s.p.forEach(p => inc(p, s.w / 2)); else if (s.s === 'r') { inc([s.x, s.y], 0); inc([s.x + s.w, s.y + s.h], 0); } else if (s.s === 'g') s.d.forEach(c => { for (let i = 1; i < c.length; i += 2) inc([c[i], c[i + 1]], 0); });
     }
@@ -235,7 +273,8 @@
   }
   function fit(id) {
     if (FIT[id]) return FIT[id];
-    const x = EX[id], b = bounds(id), one = build(id, 1);
+    const x = ALL[id], b = bounds(id), one = build(id, 1);
+    if (x.box) { const k = Math.min(W / (b[2] - b[0]), HT / (b[3] - b[1])); return (FIT[id] = { k, ox: W / 2 - (b[0] + b[2]) / 2 * k, oy: HT / 2 + (b[1] + b[3]) / 2 * k }); }
     if (x.bust) { const k = 1.92; return (FIT[id] = { k, ox: W / 2 - (x.v === 's' ? 4 : 0) * k, oy: 14 + 101 * k }); }
     if (x.v === 't' || x.v === 'u') { const k = Math.min(1.12, (W - 16) / (b[2] - b[0]), (HT - 12) / (b[3] - b[1])); return (FIT[id] = { k, ox: W / 2 - (b[0] + b[2]) / 2 * k, oy: HT / 2 + (b[1] + b[3]) / 2 * k }); }
     const k = Math.min(x.v === 'x' ? 1.35 : 1.24, (W - 24) / (b[2] - b[0]), (FLOOR - 6) / b[3]), up = Math.min(44, Math.max(0, FLOOR - 6 - b[3] * k) * 0.42);
@@ -263,9 +302,9 @@
   }
   // Inner markup of the picture. o.flip: the left side of the body is meant, the figure looks the other way
   function inner(id, q, o) {
-    const x = EX[id]; if (!x) return '';
+    const x = ALL[id]; if (!x) return '';
     o = o || {};
-    const B_ = build(id, q), t = fit(id), sg = o.flip ? -1 : 1, k = t.k;
+    const B_ = build(id, q, o.lv), t = fit(id), sg = o.flip ? -1 : 1, k = t.k;
     const P = p => { const m = map(x.v, p), X = t.ox + m[0] * k; return [sg < 0 ? W - X : X, t.oy - m[1] * k]; };
     const cls = c => 'po-' + c.split(' ').join(' po-');
     let d = B_.floor ? `<path class="po-l" d="M10 ${f1(t.oy)}H${W - 10}"/>` : '';
@@ -273,7 +312,7 @@
       if (s.s === 'c') d += `<path class="${cls(s.c)}" d="${capPath(P(s.a), P(s.b), s.ra * k, s.rb * k)}"/>`;
       else if (s.s === 'o') { const p = P(s.p); d += `<circle class="${cls(s.c)}" cx="${f1(p[0])}" cy="${f1(p[1])}" r="${f1(s.r * k)}"/>`; }
       else if (s.s === 't') { const pp = s.p.map(P); d += `<path class="${cls(s.c)}" d="${tubePath(pp, s.r.map(v => v * k))}"/>`; }
-      else if (s.s === 'l') d += `<path class="po-line ${cls(s.c)}" stroke-width="${f1(s.w * k)}" d="M${s.p.map(p => P(p).map(f1).join(' ')).join('L')}"/>`;
+      else if (s.s === 'l') d += `<path class="po-line ${cls(s.c)}" stroke-width="${f1(s.w * k)}"${s.da ? ` stroke-dasharray="${f1(s.w * k * 1.2)} ${f1(s.w * k * 2.4)}"` : ''} d="M${s.p.map(p => P(p).map(f1).join(' ')).join('L')}"/>`;
       else if (s.s === 'r') { const a = P([s.x, s.y]), b = P([s.x + s.w, s.y + s.h]); d += `<rect class="${cls(s.c)}" x="${f1(Math.min(a[0], b[0]))}" y="${f1(Math.min(a[1], b[1]))}" width="${f1(Math.abs(b[0] - a[0]))}" height="${f1(Math.abs(b[1] - a[1]))}" rx="${f1(s.r * k)}"/>`; }
       else if (s.s === 'a') { const p = P(s.p), rx = s.rx * k, ry = s.ry * k; d += `<path class="po-line po-da ${cls(s.c)}" stroke-width="2.4" stroke-dasharray="5 6" d="M${f1(p[0] - rx)} ${f1(p[1])}a${f1(rx)} ${f1(ry)} 0 0 0 ${f1(2 * rx)} 0${s.full ? `a${f1(rx)} ${f1(ry)} 0 0 0 ${f1(-2 * rx)} 0` : ''}"/>`; }
       else if (s.s === 'g') d += `<path class="${cls(s.c)}" d="${s.d.map(c => { let r = c[0]; for (let i = 1; i < c.length; i += 2) r += (i > 1 ? ' ' : '') + P([c[i], c[i + 1]]).map(f1).join(' '); return r; }).join('')}"/>`;
@@ -284,14 +323,14 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function svg(id, q, o) {
     o = o || {};
-    if (!EX[id]) return '';
+    if (!ALL[id]) return '';
     return `<svg viewBox="0 0 ${W} ${HT}" class="pose${o.cls ? ' ' + o.cls : ''}" ${o.label ? `role="img" aria-label="${esc(o.label)}"` : 'aria-hidden="true"'} focusable="false"${o.attr ? ' ' + o.attr : ''}>${inner(id, q, o)}</svg>`;
   }
   // Which way the figure looks for the left (0) or right (1) side of the body: from the side the near half is meant, from the
   // front it is a mirror, lying and the short foot are drawn for the left side
-  const flip = (id, s) => s != null && !!EX[id] && (EX[id].v === 's' ? s === 0 : s === 1);
+  const flip = (id, s) => s != null && !!ALL[id] && (ALL[id].v === 's' ? s === 0 : s === 1);
   // Movement of an exercise: h hold, l to and fro, a to and fro with the other side next (q from 1 to 2), s round, b breath; per: seconds for one round
-  const move = id => { const x = EX[id]; return x ? { m: x.m || 'h', per: x.per || (x.m === 'b' ? 10 : 4), work: !!x.w } : null; };
+  const move = id => { const x = ALL[id]; return x ? { m: x.m || 'h', per: x.per || (x.m === 'b' ? 10 : 4), work: !!x.w } : null; };
   const ease = t => (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, t)))) / 2;
   // Where the movement is after t seconds. Phase 'vor' shows the way into the position again and again, 'halt' is the exercise itself
   function at(id, t, phase) {
@@ -304,14 +343,14 @@
   }
 
   // Joints of a pose, for the tests: segment lengths and jumps between two moments
-  function joints(id, q) {
-    const x = EX[id]; if (!x || x.v === 'x') return null;
-    const p = x.p(q), g = (x.v === 'f' || x.v === 't' ? front(p) : side(p)).g, o = {};
+  function joints(id, q, lv) {
+    const x = ALL[id]; if (!x || x.v === 'x' || x.v === 'd') return null;
+    const p = x.p(q, lv || 0), g = (x.v === 'f' || x.v === 't' ? front(p) : side(p)).g, o = {};
     ['L', 'M', 'A', 'C'].forEach(k => { if (g[k]) { o[k + 'k'] = g[k].k; o[k + 'a'] = g[k].a; o[k + 'o'] = g[k].o; } });
     o.head = p.head || g.Hd; o.sh = g.Sh || g.Sc; o.hip = g.H || g.c;
     return o;
   }
-  const api = { svg, inner, at, move, flip, has: id => !!EX[id], ids: Object.keys(EX), W, HT, bounds, joints };
+  const api = { svg, inner, at, move, flip, has: id => !!ALL[id], ids: Object.keys(EX), checks: Object.keys(CK), W, HT, bounds, joints };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Pose = api;
 })(typeof window !== 'undefined' ? window : globalThis);

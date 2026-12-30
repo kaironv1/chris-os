@@ -1516,6 +1516,7 @@ dialog .toast { margin-left: 0; bottom: 24px; }
 .po-e { fill: var(--po-g); }
 .po-p { fill: var(--po-p); }
 .po-m { fill: var(--po-m); }
+.po-q { fill: var(--po-q); }
 .po-l { fill: none; stroke: var(--po-l); stroke-width: 1.5; }
 .po-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .po-line.po-p, .po-line.po-da.po-m { stroke: var(--po-p); }
@@ -1590,6 +1591,67 @@ dialog .toast { margin-left: 0; bottom: 24px; }
 .zn-pick button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--olive); background: var(--olive-wash); }
 .zn-pick button[aria-pressed="true"] svg { color: var(--olive); }
 .mob-know { margin-top: 12px; }
+
+/* ---------- Mobility check and warm-up made for the plan (2.33) ---------- */
+.player.chk .mob-stage .pose { max-height: 27vh; }
+.player.chk .pl-cue { min-height: 0; }
+.chk-q { margin: 14px 0 8px; font-size: 17px; font-weight: 650; text-align: center; }
+.chk-a { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chk-a button { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 5px 7px 9px; border: 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.3; text-align: left; overflow-wrap: break-word; hyphens: auto; }
+/* Only with a mouse: on the phone the next picture under the finger would look chosen */
+@media (hover: hover) and (pointer: fine) { .chk-a button:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1.5px var(--olive); } }
+.chk-a button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--olive); background: var(--olive-wash); }
+.chk-a b { font-weight: 620; }
+.chk-a .muted { font-size: 12px; margin-top: auto; padding-top: 2px; }
+.chk-foot { justify-content: space-between; gap: 6px; margin-top: 12px; }
+.chk-intro .plain-list { margin: 4px 0 10px; }
+.chk-strip { list-style: none; margin: 14px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.chk-strip li { min-width: 0; padding: 4px 2px 6px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; line-height: 1.25; text-align: center; color: var(--ink-2); }
+.chk-strip li span { display: block; }
+.chk-strip li.off { opacity: .45; }
+.chk-res .plain-list, .chk-list { text-align: left; }
+.chk-list { list-style: none; margin: 16px 0 4px; padding: 0; }
+.chk-list li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+.chk-list li b, .chk-list li .small { display: block; }
+.chk-list li b { font-weight: 600; }
+.chk-v { flex: none; display: grid; gap: 3px; justify-items: end; font-size: 13.5px; }
+.chk-v > span { display: inline-flex; align-items: center; gap: 7px; }
+.chk-up { color: var(--olive); font-weight: 600; }
+/* Three bars: the more filled, the tighter. The word next to it says the same */
+.chk-lv { display: inline-flex; gap: 2px; }
+.chk-lv i { width: 9px; height: 9px; border-radius: 2px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.chk-lv.lv0 i:first-child { background: var(--olive); box-shadow: none; }
+.chk-lv.lv1 i:nth-child(-n+2), .chk-lv.lv2 i { background: var(--po-z); box-shadow: none; }
+.chk-lv.lv1 i:nth-child(-n+2) { opacity: .75; }
+.chk-focus { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); text-align: left; }
+.chk-focus .mini-h { margin-top: 0; }
+.chk-focus .btn { margin-top: 10px; }
+.chk-note { margin-top: 10px; }
+#mob-check .row { gap: 8px; margin-top: 10px; }
+#mob-check > .btn { margin-top: 10px; }
+.mob-ask { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; padding-top: 10px; border-top: 1px dashed var(--line); color: var(--ink-2); }
+.mob-ask a { font-weight: 600; white-space: nowrap; }
+.mob-ask .btn { flex: none; margin-right: -8px; }
+.mob-tense { margin-bottom: 8px; }
+.warm-for { margin: -4px 0 10px; }
+.warm-list { margin-top: 8px; }
+.warm-list li { align-items: center; }
+.warm-pic { flex: none; width: 84px; padding: 2px; border: 0; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.exb-warm { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; color: var(--ink-2); }
+.exb-warm svg { width: 17px; height: 17px; flex: none; margin-top: 1px; color: var(--cognac); }
+.warm-plans { display: grid; gap: 10px; }
+.warm-plan { padding: 14px 20px; }
+.warm-plan summary { cursor: pointer; }
+.warm-plan summary b { font-weight: 640; }
+.warm-plan .mob-strip { margin-bottom: 0; }
+.warm-note { margin-top: 10px; }
+@media (max-width: 600px) {
+  .chk-a { gap: 6px; }
+  .chk-a button { padding: 4px 6px 8px; font-size: 12.5px; }
+  .chk-foot .btn { padding: 0 8px; }
+  .warm-plan { padding: 12px 14px; }
+  .warm-pic { width: 72px; }
+}
 @media (max-width: 960px) {
   .player.mob .pl-time { font-size: 60px; }
 }
