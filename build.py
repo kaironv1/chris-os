@@ -16,7 +16,7 @@ root = pathlib.Path(__file__).resolve().parent
 argv = sys.argv[1:]
 seed_file = pathlib.Path(argv[argv.index('--seed') + 1]) if '--seed' in argv else root / 'tests' / 'fixtures' / 'test-seed.json'
 MARK = '/*@@UI_HEALTH@@*/'
-NAMES = ['parser.js', 'garments.js', 'figure.js', 'engine.js', 'closet.js', 'food.js', 'env.js', 'health.js', 'exp.js', 'trip.js', 'gym.js', 'mob.js', 'pose.js', 'hr.js', 'ghealth.js', 'vault.js', 'app.js']
+NAMES = ['parser.js', 'garments.js', 'figure.js', 'engine.js', 'closet.js', 'food.js', 'env.js', 'health.js', 'exp.js', 'trip.js', 'gym.js', 'mob.js', 'pose.js', 'hr.js', 'ghealth.js', 'remind.js', 'vault.js', 'app.js']
 APP = (root / 'src' / 'app.js').read_text(encoding='utf-8')
 VERSION = re.search(r"const VERSION = '([^']+)'", APP).group(1)
 FONT = base64.b64encode((root / 'fonts/package/files/archivo-latin-wdth-normal.woff2').read_bytes()).decode()
@@ -28,7 +28,7 @@ FAVICON = 'data:image/svg+xml;base64,' + base64.b64encode(ICON_SVG.encode()).dec
 def sources():
     js = [(root / 'src' / f).read_text(encoding='utf-8') for f in NAMES]
     ia = NAMES.index('app.js')
-    ui = '\n'.join((root / 'src' / f).read_text(encoding='utf-8') for f in ('ui-health.js', 'ui-style.js', 'ui-figure.js', 'ui-food.js', 'ui-trends.js', 'ui-review.js', 'ui-exp.js', 'ui-trip.js', 'ui-vault.js', 'ui-coach.js', 'ui-plan.js', 'ui-pulse.js', 'ui-ghealth.js', 'ui-mob.js', 'ui-closet.js'))
+    ui = '\n'.join((root / 'src' / f).read_text(encoding='utf-8') for f in ('ui-health.js', 'ui-style.js', 'ui-figure.js', 'ui-food.js', 'ui-trends.js', 'ui-review.js', 'ui-exp.js', 'ui-trip.js', 'ui-vault.js', 'ui-coach.js', 'ui-plan.js', 'ui-pulse.js', 'ui-ghealth.js', 'ui-mob.js', 'ui-closet.js', 'ui-remind.js'))
     assert js[ia].count(MARK) == 1, 'marker missing in app.js'
     js[ia] = js[ia].replace(MARK, ui.strip())
     return js
@@ -106,7 +106,11 @@ if '--no-web' not in argv:
     shutil.copytree(root / 'pwa', stage / 'pwa', ignore=shutil.ignore_patterns('site-test', '.htaccess', 'test-index.html'))
     for name in ('lock.js', 'pwa.js', 'sw.js'):
         f = stage / 'pwa' / name
-        f.write_text(minify(f.read_text(encoding='utf-8'), 'js') + '\n', encoding='utf-8')
+        code = f.read_text(encoding='utf-8')
+        if name == 'sw.js':  # Der Service Worker setzt den Text der Erinnerungen selbst zusammen (2.34)
+            assert code.count('/*@@REMIND@@*/') == 1, 'marker missing in sw.js'
+            code = code.replace('/*@@REMIND@@*/', (root / 'src' / 'remind.js').read_text(encoding='utf-8'))
+        f.write_text(minify(code, 'js') + '\n', encoding='utf-8')
     head = ('<meta name="robots" content="noindex, nofollow">\n'
             '<link rel="manifest" href="manifest.webmanifest">\n'
             '<link rel="icon" href="icons/icon.svg" type="image/svg+xml">\n'
@@ -124,10 +128,15 @@ if '--no-web' not in argv:
     tag = VERSION + '-' + h.hexdigest()[:8]
     subprocess.run([sys.executable, str(root / 'tools' / 'make_site.py'), str(stage / 'pwa'), str(index), str(dist / 'web'), tag], check=True)
     shutil.rmtree(stage)
+    # Server-Teil der Erinnerungen (2.34): zwei Funktionen für Vercel, die Pakete installiert Vercel beim Ausliefern
+    shutil.copytree(root / 'server' / 'api', dist / 'web' / 'api')
+    for name in ('package.json', 'package-lock.json'):
+        shutil.copy(root / 'server' / name, dist / 'web' / name)
 
     # Prüfung: nichts Persönliches und keine Startdaten im öffentlichen Code
     web = dist / 'web'
-    text = '\n'.join(f.read_text(encoding='utf-8') for f in web.rglob('*') if f.suffix in ('.html', '.js', '.json', '.webmanifest', '.svg'))
+    text = '\n'.join(f.read_text(encoding='utf-8') for f in web.rglob('*') if f.suffix in ('.html', '.js', '.json', '.webmanifest', '.svg') and f.name != 'package-lock.json')
+    server = '\n'.join(f.read_text(encoding='utf-8') for f in (web / 'api').rglob('*.mjs'))
     text = re.sub(r'base64,[A-Za-z0-9+/=]+', 'base64,', text)  # eingebettete Schrift: Zufallstreffer vermeiden
     problems = []
     if 'id="seed"' in text:
@@ -139,9 +148,9 @@ if '--no-web' not in argv:
     if deny and pathlib.Path(deny).exists():
         for n, term in enumerate(pathlib.Path(deny).read_text(encoding='utf-8').splitlines(), 1):
             term = term.strip()
-            if term and not term.startswith('#') and re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text, re.I):
+            if term and not term.startswith('#') and re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text + '\n' + server, re.I):
                 problems.append(f'Persönlicher Begriff aus Zeile {n} der Sperrliste gefunden')
     if problems:
         raise SystemExit('Web-Build gestoppt: ' + '; '.join(problems))
-    size = sum(f.stat().st_size for f in web.rglob('*') if f.is_file())
+    size = sum(f.stat().st_size for f in web.rglob('*') if f.is_file() and 'api' not in f.parts)
     print(web, round(size / 1024), 'KB', '(Web, Version ' + tag + ', geprüft)')

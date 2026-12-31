@@ -216,7 +216,7 @@ async def laptop(p):
         # Wer Bewegung im System reduziert hat, sieht im Check die Endstellung
         await go(pg, '#/training/zuhause', '#mob-check'); await pg.emulate_media(reduced_motion='reduce'); await tap(pg, '#mob-check [data-a="chk.open"]'); await tap(pg, '[data-a="chk.start"]'); a = await pg.inner_html('.mob-stage svg'); await pg.clock.run_for(1500); assert a == await pg.inner_html('.mob-stage svg')
         assert not errs, errs; await b.close()
-    b, pg, errs = await fresh(p, at(12), hash='#/einstellungen'); assert 'Ein Beweglichkeits-Check mit sieben Bildern zeigt, wo du eng bist' in await pg.inner_text('[data-a="about.tap"]'); await b.close()
+    b, pg, errs = await fresh(p, at(12), hash='#/einstellungen'); assert 'Zuletzt neu: ' in await pg.inner_text('[data-a="about.tap"]'); await b.close()
 
 
 async def sperre(p):

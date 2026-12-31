@@ -254,7 +254,7 @@ async def app(p):
     await wide(pg, 'Heute', bad)
 
     await go(pg, '#/einstellungen', 300)
-    assert 'dein Trainer unter Training.' in await pg.inner_text('[data-a="about.tap"]')
+    assert 'Zuletzt neu: ' in await pg.inner_text('[data-a="about.tap"]')
     assert not bad, bad
     assert not errs, errs
     await b.close()

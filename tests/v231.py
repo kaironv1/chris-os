@@ -148,7 +148,7 @@ async def main():
         b, ctx, pg, errs = await fresh(p)
         await anzeige(pg, 'hell'); await vorschlaege(pg); await editor(pg); await zeit(pg); await ki(pg); await ende(pg); await schief(pg, 'hell')
         await go(pg, '#/einstellungen', '[data-a="about.tap"]')
-        about = await pg.inner_text('[data-a="about.tap"]'); assert 'richtet alles auf Haltung und Muskelaufbau aus' in about, about
+        about = await pg.inner_text('[data-a="about.tap"]'); assert 'Zuletzt neu: ' in about, about
         assert not errs, errs
         await b.close()
         b, ctx, pg, errs = await fresh(p, dark=True)

@@ -1,0 +1,10 @@
+{
+  "name": "chris-os-server",
+  "private": true,
+  "description": "Erinnerungen als Push: zwei kleine Funktionen, von build.py zu dist/web/api/ gebündelt",
+  "type": "module",
+  "dependencies": {
+    "@vercel/queue": "0.12.1",
+    "@vercel/schedules": "0.1.0"
+  }
+}

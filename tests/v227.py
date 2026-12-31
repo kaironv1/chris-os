@@ -187,7 +187,7 @@ async def main():
         Q = f"(() => {{ const V = window.HaltungDebug.closet.V; return [V.items.get('13').type, (V.items.get('14') || {{}}).type, [...{KEYS}].filter(k => k.startsWith('ku:')), Object.keys({ST}.dec)]; }})()"
         assert await pg.evaluate(Q) == ['Weste', 'Schal', ['ku:14A'], ['14']], await pg.evaluate(Q)
         await pg.click('[data-a="ks.data"]'); await pg.click('[data-a="ks.undo"]'); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('text=Import zurückgenommen'); assert await pg.evaluate(Q) == ['Schal', None, ['ku:13A'], ['13']], await pg.evaluate(Q)
-        await pg.goto(URL + '#/einstellungen'); assert 'Davor: Unter Outfit liest' in await pg.inner_text('#view') and 'deinen fotografierten Kleiderschrank' in await pg.inner_text('#view')
+        await pg.goto(URL + '#/einstellungen'); assert 'Zuletzt neu: ' in await pg.inner_text('#view')
         assert not real_errors(errs), errs; await b.close()
     print('v227 in Ordnung, errors []')
 

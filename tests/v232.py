@@ -260,7 +260,7 @@ async def training(p):
     t = await pg.inner_text('#dlg .mob-after'); assert 'Vor dem Schlafen: Hüftbeuger und Brust, 10 Minuten.' in t and 'Gleich jetzt' in t, t; await fits(pg, 'Zusammenfassung')
     await pg.click('#dlg [data-a="mob.go"]'); await pg.wait_for_selector('.player'); assert 'Pause' in await pg.inner_text('.pl-main') and not await pg.evaluate("document.querySelector('#dlg').open")
     await pg.click('[data-a="pl.stop"]'); await pg.wait_for_selector('#mob-build'); await pg.clock.set_system_time(at(17, 0, 31)); await go(pg, '#/training/verlauf', '[data-a="summary.open"]'); await pg.click('[data-a="summary.open"]'); await pg.wait_for_selector('#dlg .sum-head'); assert await pg.locator('#dlg .mob-after').count() == 0, 'nur am selben Tag'
-    await pg.keyboard.press('Escape'); await go(pg, '#/einstellungen', '[data-a="about.tap"]'); t = await pg.inner_text('[data-a="about.tap"]'); assert 'Dehnen zielt jetzt auf die Stellen, die beim Krafttraining zu kurz kommen.' in t
+    await pg.keyboard.press('Escape'); await go(pg, '#/einstellungen', '[data-a="about.tap"]'); t = await pg.inner_text('[data-a="about.tap"]'); assert 'Zuletzt neu: ' in t
     assert not errs, errs; await b.close()
 
 

@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.33';
+  const VERSION = '2.34';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -178,6 +178,7 @@
     st.trips = st.trips || [];
     window.Closet.ensure(st); // photographed wardrobe (2.27): structure only
     window.Mob.ensure(st); // stretching and mobility (2.32): structure only
+    window.Remind.ensure(st); // reminders as push messages (2.34): a suggestion, nothing rings before it is switched on
     // Trainer (2.17): structure only; plans and exercises stay where they are
     const co = st.coach = st.coach || {};
     co.profile = co.profile || {}; co.declined = co.declined || {}; co.declinedAlt = co.declinedAlt || {}; co.hidden = co.hidden || [];
@@ -195,6 +196,7 @@
   // quiet: no change of the data itself (backup, hint closed, view switched), so changedAt stays
   function save(quiet) {
     ver++; ui.memo = {};
+    rmTouch();
     if (!quiet && S.meta) S.meta.changedAt = new Date().toISOString();
     try {
       localStorage.setItem(KEY, JSON.stringify(S));
@@ -611,7 +613,7 @@
         <div><h1 class="page-title">${E.fmtLong(d)}</h1><div class="page-sub">${dayPill(d)}${warnPill(d)}${wxLine(d)}${envLine(d)}</div></div>
         ${weekStrip(d)}
       </header>
-      ${backupNote()}
+      ${backupNote()}${remindCard()}
       ${mobCard()}${monthToday(d)}${reviewToday(d)}
       ${tripToday(d)}
       <div class="today-grid">
@@ -1151,6 +1153,7 @@
     const lb = S.meta.lastBackup, rs = S.meta.restored;
     const lbText = S.meta.savedAt ? 'Letztes Backup: ' + stamp(S.meta.savedAt) + '.' : lb ? 'Letztes Backup: ' + E.fmtDate(lb) + '.' : 'Noch kein Backup gespeichert.';
     return `<div class="page"><header class="page-head"><div><h1 class="page-title">Einstellungen</h1></div></header>
+      ${remindPanel()}
       <div class="two-col">
         <div class="panel"><h2 class="sec-title" style="margin-bottom:6px">Darstellung und Woche</h2><div class="settings-list">
           <div><span class="lbl">Erscheinungsbild</span>${seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' })}</div>
@@ -1175,7 +1178,7 @@
         <div style="display:block"><span class="lbl">Pollen, auf die du reagierst</span><p class="hint" style="margin-bottom:8px">Oben auf Heute erscheint ein Hinweis, sobald eine dieser Arten mäßig oder stärker fliegt; die Verläufe vergleichen deine Beschwerden nur mit ihnen. Hasel und Esche liefert der Wetterdienst nicht.</p>${polChips('in-settings')}</div>
         ${ghSettings()}
         <div><div><span class="lbl">Gesundheitsdaten als Tabelle</span><p class="hint">Alle Check-ins als CSV, z. B. für Excel.</p></div><button class="btn sm quiet" data-a="rep.csv">${ic('download')}CSV speichern</button></div>
-        <div><div><span class="lbl">Erinnerungen auf dem Handy</span><p class="hint">Termine, Vorsorge, Medikamente und Pflege lassen sich als Kalender-Datei speichern. Öffne sie mit Outlook oder importiere sie in den Google Kalender, dann erinnert dich dein Handy auch ohne diese App.</p></div></div>
+        <div><div><span class="lbl">Termine und Medikamente im Kalender</span><p class="hint">Arzttermine, Vorsorge und Medikamente lassen sich als Kalender-Datei speichern. Öffne sie mit Outlook oder importiere sie in den Google Kalender, dann erinnert er dich daran.</p></div></div>
       </div></div>
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:6px">Daten</h2><div class="settings-list">
         <div><div><span class="lbl">Hauptgerät</span><p class="hint">Hier ist dein ${DEV_NAME[DEVICE]}. Eingetragen wird am Hauptgerät; das andere Gerät bekommt die Daten per Backup, direkt per Kabel oder Quick Share.</p></div>${seg('Hauptgerät', [['handy', 'Handy'], ['pc', 'PC']], mainDevice(), { a: 'main.dev' })}</div>
@@ -1187,8 +1190,8 @@
       </div></div>
       ${lockPanel()}
       <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
-        <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health, das Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers liefert. Erinnerungen siehst du, sobald die App offen ist. Für Termine, Vorsorge, Medikamente und Pflege speicherst du Kalender-Dateien, dann meldet sich dein Kalender auch ohne die App.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Ein Beweglichkeits-Check mit sieben Bildern zeigt, wo du eng bist, und wählt danach deine Schwerpunkte beim Dehnen. Das Aufwärmen passt jetzt zu den Übungen des Tages, mit Figur und Timer, und vor der ersten schweren Übung steht ein leichter Aufwärmsatz. Davor: Dehnen zielt jetzt auf die Stellen, die beim Krafttraining zu kurz kommen. Abends steht auf Heute ein Vorschlag, der Timer zeigt jede Übung als Figur und sagt sie an, und unter Training, Zuhause und Dehnen siehst du die Minuten je Zone. Davor: Dein Trainer richtet alles auf Haltung und Muskelaufbau aus, 60 zu 40: seine Vorschläge, neue Varianten, die Zeitwahl und die KI. Unter Training, Trainer siehst du, ob Pläne und Trainings das treffen. Davor: Im Training kommt nach jedem Satz ein Vorschlag für den nächsten Satz, der Fortschritt bleibt beim Scrollen oben stehen, und das Training richtet sich nach der Zeit, die du heute hast. Pläne lassen sich frei ändern und neu anlegen, Geräte jederzeit tauschen, und die Zusammenfassung zeigt deine Muskelzonen. Davor: Die Figur trägt deine eigenen Teile als Foto, sobald du die Datei mit den Freistellern einliest, und jedes Foto lässt sich bildschirmfüllend ansehen, vergrößern und weiterblättern. Davor: Der Vorschlag für heute zeigt deine eigenen Fotos, sobald er mit dem fotografierten Kleiderschrank rechnet. Davor: Unter Outfit liest du deinen fotografierten Kleiderschrank ein, mit fertigen Looks samt Tragetipps, Einkaufsideen, Fotoreihen für neue Teile und eigenem Export. Davor: Lippenherpes und „Schnupfen im Anflug“ stehen bei den Beschwerden; der Anflug zählt wie jedes Erkältungsanzeichen für die Frühwarnung. Davor: Im Training zeigt die App deinen Puls von deinem Tracker oder einem Pulsgurt, mit dem höchsten Wert je Satz, und Google Health lässt sich zum Test verbinden, damit dein Schlaf von selbst in den Check-in kommt. Davor: Ein neuer Bestwert meldet sich schon beim Abhaken, und unter Training zeigt die Figur, wie erholt deine Muskeln sind. Davor: Im Training klappen fertige Übungen zu, jede Übung lässt sich auslassen, die Trainingszeit läuft mit, jedes Gerät zeigt seinen Verlauf, und am Ende gibt es eine Zusammenfassung mit Vergleich und Zielen. Davor: Beschwerden starten mit dem ganzen Tag, „Keine Beschwerden“ ist ein großer Knopf, und die Muskelwahl vor dem Training merkt sich die App auf Wunsch 7 oder 14 Tage. Davor: Pflege-Erinnerungen verwirfst du einzeln, diesmal oder ganz; unter Gesundheit steht oben, was noch offen ist; vor dem Training lässt du Muskelgruppen aus oder trainierst sie gezielt mehr; der Monatsrückblick, die ersten fünf Tage jedes Monats oben auf Heute, und dein Trainer unter Training. Er plant nach dem aktuellen Wissensstand, schlägt neue Varianten vor, die du nicht annehmen musst, plant das Essen für die Woche samt Einkaufsliste und antwortet auf Wunsch mit KI; Geräte ergänzt oder ersetzt du selbst. Davor: Beschwerden im Tagesverlauf, Reisen mit Packliste unter Outfit, das Experiment im Wochenrückblick, Selbstexperimente und die Wahl deiner Pollenarten.</p></div>
+        <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health, das Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers liefert. Für Erinnerungen kennt der Server nur Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p>
+        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Chris OS erinnert dich mit einer Nachricht aufs Handy, morgens und abends zu festen Zeiten und an Tagen, an denen Pflege ansteht. Einschalten kannst du das hier oben unter Erinnerungen.</p></div>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1778,7 +1781,7 @@
     let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(wireCharts, 150); });
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); });
     setInterval(() => { const c = document.querySelector('[data-clock]'); if (c) c.textContent = minText(+clockText()); badges(); }, 15000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mb.on) mobRun(false); vaultOnHidden(); return; } vaultOnVisible(); mobTidy(); refreshWeather(); refreshEnv(); refreshTrips(); if (!ui.vault.on) render(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mb.on) mobRun(false); if (rm.timer) rmSync(); vaultOnHidden(); return; } vaultOnVisible(); rmDrain(); mobTidy(); refreshWeather(); refreshEnv(); refreshTrips(); if (!ui.vault.on) render(); });
   }
   // ---------- Welcome: no data on this device yet ----------
   const LOGO = '<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#3E5C8A"/><path d="M341 171A120 120 0 1 0 341 341" fill="none" stroke="#F4F1EB" stroke-width="58" stroke-linecap="round"/><circle cx="364" cy="256" r="31" fill="#D39A6A"/></svg>';
@@ -1817,6 +1820,7 @@
 
   // ---------- Lock and updates (web version) ----------
   async function wipeDevice() {
+    await rmWipe();
     try { localStorage.removeItem(KEY); localStorage.removeItem(WXKEY); } catch (e) { /* storage blocked */ }
     try { if (Photos.db) { Photos.db.close(); Photos.db = null; } } catch (e) { /* already closed */ }
     await new Promise(res => { try { const r = indexedDB.deleteDatabase('haltung-fotos'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch (e) { res(); } });
@@ -1867,6 +1871,7 @@
     refreshWeather();
     refreshEnv();
     refreshTrips();
+    rmStart();
     if (ui.update) notice('Neue Version bereit', 'Jetzt laden', ui.update);
   }
   async function boot() {

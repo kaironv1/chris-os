@@ -317,7 +317,7 @@ async def main():
         b, ctx, pg, errs = await fresh(p)
         await zeit(pg); await kopf(pg); await aufwaermen(pg); await saetze(pg); await klappen(pg); await geraete(pg); await ende(pg); await plaene(pg); await ohne_plan(pg)
         await go(pg, '#/einstellungen', '[data-a="about.tap"]')
-        about = await pg.inner_text('[data-a="about.tap"]'); assert 'Vorschlag für den nächsten Satz' in about, about  # die Nummer prüft v231
+        about = await pg.inner_text('[data-a="about.tap"]'); assert 'Zuletzt neu: ' in about, about
         assert not errs, errs
         await b.close()
         # Dunkel: Darstellung und Platz

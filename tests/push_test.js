@@ -1,0 +1,169 @@
+// Erinnerungen als Push (2.34): Text und Zeitpunkt auf dem Gerät (src/remind.js), Anmeldung und Zustellung auf dem Server
+// (server/api/_core.mjs) mit nachgestellten Diensten. Keine Netzabfragen, alle Angaben erfunden.
+'use strict';
+const assert = require('assert'), crypto = require('crypto');
+const R = require('../src/remind.js'), E = require('../src/engine.js');
+let n = 0;
+const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+const ok = (c, m) => { assert.ok(c, m); n++; };
+const at = (d, t) => { const [y, m, x] = d.split('-').map(Number), [h, i] = t.split(':').map(Number); return new Date(y, m - 1, x, h, i); };
+const T = (id, name, d, e, w) => ({ id, n: name, d, e, w: !!w });
+
+// 1. Vorschlag, Aufräumen, Zeiten
+const st = {}; const r = R.ensure(st);
+eq(R.times(r), ['06:00', '21:00'], 'Vorschlag: zwei Zeiten, die Pflege fährt mit');
+eq(R.ensure({ remind: { list: [{ id: 'a', t: '25:00', text: 'x' }, { id: 'b', t: '08:15', text: '  ' }, { id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: 'nie' } } }), { list: [{ id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: '06:00' } }, 'Unbrauchbares fällt weg');
+eq(R.times({ list: [{ t: '21:00' }, { t: '06:00' }, { t: '06:00' }], care: { on: false, t: '09:00' } }), ['06:00', '21:00'], 'jede Zeit einmal, geordnet, Pflege aus');
+eq(R.times({ list: [], care: { on: true, t: '09:00' } }), ['09:00'], 'nur Pflege');
+eq([R.show('06:00'), R.show('21:05'), R.show('00:30')], ['6:00', '21:05', '0:30'], 'Schreibweise');
+
+// 2. Welche Zeit meint eine Nachricht?
+const P = R.plan(r, []);
+eq(R.slot(P, at('2027-01-05', '06:00')), { t: '06:00', day: '2027-01-05' });
+eq(R.slot(P, at('2027-01-05', '05:58')), { t: '06:00', day: '2027-01-05' }, 'zwei Minuten zu früh zählt schon');
+eq(R.slot(P, at('2027-01-05', '11:20')), { t: '06:00', day: '2027-01-05' }, 'Handy war aus');
+eq(R.slot(P, at('2027-01-05', '21:01')), { t: '21:00', day: '2027-01-05' });
+eq(R.slot(P, at('2027-01-06', '00:10')), { t: '21:00', day: '2027-01-05' }, 'kurz nach Mitternacht noch die von gestern');
+eq(R.slot(R.plan({ list: [], care: { on: false, t: '06:00' } }, []), at('2027-01-05', '06:00')), null);
+
+// Jede Zeit klingelt einmal; auf Reisen zählt die Uhr der angemeldeten Zeitzone
+eq([R.key(P, at('2027-01-05', '06:00')), R.key(P, at('2027-01-05', '20:50')), R.key(P, at('2027-01-05', '21:00')), R.key(R.plan({ list: [], care: { on: false, t: '06:00' } }, []), at('2027-01-05', '06:00'))], ['2027-01-05 06:00', '2027-01-05 06:00', '2027-01-05 21:00', '']);
+const utc = new Date(Date.UTC(2027, 0, 5, 5, 0, 7)); eq([R.local(utc, 'Europe/Berlin').getHours(), R.local(utc, 'Europe/London').getHours(), R.local(utc, 'Asia/Tokyo').getHours(), R.local(utc, 'Europe/Berlin').getMinutes()], [6, 5, 14, 0]);
+eq([R.local(utc, null), R.local(utc, 'Mond/Krater')], [utc, utc], 'ohne oder mit unbekannter Zeitzone die Uhr des Geräts');
+
+// 3. Was sie sagt
+const tasks = [T('bart', 'Bart trimmen', '2027-01-05', 3), T('naegel', 'Nägel kürzen', '2027-01-03', 7), T('peeling', 'Peeling', '2027-01-09', 7), T('leer', 'Ohne Datum', null, 7)];
+const Q = R.plan(r, tasks);
+eq(Q.care.tasks.length, 3, 'ohne Datum bleibt draußen');
+let c = R.compose(Q, at('2027-01-05', '06:00'));
+eq(c.map(x => x.title), ['Heute pflegen', 'Vitamin D und Kreatin']);
+eq([c[0].body, c[0].act, c[0].url, c[0].ids], ['Nägel kürzen und Bart trimmen', 'Alles erledigt', '#/pflege', ['naegel', 'bart']], 'am längsten Fälliges zuerst');
+eq(R.compose(Q, at('2027-01-05', '21:00')).map(x => x.title), ['Magnesium'], 'abends ohne Pflege');
+eq(R.compose(Q, at('2027-01-02', '06:00')).map(x => x.title), ['Vitamin D und Kreatin'], 'nichts fällig');
+c = R.compose(Q, at('2027-01-04', '06:00')); eq([c[0].body, c[0].act], ['Nägel kürzen, seit gestern fällig', 'Erledigt']);
+eq(R.compose(R.plan(r, [T('a', 'A', '2027-01-01', 9)]), at('2027-01-04', '06:00'))[0].body, 'A, seit 3 Tagen fällig');
+const many = 'ABCDE'.split('').map(x => T(x, x, '2027-01-01', 9));
+eq(R.compose(R.plan(r, many), at('2027-01-04', '06:00'))[0].body, 'A, B, C und 2 weitere');
+eq(R.compose(R.plan(r, many.slice(0, 4)), at('2027-01-04', '06:00'))[0].body, 'A, B, C und 1 weiteres');
+eq(R.compose(R.plan({ list: r.list, care: { on: false, t: '06:00' } }, tasks), at('2027-01-05', '06:00')).length, 1, 'Pflege ausgeschaltet');
+eq(R.compose(R.plan({ list: [], care: { on: true, t: '06:00' } }, []), at('2027-01-05', '06:00')), [], 'nur Pflege und nichts fällig: keine Nachricht');
+
+// 4. Abhaken auf der Nachricht: gleicher nächster Termin wie in der App, auch am Wochenende
+R.settle(Q, ['bart'], '2027-01-05'); eq(Q.care.tasks.find(x => x.id === 'bart').d, '2027-01-08');
+for (let i = 0; i < 400; i++) {
+  const every = 1 + (i % 45), we = i % 2 === 0, done = E.addDays('2026-11-01', i * 3), t = { id: 'x', every, weekend: we };
+  eq(R.nextDue(T('x', 'X', done, every, we), done), E.due({ grooming: { last: { x: done } } }, t, done).date, `alle ${every} Tage ab ${done}`);
+}
+
+// 5. Die nächste
+const N = (p, d, t) => { const x = R.next(p, at(d, t)); return x && [x.day, x.t, x.text]; };
+eq(N(P, '2027-01-05', '05:00'), ['2027-01-05', '06:00', 'Vitamin D und Kreatin']);
+eq(N(P, '2027-01-05', '06:00'), ['2027-01-05', '21:00', 'Magnesium'], 'die eben gekommene zählt nicht mehr');
+eq(N(P, '2027-01-05', '22:00'), ['2027-01-06', '06:00', 'Vitamin D und Kreatin']);
+eq(N(R.plan({ list: [], care: { on: true, t: '06:00' } }, [T('a', 'A', '2027-02-20', 90)]), '2027-01-05', '12:00'), ['2027-02-20', '06:00', 'Pflege'], 'nur Pflege: erst in Wochen');
+eq(N(R.plan({ list: [], care: { on: false, t: '06:00' } }, []), '2027-01-05', '12:00'), null);
+eq(R.hello(P, at('2027-01-05', '20:00')).body, 'Die nächste kommt heute um 21:00: Magnesium.');
+eq(R.hello(P, at('2027-01-05', '21:30')).body, 'Die nächste kommt morgen um 6:00: Vitamin D und Kreatin.');
+eq(R.hello(null, at('2027-01-05', '21:30')).body, '');
+
+(async () => {
+  const S = await import('../server/api/_core.mjs');
+  // 6. Zeitplan: eine Viertelstunde früher, auch über Mitternacht
+  eq(['06:00', '21:00', '00:05', '12:15'].map(S.cronFor), ['45 5 * * *', '45 20 * * *', '50 23 * * *', '0 12 * * *']);
+  eq([S.ttlOf('06:00'), S.ttlOf('21:00'), S.ttlOf('23:30'), S.ttlOf()], [21600, 10800, 1800, 60], 'höchstens sechs Stunden, nie über Mitternacht');
+  // 7. Nur Adressen der Browser-Hersteller
+  for (const e of ['https://fcm.googleapis.com/fcm/send/abc', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-by3p.notify.windows.com/w/?token=x', 'https://web.push.apple.com/x', 'https://jmt17.google.com/fcm/send/x']) ok(S.validEndpoint(e), e);
+  for (const e of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.boese.de/x', 'https://boesegoogleapis.com/x', 'https://127.0.0.1/x', 'https://fcm.googleapis.com:8443/x', 'https://a@fcm.googleapis.com/x', 'nix', null, 'https://fcm.googleapis.com/' + 'x'.repeat(2000)]) ok(!S.validEndpoint(e), String(e).slice(0, 60));
+
+  // Nachgestellte Dienste: Zeitpläne im Speicher, Push-Dienst mit einstellbarer Antwort, Uhr zum Vorstellen
+  const J = () => { const j = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' }); return { x: j.x, y: j.y, d: j.d }; };
+  const mk = () => {
+    const D = new Map(), sent = [], logs = [], queue = []; let clock = Date.parse('2027-01-05T12:00:00Z'), status = 201, calls = { create: 0, update: 0, delete: 0, list: 0 };
+    const err = code => Object.assign(new Error(code), { code });
+    const sched = {
+      async list({ namespace, cursor }) { calls.list++; eq(namespace, 'push'); const all = [...D.keys()].sort(), i = +(cursor || 0); return { data: all.slice(i, i + 2).map(name => ({ name })), cursor: i + 2 < all.length ? String(i + 2) : null }; },
+      async create(s) { calls.create++; if (D.has(s.name)) throw err('schedule_already_exists'); D.set(s.name, s); },
+      async update(s) { calls.update++; if (!D.has(s.name)) throw err('not_found'); D.set(s.name, Object.assign({}, D.get(s.name), s)); },
+      async delete({ name }) { calls.delete++; if (!D.delete(name)) throw err('not_found'); }
+    };
+    const fetch = async (url, o) => { sent.push({ url, h: o.headers, body: o.body, at: clock }); return { status }; };
+    const send = async (topic, m, o) => { eq(topic, 'push'); if (!queue.some(q => q.o.idempotencyKey === o.idempotencyKey)) queue.push({ m: JSON.parse(JSON.stringify(m)), o }); };
+    const x = { D, sent, logs, calls, queue, sched, send, fetch, now: () => clock, sleep: async ms => { clock += ms; }, log: (...a) => logs.push(a.join(' ')), set clock(v) { clock = v; }, get clock() { return clock; }, set status(v) { status = v; } };
+    x.call = async (body, o) => { const res = await S.api(new Request('https://app.test/api/push', { method: 'POST', headers: Object.assign({ origin: 'https://app.test', host: 'app.test' }, o), body: typeof body === 'string' ? body : JSON.stringify(body) }), x); return [res.status, await res.json()]; };
+    return x;
+  };
+  const dev = (i, key) => ({ key: key || 'k'.repeat(32), e: 'https://fcm.googleapis.com/fcm/send/' + i, k: J(), tz: 'Europe/Berlin', times: ['06:00', '21:00'] });
+
+  // 8. Anmelden, ändern, abmelden
+  let X = mk(), h = dev('handy');
+  eq(await X.call(Object.assign({ a: 'set' }, h)), [200, { ok: true, n: 2 }]);
+  let L = [...X.D.values()];
+  eq(L.map(s => [s.expression.cron, s.timezone, s.target.topic, s.payload.t]), [['45 5 * * *', 'Europe/Berlin', 'push', '06:00'], ['45 20 * * *', 'Europe/Berlin', 'push', '21:00']]);
+  ok(!/handy|fcm/.test(L.map(s => s.name).join()), 'im Namen steht keine Adresse'); ok(L.every(s => /^[a-f0-9]{16}\.[a-f0-9]{16}\.\d$/.test(s.name)));
+  eq(Object.keys(L[0].payload).sort(), ['at', 'e', 'k', 't'], 'mehr weiß der Server nicht');
+  await X.call(Object.assign({ a: 'set' }, h, { times: ['07:30'] })); L = [...X.D.values()];
+  eq([L.length, L[0].expression.cron, X.calls.create, X.calls.update, X.calls.delete], [1, '15 7 * * *', 2, 1, 1], 'ändern legt nichts Neues an');
+  eq(await X.call(Object.assign({ a: 'set' }, h, { times: [] })), [200, { ok: true, n: 0 }]); eq(X.D.size, 0);
+  // Neue Adresse nach Neuinstallation: die alte geht mit
+  await X.call(Object.assign({ a: 'set' }, h)); const h2 = Object.assign(dev('handy-neu'), { old: h.e }); await X.call(Object.assign({ a: 'set' }, h2));
+  eq([...X.D.values()].map(s => s.payload.e), [h2.e, h2.e]);
+  // Zweites Gerät mit demselben Schlüssel darf dazu, ein fremdes nicht; höchstens vier Geräte
+  eq((await X.call(Object.assign({ a: 'set' }, dev('pc'))))[0], 200); eq(X.D.size, 4);
+  eq(await X.call(Object.assign({ a: 'set' }, dev('fremd', 'f'.repeat(32)))), [403, { ok: false, err: 'belegt' }]);
+  eq((await X.call({ a: 'off', key: 'f'.repeat(32), e: h2.e }))[0], 403, 'Fremde melden nichts ab'); eq(X.D.size, 4);
+  await X.call(Object.assign({ a: 'set' }, dev('drei'))); await X.call(Object.assign({ a: 'set' }, dev('vier')));
+  eq(await X.call(Object.assign({ a: 'set' }, dev('fuenf'))), [409, { ok: false, err: 'voll' }]);
+  eq((await X.call(Object.assign({ a: 'set' }, h2)))[0], 200, 'ein bekanntes Gerät geht weiter');
+  eq(await X.call({ a: 'off', key: h2.key, e: h2.e }), [200, { ok: true, n: 0 }]); eq(X.D.size, 6);
+  // Zeiten in der nächsten Viertelstunde: Ihr Zeitplan ist für heute schon vorbei, deshalb gehen sie gleich in die Warteschlange
+  X = mk(); h = dev('handy'); X.clock = Date.parse('2027-01-05T12:00:20.400Z'); await X.call(Object.assign({ a: 'set' }, h, { times: ['06:00', '13:02', '13:15', '13:17', '21:00'] }));
+  eq(X.queue.map(q => [q.m.payload.t, q.m.scheduledAt, q.o.delaySeconds]), [['13:02', '2027-01-05T11:47:00.000Z', 78], ['13:15', '2027-01-05T12:00:00.000Z', 858]]);
+  await X.call(Object.assign({ a: 'set' }, h, { times: ['06:00', '13:02', '21:00'] })); eq(X.queue.length, 2, 'dieselbe Zeit nur einmal');
+  X.clock += X.queue[0].o.delaySeconds * 1000; eq(await S.deliver(X.queue[0].m, X), 'ok'); eq(new Date(X.sent.pop().at).toISOString(), '2027-01-05T12:02:00.000Z');
+  X = mk(); X.clock = Date.parse('2027-01-05T22:58:00Z'); await X.call(Object.assign({ a: 'set' }, h, { times: ['00:05'] })); eq(X.queue.map(q => q.m.scheduledAt), ['2027-01-05T22:50:00.000Z'], 'über Mitternacht');
+  X = mk(); X.clock = Date.parse('2027-01-05T12:00:00Z'); await X.call(Object.assign({ a: 'set' }, h, { times: ['13:00', '14:00'] })); eq(X.queue.length, 0, 'die laufende Minute ist vorbei, später übernimmt der Zeitplan');
+  // 9. Unsinn und fremde Seiten
+  X = mk(); h = dev('handy');
+  for (const [b, o, want] of [['kein json', {}, 400], [{}, {}, 400], [Object.assign({ a: 'set' }, h, { e: 'https://boese.de/x' }), {}, 400], [Object.assign({ a: 'set' }, h, { times: ['6 Uhr'] }), {}, 400], [Object.assign({ a: 'set' }, h, { times: Array.from({ length: 9 }, (_, i) => '0' + i + ':00') }), {}, 400], [Object.assign({ a: 'set' }, h, { tz: 'Mond/Krater' }), {}, 400], [Object.assign({ a: 'set' }, h, { k: { x: 'a', y: 'b', d: 'c' } }), {}, 400], [Object.assign({ a: 'was' }, h), {}, 400], [Object.assign({ a: 'set' }, h), { origin: 'https://andere.seite' }, 403], ['x'.repeat(7000), {}, 413]]) eq((await X.call(b, o))[0], want, JSON.stringify(b).slice(0, 80));
+  eq([X.D.size, X.sent.length], [0, 0]);
+  // Ohne Anmeldung verrät die Adresse nichts; wie viel angemeldet ist, steht nur im Protokoll des Projekts
+  const get = async () => { const res = await S.api(new Request('https://app.test/api/push'), X); return [res.status, await res.json(), X.logs[X.logs.length - 1]]; };
+  eq(await get(), [200, { ok: true }, 'stand 0 Zeiten 0 Geräte']); await X.call(Object.assign({ a: 'set' }, h)); eq(X.logs[X.logs.length - 1], 'an 2'); eq(await get(), [200, { ok: true }, 'stand 2 Zeiten 1 Geräte']);
+  await X.call({ a: 'off', key: h.key, e: h.e }); eq(X.logs[X.logs.length - 1], 'aus 2'); eq((await S.api(new Request('https://app.test/api/push', { method: 'DELETE' }), X)).status, 405);
+  eq(await X.call(Object.assign({ a: 'test' }, h)), [409, { ok: false, err: 'unbekannt' }], 'Test nur für angemeldete Geräte');
+  X.sched.list = async () => { throw Object.assign(new Error('zu viel'), { code: 'rate_limited' }); };
+  eq(await X.call(Object.assign({ a: 'set' }, h)), [502, { ok: false, err: 'server rate_limited' }]); eq(await get(), [200, { ok: true }, 'fehler rate_limited']);
+
+  // 10. Klingeln: leer, signiert mit dem Schlüssel des Geräts, pünktlich
+  X = mk(); h = dev('handy'); X.clock = Date.parse('2027-01-05T04:00:00Z'); await X.call(Object.assign({ a: 'set' }, h));
+  eq(await X.call({ a: 'test', key: h.key, e: h.e, k: h.k }), [200, { ok: true }]);
+  const s0 = [...X.D.values()][0], msg = { name: s0.name, namespace: 'push', scheduledAt: '2027-01-05T04:45:00.000Z', payload: s0.payload };
+  const check = q => {
+    const m = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(q.h.Authorization); ok(m, 'Aufbau');
+    const raw = Buffer.from(m[4], 'base64url'); eq([raw.length, raw[0]], [65, 4]); eq(raw.subarray(1, 33).toString('base64url'), h.k.x);
+    const pub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: h.k.x, y: h.k.y }, format: 'jwk' });
+    ok(crypto.verify('sha256', Buffer.from(m[1] + '.' + m[2]), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(m[3], 'base64url')), 'Unterschrift stimmt');
+    const cl = JSON.parse(Buffer.from(m[2], 'base64url')); eq(cl.aud, 'https://fcm.googleapis.com'); ok(cl.exp > q.at / 1000 && cl.exp < q.at / 1000 + 86400, 'höchstens 24 Stunden gültig');
+    eq(q.body, undefined, 'die Nachricht ist leer');
+  };
+  check(X.sent.pop());
+  // Vercel startet irgendwann zwischen 5:45 und 6:00; geklingelt wird immer um 6:00
+  for (const late of [0, 3, 299, 600, 854, 899]) {
+    X.clock = Date.parse(msg.scheduledAt) + late * 1000; let again = 0;
+    for (;;) {
+      try { eq(await S.deliver(msg, X), 'ok'); break; } catch (e) { const d = S.retry(e, { deliveryCount: 1 }); ok(e instanceof S.Early && d.afterSeconds > 0 && d.afterSeconds <= 900); X.clock += d.afterSeconds * 1000; again++; }
+    }
+    ok(again <= 1, 'höchstens einmal wiederkommen'); const q = X.sent.pop(); eq(new Date(q.at).toISOString(), '2027-01-05T05:00:00.000Z', late + ' s'); check(q); eq([q.h.TTL, q.h.Urgency, q.h.Topic], ['21600', 'high', 'rm0600']);
+  }
+  // Zu spät gestartet: sofort. Dienst gestört: jede Minute noch einmal, dann aufgeben
+  X.clock = Date.parse('2027-01-05T05:20:00Z'); eq(await S.deliver(msg, X), 'ok'); X.sent.length = 0;
+  X.status = 503; await assert.rejects(S.deliver(msg, X)); n++; eq(S.retry(new Error('x'), { deliveryCount: 3 }), { afterSeconds: 60 }); eq(S.retry(new Error('x'), { deliveryCount: 9 }), { acknowledge: true });
+  X.status = 403; eq(await S.deliver(msg, X), 'abgelehnt'); eq(X.D.size, 2, 'bleibt angemeldet');
+  // App entfernt: nur dieses Gerät verschwindet, danach ist der Platz wieder frei
+  await X.call(Object.assign({ a: 'set' }, dev('pc'))); X.status = 410; eq(await S.deliver(msg, X), 'weg'); eq([...X.D.values()].map(s => s.payload.e), Array(2).fill(dev('pc').e));
+  // Vier Monate nicht geöffnet: hört von selbst auf
+  X = mk(); await X.call(Object.assign({ a: 'set' }, h)); const old = [...X.D.values()][0]; X.clock += 121 * 864e5; eq(await S.deliver({ name: old.name, scheduledAt: new Date(X.clock).toISOString(), payload: old.payload }, X), 'alt'); eq([X.D.size, X.sent.length], [0, 0]);
+  eq(await S.deliver({ name: 'x', payload: { e: 'https://boese.de' } }, X), 'leer');
+  ok(!X.logs.concat(mk().logs).some(l => /fcm|googleapis/.test(l)), 'keine Adresse im Protokoll');
+  console.log('push_test: ' + n + ' Prüfungen in Ordnung');
+})().catch(e => { console.error(e); process.exit(1); });

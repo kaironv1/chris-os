@@ -175,10 +175,10 @@ async def food_part(p):
     prev = await pg.inner_text('#view')
     assert 'nicht erkannt' not in prev, prev
     assert 'vegane Bratwurst' in prev or 'Vegane Bratwurst' in prev, prev
-    # Wartung: neue Nummer, die Versionszeile nennt weiter die letzte sichtbare Neuerung
+    # Die Versionszeile nennt die letzte sichtbare Neuerung (seit 2.34 nur noch diese)
     await pg.goto(URL + '#/einstellungen'); await pg.wait_for_selector('[data-a="about.tap"]')
     about = await pg.inner_text('[data-a="about.tap"]')
-    assert 'Im Training zeigt die App deinen Puls' in about, about
+    assert 'Zuletzt neu: ' in about, about
     assert not real_errors(errs), errs
     await b.close()
 

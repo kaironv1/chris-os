@@ -95,7 +95,7 @@ async def main():
         # Über diese App
         await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_selector('[data-a="about.tap"]')
         about = await pg.inner_text('[data-a="about.tap"]')
-        assert '7 oder 14 Tage' in about, about
+        assert 'Zuletzt neu: ' in about, about
         assert not errs, errs
         await b.close()
     print('v221: alles grün')

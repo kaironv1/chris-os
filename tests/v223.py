@@ -93,7 +93,7 @@ async def main():
         # 5. Dunkel: Karte zeichnet ohne Fehler
         await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_selector('[data-a="about.tap"]')
         about = await pg.inner_text('[data-a="about.tap"]')
-        assert 'Bestwert meldet sich schon beim Abhaken' in about, about
+        assert 'Zuletzt neu: ' in about, about
         assert not errs, errs
         await b.close()
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True, dark=True)

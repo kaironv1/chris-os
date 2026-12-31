@@ -1669,3 +1669,19 @@ dialog .toast { margin-left: 0; bottom: 24px; }
   .mob-strip button { padding: 5px 6px 7px; font-size: 12px; }
   .mob-after { flex-direction: column; align-items: stretch; }
 }
+
+/* ---------- Reminders as push messages (2.34) ---------- */
+.rm-card { flex-wrap: wrap; margin-bottom: 20px; }
+.rm-card .grow { flex: 1 1 200px; min-width: 0; }
+.rm-card .icon-btn { margin: -8px -8px 0 0; }
+.rm-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
+.rm-list li { display: grid; grid-template-columns: 5ch minmax(0, 1fr); gap: 10px; }
+.rm-list .num { text-align: right; color: var(--ink-2); }
+.rm-acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.rm-err { color: var(--cognac); font-size: 14px; margin-top: 8px; }
+.settings-list .rm-err { margin: 0; }
+.rm-panel { margin-bottom: 22px; }
+.rm-panel .hint { font-size: 14px; }
+.settings-list > .rm-row { flex-wrap: nowrap; gap: 12px; padding: 8px 0; min-height: 52px; }
+.rm-row > .num { width: 6ch; flex: none; text-align: right; font-weight: 620; }
+.rm-row .lbl { min-width: 0; overflow-wrap: anywhere; }
