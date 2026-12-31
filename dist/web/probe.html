@@ -1,0 +1,25 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Probe</title><meta name="robots" content="noindex">
+<body style="font:16px sans-serif;padding:20px"><h1>Probe Erinnerungen</h1>
+<p><label>Zeiten <input id="t" value=""></label> <button id="set">Eintragen</button> <button id="test">Test</button> <button id="off">Abmelden</button> <button id="get">Lebt</button> <button id="fremd">Fremder</button></p>
+<pre id="o"></pre>
+<script>
+const o = document.getElementById('o'), say = (...a) => { o.textContent += new Date().toLocaleTimeString('de-DE') + ' ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n'; };
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+let D = JSON.parse(localStorage.getItem('probe') || 'null');
+async function dev() {
+  if (D) return D;
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), j = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  D = { key: b64(crypto.getRandomValues(new Uint8Array(24))), k: { x: j.x, y: j.y, d: j.d }, e: 'https://fcm.googleapis.com/fcm/send/probe-' + b64(crypto.getRandomValues(new Uint8Array(12))) };
+  localStorage.setItem('probe', JSON.stringify(D)); return D;
+}
+async function call(body) { const t = performance.now(); const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); say(body.a, r.status, await r.text(), Math.round(performance.now() - t) + ' ms'); }
+const p2 = n => String(n).padStart(2, '0');
+const at = m => { const d = new Date(Date.now() + m * 60000); return new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(d); };
+t.value = [17, 19, 22].map(at).join(' ');
+set.onclick = async () => { const d = await dev(); call({ a: 'set', ...d, tz: 'Europe/Berlin', times: t.value.split(/\s+/).filter(Boolean) }); };
+test.onclick = async () => { const d = await dev(); call({ a: 'test', ...d }); };
+off.onclick = async () => { const d = await dev(); call({ a: 'off', ...d }); };
+get.onclick = async () => { const r = await fetch('/api/push'); say('get', r.status, await r.text()); };
+fremd.onclick = async () => { const d = await dev(); call({ a: 'set', ...d, key: b64(crypto.getRandomValues(new Uint8Array(24))), tz: 'Europe/Berlin', times: ['06:00'] }); };
+say('bereit', at(0));
+</script></body></html>

@@ -1,6 +1,28 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
+  "framework": null,
+  "installCommand": "npm ci --omit=dev --ignore-scripts --no-audit --no-fund",
+  "outputDirectory": ".",
+  "regions": [
+    "fra1"
+  ],
+  "functions": {
+    "api/push.mjs": {
+      "maxDuration": 20
+    },
+    "api/push-send.mjs": {
+      "maxDuration": 120,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "push",
+          "retryAfterSeconds": 60,
+          "maxDeliveries": 12
+        }
+      ]
+    }
+  },
   "cleanUrls": false,
   "trailingSlash": false,
   "headers": [
