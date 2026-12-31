@@ -303,6 +303,8 @@ details.how[open] summary { margin-bottom: 6px; }
 .hero-more { margin-bottom: 0; }
 .day-list, .day-done { list-style: none; margin: 0; padding: 0; }
 .day-line, .day-open { display: flex; align-items: center; width: 100%; min-height: 62px; }
+.day-row.point { margin: 0 -12px; padding: 0 12px; border-radius: 12px; border-top-color: transparent; background: var(--olive-wash); }
+.day-row.point + .day-row { border-top-color: transparent; }
 .day-tick, .day-ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 4px 0 -10px; padding: 0; border: 0; background: none; color: var(--ink-2); }
 .day-tick i { display: grid; place-items: center; width: 24px; height: 24px; border: 1.6px solid var(--ring); border-radius: 50%; color: transparent; }
 .day-tick i svg { width: 15px; height: 15px; }

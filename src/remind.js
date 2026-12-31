@@ -25,8 +25,12 @@
     if (!valid(r.care.t)) r.care.t = '06:00';
     r.meds = r.meds || { on: true }; r.appt = r.appt || { on: true };
     r.names = r.names !== false; // names of medicines and doctors on the lock screen
+    r.done = r.done && typeof r.done === 'object' ? r.done : {}; // daily ones ticked off: { day: { id: when, 0 = left out } }
     return r;
   }
+  // What the button on a daily reminder says (2.36.1): supplements are taken, everything else is done
+  const TAKE = /vitamin|[ck]reatin|magnesium|\bzink\b|\beisen\b|\bselen\b|\bjod\b|omega|[ck]al[cz]ium|folsäure|probioti|protein|eiweiß|kapsel|tablette|pille|tropfen|pulver|medikament|nehmen|\b(b12|d3|k2|q10)\b/i;
+  const verb = text => TAKE.test(text) ? 'Eingenommen' : 'Erledigt';
   // Appointments ride along with the last daily reminder of the evening before
   const apptTime = r => ((r && r.list) || []).map(x => x.t).filter(t => valid(t) && t >= '17:00').sort().pop() || EVENING;
   const daily = r => ((r && r.list) || []).map(x => x.t).concat(r && r.care && r.care.on ? [r.care.t] : []);
@@ -50,7 +54,7 @@
   // Care: tasks as { id, n: name, d: due from, e: every n days, w: on weekends }
   const weekend = d => { while (parse(d).getDay() !== 6 && parse(d).getDay() !== 0) d = addDays(d, 1); return d; };
   const nextDue = (x, done) => x.w ? weekend(addDays(done, x.e - 1)) : addDays(done, x.e);
-  const plan = (r, tasks, ms, as, done) => ({ v: 2, list: r.list.map(x => ({ id: x.id, t: x.t, text: x.text })), care: { on: !!r.care.on, t: r.care.t, tasks: (tasks || []).filter(x => x.d) },
+  const plan = (r, tasks, ms, as, done, ticks) => ({ v: 2, ticks: ticks || [], list: r.list.map(x => ({ id: x.id, t: x.t, text: x.text })), care: { on: !!r.care.on, t: r.care.t, tasks: (tasks || []).filter(x => x.d) },
     names: r.names !== false, meds: { on: !!(r.meds && r.meds.on), L: ms || [], done: done || [] }, appt: { on: !!(r.appt && r.appt.on), t: apptTime(r), L: as || [] } });
   const due = (p, day) => p && p.care && p.care.on ? (p.care.tasks || []).filter(x => x.d <= day).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0) : [];
   // Ticked off on the notification: the rhythm starts anew from that day, as in the app
@@ -61,6 +65,10 @@
   const open1 = (p, day, t) => medsAt(p, day, t).filter(m => !(p.meds.done || []).includes(dose(day, m, t)));
   const medOf = x => x.slice(11, -6);
   function take(p, doses) { if (p && p.meds) p.meds.done = [...new Set((p.meds.done || []).concat(doses))]; return p; }
+  // A daily reminder ticked off is "day id"
+  const ticked = (p, day, x) => ((p && p.ticks) || []).includes(day + ' ' + x.id);
+  const listAt = (p, t) => ((p && p.list) || []).filter(x => x.t === t);
+  function tick(p, keys) { if (p) p.ticks = [...new Set((p.ticks || []).concat(keys))]; return p; }
 
   function names(L) {
     const a = L.map(x => x.n);
@@ -91,7 +99,8 @@
   }
   // The clock of the time zone the times were registered in; on a journey the phone may already be in another one
   const local = (d, tz) => { try { return tz ? new Date(d.toLocaleString('en-US', { timeZone: tz })) : d; } catch (e) { return d; } };
-  // What to show for a push: [{ tag, title, body, url, act, ids: care, meds: doses }]. Never a dose in words, never more than a name
+  // What to show for a push: [{ tag, title, body, url, act, ids: care, meds: doses, rem: daily ones }]. Never a dose in words, never more
+  // than a name. A tap on the message leads to its row, the button ticks it off without opening the app
   function compose(p, now, last) {
     const out = [], S = slots(p, now, last), full = p && p.names !== false;
     S.forEach((s, i) => {
@@ -104,16 +113,16 @@
       }
       // A medicine whose next dose has begun as well is named once, with the later one
       const M = open1(p, s.day, s.t).filter(m => !S.slice(i + 1).some(n => m.T.includes(n.t)));
-      if (M.length) out.push({ tag: 'rm-med-' + s.t.replace(':', ''), title: full ? names(M) : M.length === 1 ? 'Medikament' : M.length + ' Medikamente', body: (full ? (M.length === 1 ? 'Medikament, ' : 'Medikamente, ') : '') + show(s.t) + ' Uhr', url: '#/heute', meds: M.map(m => dose(s.day, m, s.t)), act: M.length === 1 ? 'Genommen' : 'Alle genommen' });
+      if (M.length) out.push({ tag: 'rm-med-' + s.t.replace(':', ''), title: full ? names(M) : M.length === 1 ? 'Medikament' : M.length + ' Medikamente', body: (full ? (M.length === 1 ? 'Medikament, ' : 'Medikamente, ') : '') + show(s.t) + ' Uhr', url: '#/heute', meds: M.map(m => dose(s.day, m, s.t)), act: M.length === 1 ? 'Eingenommen' : 'Alle eingenommen' });
       if (p.appt && p.appt.on && p.appt.t === s.t) appts(p, s.day).forEach(a => out.push({ tag: 'rm-appt-' + a.id, title: 'Morgen' + (a.h ? ' um ' + show(a.h) + ' Uhr' : '') + ': ' + (full ? a.n : 'Arzttermin'), body: full ? a.w || '' : '', url: '#/gesundheit/aerzte' }));
-      ((p && p.list) || []).filter(x => x.t === s.t).forEach(x => out.push({ tag: 'rm-' + x.id, title: x.text, body: '', url: '' }));
+      listAt(p, s.t).filter(x => !ticked(p, s.day, x)).forEach(x => out.push({ tag: 'rm-' + x.id, title: x.text, body: '', url: '#/heute', rem: [s.day + ' ' + x.id], act: verb(x.text) }));
     });
     return out;
   }
   // Nothing to say after all: Chrome wants every push to show something, so this one comes without a sound
   function idle(p, now) {
-    const s = slot(p, now), M = s ? medsAt(p, s.day, s.t) : [];
-    return M.length ? { tag: 'rm-med-' + s.t.replace(':', ''), title: 'Schon abgehakt', body: p.names !== false ? names(M) + ', ' + show(s.t) + ' Uhr' : '', url: '', quiet: true } : { tag: 'rm-care', title: 'Heute ist nichts zu pflegen', body: '', url: '', quiet: true };
+    const s = slot(p, now), M = s ? medsAt(p, s.day, s.t) : [], L = s ? listAt(p, s.t) : [], a = L.map(x => ({ n: x.text })).concat(p && p.names !== false ? M : []);
+    return M.length || L.length ? { tag: M.length ? 'rm-med-' + s.t.replace(':', '') : 'rm-' + L[0].id, title: 'Schon abgehakt', body: a.length ? names(a) + ', ' + show(s.t) + ' Uhr' : '', url: '', quiet: true } : { tag: 'rm-care', title: 'Heute ist nichts zu pflegen', body: '', url: '', quiet: true };
   }
   // The next one that has something to say: { t, day, text }; care alone may be weeks away
   function next(p, now) {
@@ -122,7 +131,7 @@
       const day = addDays(today, i);
       for (const t of timesOn(p, day)) {
         if (!i && mins(t) <= m) continue;
-        const M = open1(p, day, t), a = ((p && p.list) || []).filter(x => x.t === t).map(x => x.text);
+        const M = open1(p, day, t), a = listAt(p, t).filter(x => !ticked(p, day, x)).map(x => x.text);
         if (M.length) a.push(full ? names(M) : 'Medikament');
         if (p.appt && p.appt.t === t && appts(p, day).length) a.push('Arzttermin');
         if (p.care && p.care.on && p.care.t === t && due(p, day).length) a.push('Pflege');
@@ -137,7 +146,8 @@
     return { tag: 'rm-test', title: 'Erinnerungen kommen an', body: x ? 'Die nächste kommt ' + when(x, now) + ': ' + x.text + '.' : '', url: '' };
   }
 
-  // Small store shared by app and service worker (IndexedDB chrisos-push): plan, inbox, last (what rang), test, dev. fn gets the value
+  // Small store shared by app and service worker (IndexedDB chrisos-push): plan, inbox, last (what rang), show (which message was
+  // tapped), test, dev. fn gets the value
   // and returns the new one (undefined: leave it, null: delete), all in one transaction.
   const open = () => new Promise((res, rej) => { const r = indexedDB.open('chrisos-push', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   async function kv(key, fn) {
@@ -151,7 +161,7 @@
     } finally { db.close(); }
   }
 
-  const api = { kv, iso, MAX, EARLY, valid, mins, show, suggestion, ensure, apptTime, times, timesOn, nextDue, plan, due, settle, take, medOf, slot, key, slots, fresh, local, compose, idle, next, when, hello };
+  const api = { kv, iso, MAX, EARLY, valid, mins, show, suggestion, ensure, apptTime, times, timesOn, nextDue, plan, due, settle, take, medOf, slot, key, slots, fresh, local, compose, idle, next, when, hello, verb, tick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Remind = api;
 })(typeof window !== 'undefined' ? window : globalThis);

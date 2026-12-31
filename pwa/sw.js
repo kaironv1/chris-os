@@ -37,7 +37,7 @@ async function rmPush() {
   // Dasselbe Medikament ist wieder dran: Die ältere Nachricht verschwindet, damit nie zwei Einnahmen nebeneinander stehen
   const again = list.flatMap(n => (n.meds || []).map(RM.medOf));
   if (again.length) (await self.registration.getNotifications()).forEach(o => { const m = (o.data || {}).meds; if (m && m.every(x => again.includes(RM.medOf(x)))) o.close(); });
-  for (const n of list) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: !n.quiet, silent: !!n.quiet, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', lang: 'de', data: { url: n.url, ids: n.ids || null, meds: n.meds || null }, actions: n.act ? [{ action: 'done', title: n.act }] : [] });
+  for (const n of list) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: !n.quiet, silent: !!n.quiet, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', lang: 'de', data: { url: n.url, ids: n.ids || null, meds: n.meds || null, rem: n.rem || null }, actions: n.act ? [{ action: 'done', title: n.act }] : [] });
   await rmTell({ type: 'rm-push', test });
   if (!test) await rmTimes(plan, dev, now);
 }
@@ -53,11 +53,13 @@ async function rmTimes(plan, dev, now) {
 }
 async function rmDone(d) {
   const day = RM.iso(new Date());
-  await RM.kv('inbox', L => (L || []).concat([d.meds ? { meds: d.meds, at: Date.now() } : { ids: d.ids, day }]));
-  await RM.kv('plan', p => p ? (d.meds ? RM.take(p, d.meds) : RM.settle(p, d.ids, day)) : undefined);
+  await RM.kv('inbox', L => (L || []).concat([d.rem ? { rem: d.rem, at: Date.now() } : d.meds ? { meds: d.meds, at: Date.now() } : { ids: d.ids, day }]));
+  await RM.kv('plan', p => p ? (d.rem ? RM.tick(p, d.rem) : d.meds ? RM.take(p, d.meds) : RM.settle(p, d.ids, day)) : undefined);
   await rmTell({ type: 'rm-inbox' });
 }
-async function rmOpen(url) {
+// d: worum es in der Nachricht geht. Die App liest es beim Öffnen und zeigt genau diese Zeile (2.36.1)
+async function rmOpen(url, d) {
+  if (d && (d.rem || d.meds)) await RM.kv('show', () => ({ rem: d.rem, meds: d.meds, at: Date.now() })).catch(() => {});
   const c = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(x => 'focus' in x);
   if (!c) return self.clients.openWindow('./' + (url || ''));
   if (url) c.postMessage({ type: 'rm-go', url });
@@ -70,9 +72,9 @@ self.addEventListener('pushsubscriptionchange', e => e.waitUntil((async () => {
   const sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: d.pub });
   await fetch('./api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ a: 'set', e: sub.endpoint, old: d.body.e }, { key: d.body.key, k: d.body.k, tz: d.body.tz, times: d.body.times })) });
 })().catch(() => {})));
-// Ein Tipp holt die App nach vorne: Pausenende aus dem Training (2.17) und Erinnerungen; „Erledigt“ und „Genommen“ haken ab, ohne sie zu öffnen
+// Ein Tipp holt die App nach vorne: Pausenende aus dem Training (2.17) und Erinnerungen; „Eingenommen“ und „Erledigt“ haken ab, ohne sie zu öffnen
 self.addEventListener('notificationclick', e => {
   const n = e.notification, d = n.data || {}; n.close();
-  if (e.action === 'done' && (d.ids || d.meds)) { e.waitUntil(rmDone(d)); return; }
-  e.waitUntil(rmOpen(n.tag === 'chrisos-rest' ? '#/training/session' : d.url));
+  if (e.action === 'done' && (d.ids || d.meds || d.rem)) { e.waitUntil(rmDone(d)); return; }
+  e.waitUntil(rmOpen(n.tag === 'chrisos-rest' ? '#/training/session' : d.url, d));
 });

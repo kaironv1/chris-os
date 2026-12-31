@@ -2,7 +2,8 @@
 Gerät, Anmeldung beim Server und Testnachricht; der Server erfährt nur Adresse, Zeitzone und Uhrzeiten. Der Service Worker setzt
 den Text zusammen, nennt fällige Pflege, „Erledigt“ hakt ab, auch wenn die App zu ist. Zeiten und Texte ändern, löschen,
 Rückgängig; die Pflege folgt der Uhrzeit. Fehler werden erklärt. Ausschalten, entzogene Erlaubnis und Zurücksetzen melden ab.
-Der Tipp auf das Pausenende führt weiter ins Training. Hell, dunkel, ohne Konsolenfehler. Server-Logik: tests/push_test.js."""
+Der Tipp auf das Pausenende führt weiter ins Training. Seit 2.36.1: Tägliche Erinnerungen haben den Knopf „Eingenommen“ (oder
+„Erledigt“), auch bei geschlossener App; ein Tipp auf die Nachricht führt zur passenden Zeile auf Heute. Hell, dunkel, ohne Konsolenfehler. Server-Logik: tests/push_test.js."""
 import asyncio, datetime, functools, http.server, json, pathlib, sys, threading
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from run import async_playwright, fixture, env_routes, UNFOLD
@@ -154,7 +155,7 @@ async def zustellen(b):
     async def ready(): p = await ph.kv('plan'); return p['care']['t'] != '06:00' and p
     await until(ready, 'Plan gespeichert')
     L = await ph.push(2); care = next(x for x in L if x[0] == 'rm-care'); assert care[1] == 'Heute pflegen' and care[2] == 'Fingernägel kürzen und feilen und Bart auf 3-Tage-Länge trimmen' and care[3] == ['Alles erledigt'], L
-    assert next(x for x in L if x[0] == 'rm-morgens')[1:] == ['Vitamin D und Kreatin', '', []], L
+    assert next(x for x in L if x[0] == 'rm-morgens')[1:] == ['Vitamin D und Kreatin', '', ['Eingenommen']], L
     assert await ph.push(0, neu=False) == [], 'jede Zeit klingelt einmal, auch wenn die Nachricht doppelt kommt oder die Erinnerung eben verschoben wurde'
     # Tipp auf die Nachricht öffnet Pflege; „Erledigt“ hakt ab, ohne die Seite zu wechseln
     await ph.push(2); await go(ph, '#/heute', '.day-list'); await ph.click('rm-care'); await until(lambda: pg.evaluate("location.hash === '#/pflege'"), 'Pflege geöffnet')
@@ -182,6 +183,45 @@ async def zustellen(b):
     await until(empty, 'nur Pflege, nichts fällig'); assert await ph.push(1) == [['rm-care', 'Heute ist nichts zu pflegen', '', []]] and await pg.evaluate("navigator.serviceWorker.ready.then(r => r.getNotifications()).then(L => L[0].silent)")
     # Pausenende aus dem Training führt weiter ins Training
     await pg.evaluate("navigator.serviceWorker.ready.then(r => r.showNotification('Pause vorbei', { tag: 'chrisos-rest' }))"); await ph.click('chrisos-rest'); await until(lambda: pg.evaluate("location.hash === '#/training/session'"), 'Training')
+    await ph.done()
+
+
+async def abhaken(b, dark):
+    """Wunsch vom 31.12. abends: „Eingenommen“ auf der Nachricht, und ein Tipp darauf führt zum passenden Punkt."""
+    ph = await Phone(b).open(dark=dark, prep="S.grooming.tasks.forEach(x => { S.grooming.last[x.id] = t; }); S.health.meds = []; S.health.intake = {}"); pg = ph.pg; tag = '-dunkel' if dark else ''; Z = '[data-row="rem-morgens"]'
+    heute = lambda: pg.evaluate(f"{D}.state.remind.done[{D}.E.today()] || {{}}")
+    assert await pg.locator('[data-row^="rem-"]').count() == 0, 'ohne eingeschaltete Erinnerungen steht nichts auf Heute'
+    await go(ph, '#/einstellungen', '#rm-panel'); await ph.on()
+    await ph.state(NOW + "S.remind.list[0].t = hm; S.remind.care.on = false; S.remind.list[1] = { id: 'abends', t: hm, text: 'Fenster kippen' }; S.remind.list.push({ id: 'spaet', t: hm > '23:50' ? '23:59' : '23:58', text: 'Magnesium' })"); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    async def ready(): q = await ph.kv('plan'); return len(q['list']) == 3 and q['care']['on'] is False
+    await until(ready, 'Plan gespeichert')
+    L = {x[0]: x[1:] for x in await ph.push(2)}; assert L == {'rm-morgens': ['Vitamin D und Kreatin', '', ['Eingenommen']], 'rm-abends': ['Fenster kippen', '', ['Erledigt']]}, L
+    # Tipp auf die Nachricht: Heute, genau diese Zeile, im Bild und mit dem Knopf in Worten
+    await go(ph, '#/training', '.hero'); await ph.click('rm-morgens'); await pg.wait_for_selector(Z + '.point'); await pg.wait_for_timeout(700)
+    assert await pg.evaluate('location.hash') == '#/heute' and await pg.locator('.day-row.point').count() == 1 and await pg.evaluate("z => { const r = document.querySelector(z).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }", Z)
+    t = ' '.join((await pg.inner_text(Z)).split()); assert t.startswith('Vitamin D und Kreatin') and 'Uhr' in t and 'Eingenommen' in t and await pg.locator('[data-row="rem-spaet"]').count() == 0, t; await ph.fits('Zeile zum Abhaken'); await ph.shot('abhaken' + tag)
+    await pg.click(Z + ' .day-act'); await pg.wait_for_selector(Z, state='detached'); assert (await heute())['morgens'] > 1e12
+    await until(lambda: pg.evaluate("navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'rm-morgens' })).then(L => !L.length)"), 'Nachricht verschwindet, wenn in der App abgehakt')
+    # Zurücknehmen unter „erledigt“, auslassen, wieder zurück
+    await pg.click('.day-done [data-a="rem.take"][data-id="morgens"]'); await pg.wait_for_selector(Z); assert 'morgens' not in await heute()
+    await pg.click(Z + ' [data-a="rem.skip"]'); assert (await heute())['morgens'] == 0 and 'ausgelassen' in await pg.inner_text('.day-done'); await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_selector(Z)
+    # Knopf auf der Nachricht: abgehakt, ohne die Seite zu wechseln; danach kommt sie nicht noch einmal
+    await ph.push(2); await go(ph, '#/training', '.hero'); await ph.click('rm-morgens', 'done'); await until(lambda: pg.evaluate(f"!!(({D}.state.remind.done[{D}.E.today()] || {{}}).morgens)"), 'abgehakt')
+    assert 'Vitamin D und Kreatin eingenommen' in await pg.inner_text('#toast') and await pg.evaluate('location.hash') == '#/training'; assert [x[0] for x in await ph.push(1)] == ['rm-abends']
+    # Schon abgehakt und trotzdem angetippt
+    await pg.evaluate("window.Remind.kv('show', () => ({ rem: [%s.E.today() + ' morgens'], at: Date.now() }))" % D); await pg.reload(); await pg.wait_for_selector('.shell'); await until(lambda: pg.evaluate("/Schon abgehakt/.test((document.getElementById('toast') || {}).textContent || '')"), 'Hinweis')
+    # App zu: der Knopf merkt sich den Haken, ein Tipp die Zeile; beides gilt beim Öffnen
+    await pg.evaluate("window.Remind.kv('last', () => null)"); await ph.state("S.remind.done = {}"); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    async def leer(): return not (await ph.kv('plan'))['ticks']
+    await until(leer, 'Haken weg'); other = await ph.page(); await other.goto('about:blank'); sw = ph.ctx.service_workers[-1]; await pg.close(); await ph.cdp.send('ServiceWorker.deliverPushMessage', {'origin': ORG, 'registrationId': ph.regs[ORG + '/'], 'data': ''})
+    await until(lambda: sw.evaluate("registration.getNotifications().then(L => L.filter(n => /morgens|abends/.test(n.tag)).length === 2)"), 'zwei Nachrichten bei geschlossener App')
+    await ph.click('rm-abends', 'done'); await until(lambda: sw.evaluate("Remind.kv('inbox').then(L => !!L && L.length === 1)"), 'gemerkt'); await sw.evaluate("Remind.kv('show', () => ({ rem: [Remind.iso(new Date()) + ' morgens'], at: Date.now() }))")
+    ph.pg = pg = await ph.page(); await pg.goto(ORG + '/'); await pg.wait_for_selector(Z + '.point'); assert list(await heute()) == ['abends'] and 'Fenster kippen erledigt' in await pg.inner_text('#toast'), await heute()
+    # Ein Medikament genauso
+    await ph.state(NOW + "S.health.meds = [{ id: 'm-a', name: 'Testmittel', dose: '1 Stück', times: [hm], start: t, end: null, stopped: null, note: '' }]"); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    async def med(): return (await ph.kv('plan'))['meds']['L']
+    m = (await until(med, 'Medikament im Plan'))[0]; L = await ph.push(2); assert ['Testmittel', 'Eingenommen'] in [[x[1], (x[3] or [''])[0]] for x in L], L
+    await ph.click('rm-med-' + m['T'][0].replace(':', '')); sel = f'[data-row="med-m-a-{m["T"][0]}"].point'; await pg.wait_for_selector(sel); await pg.click(sel + ' .day-act'); await pg.wait_for_selector(sel, state='detached'); assert await pg.evaluate(f"!!{D}.state.health.intake[{D}.E.today()]['m-a']")
     await ph.done()
 
 
@@ -228,7 +268,7 @@ async def fehler(b):
 async def main():
     SHOTS.mkdir(exist_ok=True); site = ROOT / 'dist' / 'web'
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Api, directory=str(site), rules=rules(site))); threading.Thread(target=srv.serve_forever, daemon=True).start()
-    parts = {'karte': lambda b: karte(b, False), 'dunkel': lambda b: karte(b, True), 'zustellen': zustellen, 'aendern': aendern, 'fehler': fehler}
+    parts = {'karte': lambda b: karte(b, False), 'dunkel': lambda b: karte(b, True), 'zustellen': zustellen, 'abhaken': lambda b: abhaken(b, False), 'abhaken-dunkel': lambda b: abhaken(b, True), 'aendern': aendern, 'fehler': fehler}
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         for k in (sys.argv[1:] or parts):

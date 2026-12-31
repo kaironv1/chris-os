@@ -12,7 +12,7 @@ const T = (id, name, d, e, w) => ({ id, n: name, d, e, w: !!w });
 // 1. Vorschlag, Aufräumen, Zeiten
 const st = {}; const r = R.ensure(st);
 eq(R.times(r), ['06:00', '21:00'], 'Vorschlag: zwei Zeiten, die Pflege fährt mit');
-eq(R.ensure({ remind: { list: [{ id: 'a', t: '25:00', text: 'x' }, { id: 'b', t: '08:15', text: '  ' }, { id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: 'nie' } } }), { list: [{ id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: '06:00' }, meds: { on: true }, appt: { on: true }, names: true }, 'Unbrauchbares fällt weg, Medikamente, Termine und Namen sind an');
+eq(R.ensure({ remind: { list: [{ id: 'a', t: '25:00', text: 'x' }, { id: 'b', t: '08:15', text: '  ' }, { id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: 'nie' } } }), { list: [{ id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: '06:00' }, meds: { on: true }, appt: { on: true }, names: true, done: {} }, 'Unbrauchbares fällt weg, Medikamente, Termine und Namen sind an');
 eq(((x) => [x.meds.on, x.appt.on, x.names])(R.ensure({ remind: { list: [], care: { on: true, t: '06:00' }, meds: { on: false }, appt: { on: false }, names: false } })), [false, false, false], 'Ausgeschaltetes bleibt aus');
 eq(R.times({ list: [{ t: '21:00' }, { t: '06:00' }, { t: '06:00' }], care: { on: false, t: '09:00' } }), ['06:00', '21:00'], 'jede Zeit einmal, geordnet, Pflege aus');
 eq(R.times({ list: [], care: { on: true, t: '09:00' } }), ['09:00'], 'nur Pflege');
@@ -73,22 +73,22 @@ const mk1 = (ms, as, done, o) => R.plan(Object.assign({}, r, o), [], ms, as, don
 let G = mk1([M('m1', 'Penicillin', ['08:00', '20:00'], '2027-01-05', '2027-01-07'), M('m2', 'Nasenspray', ['20:00'], '2027-01-06')], [A('a1', '2027-01-07', '09:30', 'Hausarzt', 'Dr. Muster'), A('a2', '2027-01-20', '', 'Zahnarzt')]);
 const say = (d, t, last, p) => R.compose(p || G, at(d, t), last).map(x => [x.title, x.body, x.act || '']);
 eq([R.apptTime(r), R.apptTime({ list: [{ t: '16:59' }] }), R.apptTime({ list: [] }), R.apptTime({ list: [{ t: '18:00' }, { t: '22:15' }] })], ['21:00', '20:00', '20:00', '22:15'], 'Termine am Vorabend');
-eq(say('2027-01-05', '08:00'), [['Penicillin', 'Medikament, 8:00 Uhr', 'Genommen']]);
-eq(say('2027-01-06', '20:00'), [['Penicillin und Nasenspray', 'Medikamente, 20:00 Uhr', 'Alle genommen']], 'zwei zur selben Zeit in einer Nachricht');
-eq(say('2027-01-08', '20:00'), [['Nasenspray', 'Medikament, 20:00 Uhr', 'Genommen']], 'das andere ist zu Ende');
-eq(say('2027-01-06', '21:00'), [['Morgen um 9:30 Uhr: Hausarzt', 'Dr. Muster', ''], ['Magnesium', '', '']]);
-eq(say('2027-01-19', '21:00'), [['Morgen: Zahnarzt', '', ''], ['Magnesium', '', '']], 'ohne Uhrzeit');
-eq(say('2027-01-07', '21:00'), [['Magnesium', '', '']], 'am Tag selbst nicht mehr');
+eq(say('2027-01-05', '08:00'), [['Penicillin', 'Medikament, 8:00 Uhr', 'Eingenommen']]);
+eq(say('2027-01-06', '20:00'), [['Penicillin und Nasenspray', 'Medikamente, 20:00 Uhr', 'Alle eingenommen']], 'zwei zur selben Zeit in einer Nachricht');
+eq(say('2027-01-08', '20:00'), [['Nasenspray', 'Medikament, 20:00 Uhr', 'Eingenommen']], 'das andere ist zu Ende');
+eq(say('2027-01-06', '21:00'), [['Morgen um 9:30 Uhr: Hausarzt', 'Dr. Muster', ''], ['Magnesium', '', 'Eingenommen']]);
+eq(say('2027-01-19', '21:00'), [['Morgen: Zahnarzt', '', ''], ['Magnesium', '', 'Eingenommen']], 'ohne Uhrzeit');
+eq(say('2027-01-07', '21:00'), [['Magnesium', '', 'Eingenommen']], 'am Tag selbst nicht mehr');
 const x0 = R.compose(G, at('2027-01-06', '20:00'))[0]; eq([x0.tag, x0.url, x0.meds], ['rm-med-2000', '#/heute', ['2027-01-06 m1 20:00', '2027-01-06 m2 20:00']]); eq(x0.meds.map(R.medOf), ['m1', 'm2']);
 // Ohne Namen auf dem Sperrbildschirm, ausgeschaltet
 const still = mk1(G.meds.L, G.appt.L, [], { names: false });
-eq([say('2027-01-05', '08:00', '', still), say('2027-01-06', '20:00', '', still), say('2027-01-06', '21:00', '', still)[0]], [[['Medikament', '8:00 Uhr', 'Genommen']], [['2 Medikamente', '20:00 Uhr', 'Alle genommen']], ['Morgen um 9:30 Uhr: Arzttermin', '', '']]);
+eq([say('2027-01-05', '08:00', '', still), say('2027-01-06', '20:00', '', still), say('2027-01-06', '21:00', '', still)[0]], [[['Medikament', '8:00 Uhr', 'Eingenommen']], [['2 Medikamente', '20:00 Uhr', 'Alle eingenommen']], ['Morgen um 9:30 Uhr: Arzttermin', '', '']]);
 ok(!/Penicillin|Nasenspray|Hausarzt|Muster/.test(JSON.stringify(['08:00', '20:00', '21:00'].flatMap(t => ['2027-01-05', '2027-01-06'].flatMap(d => R.compose(still, at(d, t)).concat(R.hello(still, at(d, t)), R.idle(still, at(d, t))))))), 'ohne Namen verrät keine Nachricht etwas');
-const ohne = mk1(G.meds.L, G.appt.L, [], { meds: { on: false }, appt: { on: false } }); eq([R.times(ohne, at('2027-01-06', '05:00')), say('2027-01-06', '21:00', '', ohne)], [['06:00', '21:00'], [['Magnesium', '', '']]]);
+const ohne = mk1(G.meds.L, G.appt.L, [], { meds: { on: false }, appt: { on: false } }); eq([R.times(ohne, at('2027-01-06', '05:00')), say('2027-01-06', '21:00', '', ohne)], [['06:00', '21:00'], [['Magnesium', '', 'Eingenommen']]]);
 // Schon abgehakt: nichts mehr zu sagen, nur die stille Nachricht, die Chrome verlangt
 G = mk1(G.meds.L, G.appt.L, ['2027-01-05 m1 08:00']); eq([say('2027-01-05', '08:00'), R.idle(G, at('2027-01-05', '08:00'))], [[], { tag: 'rm-med-0800', title: 'Schon abgehakt', body: 'Penicillin, 8:00 Uhr', url: '', quiet: true }]);
 eq(R.idle(R.plan({ list: [], care: { on: true, t: '06:00' } }, []), at('2027-01-05', '06:00')).title, 'Heute ist nichts zu pflegen');
-R.take(G, ['2027-01-06 m1 20:00']); eq(say('2027-01-06', '20:00'), [['Nasenspray', 'Medikament, 20:00 Uhr', 'Genommen']], 'auf der Nachricht abgehakt');
+R.take(G, ['2027-01-06 m1 20:00']); eq(say('2027-01-06', '20:00'), [['Nasenspray', 'Medikament, 20:00 Uhr', 'Eingenommen']], 'auf der Nachricht abgehakt');
 // Handy war aus: alles seit der letzten Nachricht, höchstens sechs Stunden zurück, dasselbe Medikament nur einmal
 G = mk1([M('m1', 'Penicillin', ['07:00', '12:00'], '2027-01-05'), M('m2', 'Nasenspray', ['08:00'], '2027-01-05')], []);
 eq(say('2027-01-05', '08:10', '2027-01-04 21:00').map(x => x[0]), ['Vitamin D und Kreatin', 'Penicillin', 'Nasenspray']);
@@ -104,6 +104,15 @@ eq([R.fresh(vor, neu, at('2027-01-05', '10:00')), R.fresh(vor, neu, at('2027-01-
 G = mk1([M('m1', 'Penicillin', ['08:00'], '2027-01-05')], [A('a1', '2027-01-07', '09:30', 'Hausarzt')], ['2027-01-06 m1 08:00']);
 eq([N(G, '2027-01-05', '07:00'), N(G, '2027-01-06', '07:00'), N(G, '2027-01-06', '20:00')], [['2027-01-05', '08:00', 'Penicillin'], ['2027-01-06', '21:00', 'Magnesium, Arzttermin'], ['2027-01-06', '21:00', 'Magnesium, Arzttermin']]);
 eq(R.compose({ v: 1, list: r.list, care: { on: false, t: '06:00' } }, at('2027-01-05', '21:00')).map(x => x.title), ['Magnesium'], 'ein Plan aus 2.34 geht weiter');
+
+// 5c. Tägliche Erinnerungen abhaken (2.36.1): Knopf auf der Nachricht, ein Tipp führt zur Zeile, Abgehaktes klingelt nicht noch einmal
+eq(['Vitamin D und Kreatin', 'Magnesium', 'Creatin', 'Omega 3', '2 Tabletten Eisen', 'Augentropfen', 'Proteinpulver', 'B12'].map(R.verb), Array(8).fill('Eingenommen'));
+eq(['Wasser trinken', 'Rücken gerade', 'Reise nach Eisenach buchen', 'Blumen gießen', 'Schiene einsetzen', ''].map(R.verb), Array(6).fill('Erledigt'), 'was man nicht einnimmt, ist erledigt');
+let U = R.plan(r, []), u0 = R.compose(U, at('2027-01-05', '21:00'))[0]; eq([u0.tag, u0.title, u0.url, u0.act, u0.rem], ['rm-abends', 'Magnesium', '#/heute', 'Eingenommen', ['2027-01-05 abends']]);
+eq(R.compose(U, at('2027-01-06', '00:20'))[0].rem, ['2027-01-05 abends'], 'nach Mitternacht zählt es für gestern');
+R.tick(U, u0.rem); R.tick(U, u0.rem); eq([U.ticks, R.compose(U, at('2027-01-05', '21:00')), R.idle(U, at('2027-01-05', '21:00'))], [['2027-01-05 abends'], [], { tag: 'rm-abends', title: 'Schon abgehakt', body: 'Magnesium, 21:00 Uhr', url: '', quiet: true }]);
+eq(R.compose(U, at('2027-01-06', '21:00')).map(x => x.title), ['Magnesium'], 'am nächsten Tag kommt es wieder'); eq(N(R.plan(r, [], [], [], [], ['2027-01-05 abends']), '2027-01-05', '20:00'), ['2027-01-06', '06:00', 'Vitamin D und Kreatin']);
+eq(R.compose({ v: 2, list: r.list, care: { on: false, t: '06:00' } }, at('2027-01-05', '06:00'))[0].act, 'Eingenommen', 'ein Plan aus 2.36 kennt noch keine Haken');
 
 // 5b. Wochen im Zeitraffer: Der Server klingelt zu den angemeldeten Zeiten, das Handy meldet nach jeder Nachricht neu an.
 // Jede Einnahme und jeder Termin kommt genau einmal, und keine Nachricht ist leer.

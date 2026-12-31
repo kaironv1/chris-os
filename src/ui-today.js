@@ -71,7 +71,7 @@
     const k = 'row:' + o.id, open = !!o.more && foldOpen(k), t = `${o.name}${o.sub ? `<span class="day-s">${o.sub}</span>` : ''}`;
     const name = o.more ? `<button class="day-name" data-a="fold" data-k="${esc(k)}" aria-expanded="${open}">${t}</button>` : o.href ? `<a class="day-name" href="${o.href}"${o.tap ? ' ' + o.tap : ''}>${t}</a>` : `<span class="day-name">${t}</span>`;
     const below = (o.body || '') + (open ? o.more() : '');
-    return `<li class="day-row" data-row="${esc(o.id)}"${o.note ? ` data-note="${o.note}"` : ''}><div class="day-line">${o.lead}${name}${o.act || ''}</div>${below ? `<div class="day-more">${below}</div>` : ''}</li>`;
+    return `<li class="day-row${pointed(o.id) ? ' point' : ''}" data-row="${esc(o.id)}"${o.note ? ` data-note="${o.note}"` : ''}><div class="day-line">${o.lead}${name}${o.act || ''}</div>${below ? `<div class="day-more">${below}</div>` : ''}</li>`;
   }
   const howHtml = t => `${t.how ? `<p class="how-text">${esc(t.how)}</p>` : ''}${t.with ? `<p class="how-with">Womit: ${esc(t.with)}</p>` : ''}`;
   function tdCare(x, d) {
@@ -79,8 +79,15 @@
     return tdRow({ id: 'care-' + t.id, lead: tdTick('care.done', `data-id="${t.id}" data-d="${d}"`, t.name + ' erledigt'), name: esc(t.name), sub: late > 1 ? 'seit ' + late + ' Tagen fällig' : '',
       more: () => `${howHtml(t)}<div class="row wrap day-opts"><button class="btn sm quiet" data-a="care.skip" data-id="${t.id}">Diesmal auslassen</button><button class="btn sm quiet" data-a="care.off" data-id="${t.id}">Nicht mehr erinnern</button></div>` });
   }
-  const tdMed = (x, d) => tdRow({ id: 'med-' + x.m.id + '-' + x.t, lead: tdTick('med.take', `data-id="${x.m.id}" data-t="${x.t}" data-d="${d}"`, x.m.name + ' um ' + x.t + ' genommen'), name: esc(x.m.name), sub: esc([RM.show(x.t) + ' Uhr', x.m.dose].filter(Boolean).join(', ')),
+  // Coming from a message the row says in words what the circle does
+  const tdTook = (id, a, data, word) => pointed(id) ? tdAct(a, word, data) : '';
+  const tdMed = (x, d) => tdRow({ id: 'med-' + x.m.id + '-' + x.t, lead: tdTick('med.take', `data-id="${x.m.id}" data-t="${x.t}" data-d="${d}"`, x.m.name + ' um ' + x.t + ' eingenommen'), name: esc(x.m.name), sub: esc([(d < E.today() ? 'gestern, ' : '') + RM.show(x.t) + ' Uhr', x.m.dose].filter(Boolean).join(', ')),
+    act: tdTook('med-' + x.m.id + '-' + x.t, 'med.take', `data-id="${x.m.id}" data-t="${x.t}" data-d="${d}"`, 'Eingenommen'),
     more: () => `${x.m.note ? `<p class="how-text">${esc(capF(x.m.note))}</p>` : ''}<div class="row wrap day-opts"><button class="btn sm quiet" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}">Heute auslassen</button><a class="btn sm quiet" href="#/gesundheit/medikamente">Medikamente</a></div>` });
+
+  // A daily reminder: „Vitamin D und Kreatin“, „Magnesium“ (2.36.1)
+  const tdRem = ({ x, d }) => { const data = `data-id="${esc(x.id)}" data-d="${d}"`, word = RM.verb(x.text); return tdRow({ id: 'rem-' + x.id, lead: tdTick('rem.take', data, x.text + ' ' + word.toLowerCase()), name: esc(x.text), sub: (d < E.today() ? 'gestern, ' : '') + RM.show(x.t) + ' Uhr', act: tdTook('rem-' + x.id, 'rem.take', data, word),
+    more: () => `<div class="row wrap day-opts"><button class="btn sm quiet" data-a="rem.skip" ${data}>Heute auslassen</button><button class="btn sm quiet" data-a="rm.edit" data-id="${esc(x.id)}">Erinnerung ändern</button></div>` }); };
 
   // ---------- „Wie geht’s dir?“ (wish of 31.12., before that K91): six values with one tap each, always there; tapping a chosen one takes it back ----------
   // The word for the number says which end is which. Sleep and breath are about today; before 11:00 energy, stress and mood look back
@@ -173,7 +180,9 @@
   // What is due, each with its weight: when there is more than fits, the lightest wait behind „weitere“
   function tdRows(d) {
     const h = new Date().getHours(), soon = pad2(Math.min(23, h + 2)) + ':' + (h > 21 ? '59' : pad2(new Date().getMinutes())), R = [], add = (p, x) => { if (x) R.push([p, x]); };
+    if (h < 4) { const y = E.addDays(d, -1); medsDue(y).filter(x => !x.done && x.t >= '18:00').forEach(x => add(1, tdMed(x, y))); }
     medsDue(d).filter(x => !x.done && x.t <= soon).forEach(x => add(1, tdMed(x, d)));
+    remDue(d).forEach(x => add(1, tdRem(x)));
     const doc = tdDoctor(d), notes = tdNotes();
     doc.filter(x => x[0] < 2).concat(notes.filter(x => !x[0])).forEach(x => add(...x));
     E.dueList(S, d).forEach((x, i) => add(i < 2 ? 2 : 6, tdCare(x, d)));
@@ -191,6 +200,7 @@
     const L = [];
     if (wornOn(d)) L.push(['wear.undo', `data-d="${d}"`, 'Outfit getragen', '#/outfit']);
     medsDue(d).filter(y => y.done).forEach(y => L.push(['med.take', `data-id="${y.m.id}" data-t="${y.t}" data-d="${d}"`, y.m.name + ' ' + y.t + (y.skip ? ', ausgelassen' : ''), '#/gesundheit/medikamente']));
+    if (rmOnHere()) S.remind.list.filter(x => x.id in (S.remind.done[d] || {})).forEach(x => L.push(['rem.take', `data-id="${esc(x.id)}" data-d="${d}"`, x.text + (S.remind.done[d][x.id] ? '' : ', ausgelassen'), '#/einstellungen']));
     S.grooming.tasks.filter(t => S.grooming.last[t.id] === d).forEach(t => L.push([((S.grooming.was || {})[t.id] || {}).d === d ? 'care.undo' : '', `data-id="${t.id}"`, t.name, '#/pflege']));
     S.training.runs.filter(r => r.date === d).forEach(r => L.push(['', '', 'Laufen, ' + minText(+r.min), '#/training/verlauf']));
     return L;

@@ -17,7 +17,19 @@
     return RM.plan(S.remind, S.grooming.tasks.filter(x => (x.slot === 'rhythmus' || x.slot === 'vorsorge') && !x.off).map(x => ({ id: x.id, n: x.name, d: E.due(S, x, t).date, e: x.every, w: !!x.weekend })),
       S.health.meds.filter(m => !m.stopped && (!m.end || m.end >= D[0])).map(m => ({ id: m.id, n: m.name, T: m.times.slice(), a: m.start, b: m.end || '' })),
       S.health.appts.filter(a => !a.done && a.date >= t).map(a => { const x = docById(a.doc) || {}; return { id: a.id, d: a.date, h: a.time || '', n: x.title || 'Arzttermin', w: x.name || '' }; }),
-      D.flatMap(d => medsDue(d).filter(x => x.done).map(x => d + ' ' + x.m.id + ' ' + x.t)));
+      D.flatMap(d => medsDue(d).filter(x => x.done).map(x => d + ' ' + x.m.id + ' ' + x.t)), D.flatMap(d => Object.keys(S.remind.done[d] || {}).map(id => d + ' ' + id)));
+  }
+  // Daily reminders ticked off (2.36.1): when, or 0 for left out; kept for five weeks
+  function remSet(d, id, v) {
+    const D = S.remind.done, x = D[d] = D[d] || {}, old = E.addDays(E.today(), -35);
+    if (v == null) delete x[id]; else x[id] = v;
+    Object.keys(D).forEach(k => { if (k < old) delete D[k]; });
+  }
+  // The ones to tick off, from their hour until the end of the day; late ones of yesterday stay until four in the morning
+  function remDue(d) {
+    if (!rmOnHere()) return [];
+    const now = new Date(), m = now.getHours() * 60 + now.getMinutes() + RM.EARLY, y = E.addDays(d, -1), L = S.remind.list.slice().sort((a, b) => a.t < b.t ? -1 : 1), todo = day => x => !(x.id in (S.remind.done[day] || {}));
+    return (now.getHours() < 4 ? L.filter(x => x.t >= '18:00').filter(todo(y)).map(x => ({ x, d: y })) : []).concat(L.filter(x => RM.mins(x.t) <= m).filter(todo(d)).map(x => ({ x, d })));
   }
   const rmTimesNow = () => RM.times(rmPlan(), new Date());
   async function rmCall(body) {
@@ -56,8 +68,8 @@
   }
   // Ticked off in the app: its message on the phone goes, too
   async function rmTidy() {
-    const reg = await navigator.serviceWorker.getRegistration(), t = E.today(), done = rmPlan().meds.done;
-    (reg ? await reg.getNotifications() : []).forEach(n => { const d = n.data || {}; if (d.meds ? d.meds.every(x => done.includes(x)) : d.ids && d.ids.every(id => (S.grooming.last[id] || '') >= t)) n.close(); });
+    const reg = await navigator.serviceWorker.getRegistration(), t = E.today(), p = rmPlan(), done = p.meds.done;
+    (reg ? await reg.getNotifications() : []).forEach(n => { const d = n.data || {}; if (d.rem ? d.rem.every(x => p.ticks.includes(x)) : d.meds ? d.meds.every(x => done.includes(x)) : d.ids && d.ids.every(id => (S.grooming.last[id] || '') >= t)) n.close(); });
   }
   // A message to this device right now; true once the service worker has shown it
   async function rmTest() {
@@ -125,7 +137,7 @@
     let box = null;
     try { await RM.kv('inbox', L => { box = L; return L ? null : undefined; }); } catch (e) { return; }
     if (!box || !S) return;
-    const done = [], took = [];
+    const done = [], took = [], other = [];
     box.forEach(x => {
       (x.ids || []).forEach(id => {
         const t = S.grooming.tasks.find(y => y.id === id), last = S.grooming.last[id];
@@ -137,10 +149,26 @@
         const I0 = S.health.intake, D = I0[day] = I0[day] || {}, one = D[m.id] = D[m.id] || {}; if (one[t]) return;
         one[t] = x.at; const skip = ((S.health.medSkip || {})[day] || {})[m.id]; if (skip) delete skip[t]; took.push(m.name);
       });
+      (x.rem || []).forEach(k => {
+        const day = k.slice(0, 10), y = S.remind.list.find(z => z.id === k.slice(11)); if (!y || (S.remind.done[day] || {})[y.id]) return;
+        remSet(day, y.id, x.at); (RM.verb(y.text) === 'Erledigt' ? other : took).push(y.text);
+      });
     });
-    if (!done.length && !took.length) return;
-    save(); render(); toast([took.length ? listDe(took) + ' genommen' : '', done.length === 1 ? done[0] + ' erledigt' : done.length ? done.length + ' Pflege-Punkte erledigt' : ''].filter(Boolean).join(', '));
+    if (!done.length && !took.length && !other.length) return;
+    save(); render(); toast([took.length ? listDe(took) + ' eingenommen' : '', other.length ? listDe(other) + ' erledigt' : '', done.length === 1 ? done[0] + ' erledigt' : done.length ? done.length + ' Pflege-Punkte erledigt' : ''].filter(Boolean).join(', '));
   }
+  // A tap on a message leads to the row it is about (2.36.1): marked for a while, with the button to tick it off
+  async function rmShow() {
+    let x = null;
+    try { await RM.kv('show', v => { x = v; return v ? null : undefined; }); } catch (e) { return; }
+    if (!x || !S || Date.now() - x.at > 6e5) return;
+    ui.point = { at: Date.now(), rows: (x.rem || []).map(k => 'rem-' + k.slice(11)).concat((x.meds || []).map(k => 'med-' + RM.medOf(k) + '-' + k.slice(-5))) };
+    if (route().top !== 'heute') { location.hash = '#/heute'; await new Promise(res => setTimeout(res, 60)); }
+    render();
+    const el = document.querySelector('.day-row.point');
+    if (el) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else { ui.point = null; toast('Schon abgehakt.'); }
+  }
+  const pointed = id => !!ui.point && Date.now() - ui.point.at < 12e4 && ui.point.rows.includes(id);
   async function rmLast() { try { rm.last = await RM.kv('last'); } catch (e) { rm.last = null; } if (route().top === 'einstellungen' && !ui.vault.on) render(); }
   function rmStart() {
     if (!rmCan()) return;
@@ -148,9 +176,9 @@
       const m = e.data || {};
       if (m.type === 'rm-push') { if (m.test && rm.wait) rm.wait(true); rmLast(); }
       if (m.type === 'rm-inbox') rmDrain();
-      if (m.type === 'rm-go' && /^#\/[a-z/]+$/.test(m.url || '')) location.hash = m.url;
+      if (m.type === 'rm-go' && /^#\/[a-z/]+$/.test(m.url || '')) { location.hash = m.url; rmShow(); }
     });
-    rmDrain().then(rmSync);
+    rmDrain().then(rmShow).then(rmSync);
     if (rmDev().on) rmLast();
   }
   // New start on this device: sign off, forget the address and everything the service worker keeps
@@ -200,6 +228,8 @@
   // The care hint rides along with a reminder: it follows when that one moves
   function rmCareFollow(from, to) { const r = S.remind; if (r.care.t === from && !r.list.some(x => x.t === from)) r.care.t = to || (r.list[0] || { t: from }).t; }
   Object.assign(A, {
+    'rem.take': el => { const { d, id } = el.dataset; remSet(d, id, id in (S.remind.done[d] || {}) ? null : Date.now()); save(); render(); },
+    'rem.skip': el => { const { d, id } = el.dataset, x = S.remind.list.find(y => y.id === id); if (!x) return; remSet(d, id, 0); save(); render(); toast(x.text + ' heute ausgelassen', () => remSet(d, id, null)); },
     'rm.on': () => rmOn(),
     'rm.off': () => rmOff(),
     'rm.test': () => rmRun('test', async () => { await rmStore(); await rmTest(); toast('Die Testnachricht ist da.'); }),

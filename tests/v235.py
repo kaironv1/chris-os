@@ -1,7 +1,7 @@
 """Version 2.35. Heute und Ruhe bei 360 px (K89 Etappe 1, K90 und K92; die neue Startseite prüft v236): Von dem, was ansteht, zeigt
 Heute höchstens fünf Punkte, alle mit einem Tipp erledigt und zurückgenommen. Medikamente zum Abhaken. Keine Zahlen im Menü. Ausgeschaltete Bereiche verschwinden samt Adresse
 und kommen mit allen Einträgen zurück. Jede Seite: die Hauptsache oben, wenig Wörter, nichts ragt heraus, zu und aufgeklappt,
-hell und dunkel, Handy und PC. Web-Build: Medikamente und Arzttermine als Nachricht, „Genommen“ hakt ab, Namen auf Wunsch
+hell und dunkel, Handy und PC. Web-Build: Medikamente und Arzttermine als Nachricht, „Eingenommen“ hakt ab, Namen auf Wunsch
 verdeckt, der Server erfährt nur Uhrzeiten. Ohne Konsolenfehler."""
 import asyncio, datetime, functools, http.server, json, pathlib, sys, threading
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -139,11 +139,11 @@ async def nachrichten(p):
     await P.go(ph, '#/einstellungen', '#rm-panel'); assert [await pg.get_attribute(f'[data-a="rm.flag"][data-k="{k}"]', 'aria-checked') for k in ('meds', 'appt', 'names')] == ['true'] * 3 and 'am Vorabend um 21:00' in await pg.inner_text('#rm-panel'); await ph.fits('Schalter')
     await pg.locator('#rm-panel').screenshot(path=str(SHOTS / 'erinnerungen.png')); await ph.on()
     c = P.CALLS[0]; assert hm in c['times'] and '21:00' in c['times'], c; assert not any(w in json.dumps(P.CALLS) for w in ('mittel', 'Stück', doc, 'Geheim', 'm-a', 'a-neu')), 'der Server erfährt nur Uhrzeiten'
-    L = {x[0]: x[1:] for x in await ph.push(1)}; m = L['rm-med-' + hm.replace(':', '')]; assert m == ['Testmittel und Zweitmittel', f'Medikamente, {zeig} Uhr', ['Alle genommen']], L
+    L = {x[0]: x[1:] for x in await ph.push(1)}; m = L['rm-med-' + hm.replace(':', '')]; assert m == ['Testmittel und Zweitmittel', f'Medikamente, {zeig} Uhr', ['Alle eingenommen']], L
     assert not any('Stück' in json.dumps(v, ensure_ascii=False) or 'Geheim' in json.dumps(v) for v in L.values()), 'nie eine Menge, nie der Grund'
-    # „Alle genommen“ trägt die Einnahmen ein, ohne die Seite zu wechseln
+    # „Alle eingenommen“ trägt die Einnahmen ein, ohne die Seite zu wechseln
     await ph.click('rm-med-' + hm.replace(':', ''), 'done'); await P.until(lambda: pg.evaluate(f"(() => {{ const I = {D}.state.health.intake[{D}.E.today()] || {{}}; return !!((I['m-a'] || {{}})['{hm}'] && (I['m-b'] || {{}})['{hm}']); }})()"), 'eingetragen')
-    assert 'Testmittel und Zweitmittel genommen' in await pg.inner_text('#toast') and await pg.evaluate('location.hash') == '#/einstellungen'
+    assert 'Testmittel und Zweitmittel eingenommen' in await pg.inner_text('#toast') and await pg.evaluate('location.hash') == '#/einstellungen'
     # Der Termin am Vorabend, aus demselben Plan
     say = lambda: pg.evaluate("async () => { const p = await window.Remind.kv('plan'), d = new Date(); d.setHours(21, 1, 0, 0); return window.Remind.compose(p, d, '').filter(n => /^rm-appt/.test(n.tag)).map(n => [n.title, n.body]); }")
     assert (await say())[0][0] == f'Morgen um 9:30 Uhr: {doc}', await say()
@@ -151,7 +151,7 @@ async def nachrichten(p):
     await tap(pg, '[data-a="rm.flag"][data-k="names"]'); await ph.state('S.health.intake = {}'); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     async def verdeckt(): q = await ph.kv('plan'); return q['names'] is False and not q['meds']['done']
     await P.until(verdeckt, 'Plan ohne Namen'); assert await say() == [['Morgen um 9:30 Uhr: Arzttermin', '']]
-    L = {x[0]: x[1:] for x in await ph.push(1)}; assert L['rm-med-' + hm.replace(':', '')] == ['2 Medikamente', f'{zeig} Uhr', ['Alle genommen']], L
+    L = {x[0]: x[1:] for x in await ph.push(1)}; assert L['rm-med-' + hm.replace(':', '')] == ['2 Medikamente', f'{zeig} Uhr', ['Alle eingenommen']], L
     # In der App abgehakt: die Nachricht am Handy verschwindet von selbst
     await P.go(ph, '#/heute', '[data-row^="med-"]')
     for _ in range(2): await tap(pg, '[data-row^="med-"] .day-tick')

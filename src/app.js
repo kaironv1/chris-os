@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser, WT = window.Weather;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.36';
+  const VERSION = '2.36.1';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -1003,7 +1003,7 @@
       ${lockPanel()}
       ${more('set-look', 'Aussehen', { auto: 'automatisch', light: 'hell', dark: 'dunkel' }[s.theme] || '', () => seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' }))}
       ${more('set-about', 'Über diese App', '', () => `<p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p>`)}</div>
-      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Heute mit mehr Wetter, kurzer Abfrage und deinen drei Trainings, und die Figur öffnet sich groß.</p>
+      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Tägliche Erinnerungen hakst du direkt auf der Nachricht ab, und ein Tipp auf eine Nachricht führt zum passenden Punkt auf Heute.</p>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js

@@ -4,6 +4,7 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 
 ## Stand
 
+- Version 2.36.1 (31.12.2026): Jede Erinnerung lässt sich auf der Nachricht abhaken („Eingenommen“ oder „Erledigt“), und Antippen führt zur passenden Zeile auf Heute. Siehe „Erinnerungen als Push“.
 - Version 2.36 (31.12.2026): Neue Startseite mit vollem Datum, ausführlichem Wetter für ein oder zwei Orte, kurzer Abfrage und den drei Trainings mit ihrem Programm; die Figur öffnet sich groß. Siehe „Startseite“ unten.
 - Version 2.35 (31.12.2026): Heute zeigt nur noch, was gerade dran ist, und alle Seiten sind ruhiger, siehe „Oberfläche“ unten. Medikamente und Arzttermine kommen als Nachricht, siehe „Erinnerungen als Push“.
 - Version 2.34 (31.12.2026): Erinnerungen als Push-Nachricht. Die Versionen 2.17 bis 2.33 stehen in den Commit-Nachrichten und in den Abschnitten weiter unten.
@@ -200,9 +201,10 @@ Ein erfundenes Outfit als drehbare Figur, ohne fremde Bibliothek und ohne Netz. 
 - Enge Zone und zu wenig Kraft über die volle Länge: Vorschlag im Trainer aus `Gym.tips` mit `ctx.tight` (`Mob.tight`), Art `long`.
 - Tests: `node tests/mob_test.js`, `node tests/gym_test.js`, `python3 tests/v232.py` (Uhr, Stimmen und Bildschirmsperre nachgestellt), `python3 tests/v233.py` (Check, Aufwärmen, Trainer, Rückblick; einzelne Teile mit Namen, z. B. `python3 tests/v233.py check`).
 
-## Erinnerungen als Push (2.34, Medikamente und Termine seit 2.35)
+## Erinnerungen als Push (2.34, Medikamente und Termine seit 2.35, Abhaken seit 2.36.1)
 - Täglich zu festen Zeiten mit eigenem Text; dazu, nur wenn etwas fällig ist, ein Hinweis auf die Pflege, der zusammen mit einer dieser Zeiten kommt. Einschalten auf Heute (Zeile, nur am Hauptgerät) oder unter Einstellungen, Erinnerungen.
-- Medikamente klingeln zu ihrer Uhrzeit („Genommen“ trägt die Einnahme ein), Arzttermine am Vorabend mit der letzten täglichen Erinnerung (`apptTime`: ab 17 Uhr, sonst 20:00). Nie eine Dosis, nie der Grund des Termins; ohne `remind.names` heißt es nur „Medikament“ und „Arzttermin“.
+- Jede Nachricht trägt einen Knopf: „Eingenommen“ bei Nahrungsergänzung und Medikamenten (`verb` in `remind.js` erkennt sie am Text), sonst „Erledigt“. Er hakt ab, ohne die App zu öffnen (`inbox`). Antippen öffnet Heute und hebt genau diese Zeile zwei Minuten lang hervor (`show`, `rmShow` in `ui-remind.js`), dort steht derselbe Knopf in Worten. Abgehakt oder ausgelassen steht 35 Tage in `remind.done[Datum][id]` (Zeitpunkt oder 0); Zeilen dafür gibt es nur auf dem Gerät, auf dem die Erinnerungen eingeschaltet sind.
+- Medikamente klingeln zu ihrer Uhrzeit („Eingenommen“ trägt die Einnahme ein), Arzttermine am Vorabend mit der letzten täglichen Erinnerung (`apptTime`: ab 17 Uhr, sonst 20:00). Nie eine Dosis, nie der Grund des Termins; ohne `remind.names` heißt es nur „Medikament“ und „Arzttermin“.
 - `times(Plan, jetzt)` nennt dem Server nur Uhrzeiten, zu denen beim nächsten Mal etwas ansteht. Nach jeder Nachricht rechnet der Service Worker neu und meldet Änderungen selbst (`rmTimes` in `sw.js`), so beginnt und endet eine Einnahme auch bei geschlossener App. Der Server nimmt höchstens 16 Uhrzeiten je Gerät (`MAX_TIMES`).
 - `src/remind.js` (`window.Remind`, Node-testbar, steckt auch im Service Worker): Vorschlag, Zeiten, Plan, Text einer Nachricht (`compose`), Abhaken (`settle`), kleiner Speicher für App und Service Worker (`kv`, IndexedDB `chrisos-push`: `plan`, `inbox`, `last`, `test`, `dev`). `src/ui-remind.js`: Schlüsselpaar auf dem Gerät, Anmelden, Testnachricht, Ändern, Ausschalten.
 - Daten: `remind` mit `list` (`{ id, t, text }`), `care` (`{ on, t }`), `meds` und `appt` (`{ on }`), `names` und `key` (Schlüssel des Besitzers, reist im Backup mit). Je Gerät `chrisos.push` in localStorage (nicht im Backup).
