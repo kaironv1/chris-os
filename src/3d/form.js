@@ -259,6 +259,19 @@
     }
     return m;
   }
+  /* Lagen darüber drücken den Stoff nach innen: den Pullover unter dem Jackenbund, Hosenfalten unter dem Hemdsaum.
+     L: [{ body, saum(x, z) unterste Höhe, eng: bis hier sitzt ein Bund }], frei(x, y, z): diese Punkte bleiben (Ärmel) */
+  function press(m, L, frei) {
+    const P = m.P, g = [0, 0, 0, 0]; if (!L || !L.length) return m;
+    for (let i = 0; i < P.length; i += 3) {
+      if (P[i + 1] > 142 || (frei && frei(P[i], P[i + 1], P[i + 2]))) continue;
+      for (const o of L) for (let k = 0; k < 2; k++) {
+        const x = P[i], y = P[i + 1], z = P[i + 2], u = o.saum(x, z), w = sstep(u - 1.6, u + 0.2, y) * sstep(142, 136, y), d = w ? o.body(x, y, z) + (y < o.eng ? 0.5 : 0.3) : 0; if (d <= 0) break;
+        grad(o.body, x, y, z, g); P[i] -= g[0] * d * w; P[i + 1] -= g[1] * d * w; P[i + 2] -= g[2] * d * w;
+      }
+    }
+    return m;
+  }
   // Feines Zittern glätten, ohne die Falten zu verlieren
   function fair(m, it, k) {
     const { deg, A, rim, edges, opp } = nbrs(m), P = m.P, n = P.length / 3, Q = new Float64Array(P.length), rn = new Map();
@@ -285,5 +298,5 @@
     return N;
   }
 
-  root.Form3D = { clamp, mix, sstep, smin, smax, rng, noise3, curve, loft, seg, body, TORSO, NECK, HEAD, HALS, ARM, LEG, ARMROWS, LEGROWS, surface, grad, nbrs, relax, cut, compact, largest, bake, drape, crease, fair, normals };
+  root.Form3D = { clamp, mix, sstep, smin, smax, rng, noise3, curve, loft, seg, body, TORSO, NECK, HEAD, HALS, ARM, LEG, ARMROWS, LEGROWS, surface, grad, nbrs, relax, cut, compact, largest, bake, drape, crease, press, fair, normals };
 })(typeof window !== 'undefined' ? window : globalThis);

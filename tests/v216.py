@@ -126,7 +126,7 @@ async def checkin(p):
 
     # 5. Nachtragen für einen Tag vor zehn Tagen über den Kalender: zuerst für den ganzen Tag wie bisher
     await pg.fill('input[data-c="hc.dateIn"]', iso(-10)); await pg.wait_for_timeout(250)
-    long10 = await pg.evaluate(f"window.HaltungDebug.E.fmtLong('{iso(-10)}')")
+    long10 = await pg.evaluate(f"window.HaltungDebug.E.fmtLong('{iso(-10)}')") + ('' if iso(-10)[:4] == iso(0)[:4] else ' ' + iso(-10)[:4])  # im Januar steht das Jahr dabei
     assert await text(pg, '.hday-note .hday-txt span') == f'Du trägst nach für {long10}.'
     assert await pressed(pg, '.seg button[data-a="hc.date"]') == []
     assert await pressed(pg, '.tzseg button') == ['ganz'] and await pg.locator('.tzlist').count() == 0, 'Tagesverlauf erst mit Tageszeiten'

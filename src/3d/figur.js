@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const F = root.Form3D, S = root.Schnitt3D, B = root.Foto3D, O = root.Oben3D, U = root.Unten3D, D = root.Dazu3D, P = root.Bild3D, { clamp, mix } = F;
-  const FASSUNG = 1; // gehört zum Schlüssel gespeicherter Figuren: bei jeder sichtbaren Änderung an den Schnitten hochzählen
+  const FASSUNG = 2; // gehört zum Schlüssel gespeicherter Figuren: bei jeder sichtbaren Änderung an den Schnitten hochzählen
   const now = () => (root.performance || Date).now();
 
   // ---------- Stoff aus den Angaben im Kleiderschrank ----------
@@ -12,7 +12,7 @@
   const blend = (a, b, t) => B.hexOf(B.rgbOf(a).map((v, i) => mix(v, B.rgbOf(b)[i], t))), hell = h => { const c = B.rgbOf(h); return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255; };
   function mat(l, fallback) {
     const c = l.stoff || {}, hex = /^#[0-9a-f]{6}$/i.test(c.hex || '') ? c.hex : '#8C877F', dark = hell(hex) < 0.32, rib = fallback === 'rib' || fallback === 'leather' && l.role !== 'shoes', fabric = rib ? fallback : TEX[c.tex] || fallback;
-    return { fabric, hex, hex2: fabric === 'denim' ? blend(hex, '#CDD6E2', 0.55) : blend(hex, '#FFFFFF', dark ? 0.3 : 0.42), thread: fabric === 'denim' || l.role === 'bottom' && l.type === 'jeans' ? blend(hex, '#D9A860', 0.68) : blend(hex, dark ? '#FFFFFF' : '#000000', dark ? 0.22 : 0.16) };
+    return { fabric, hex, hex2: fabric === 'denim' ? blend(hex, '#CDD6E2', 0.55) : blend(hex, '#FFFFFF', dark ? 0.3 : 0.42), thread: fabric === 'denim' || l.role === 'bottom' && l.type === 'jeans' ? blend(hex, '#D9A860', 0.68) : blend(hex, dark ? '#FFFFFF' : '#000000', l.photo ? 0.06 : dark ? 0.22 : 0.16) }; // auf Fotos kennt niemand die Farbe des Fadens
   }
 
   // So viel Platz braucht der Kragen einer Lage unter dem Kragen darüber
@@ -34,6 +34,7 @@
     });
     // Unter Rollkragen und geschlossenem Troyer bleibt vom Kragen darunter nichts zu sehen
     tops.forEach((l, i) => { l.weg = tops.slice(i + 1).some(t => !t.ghost && closed(t) && ['roll', 'steh'].includes(t.c.collar)); }); tops.forEach((l, i) => { l.hals = tops.slice(0, i).reduce((a, t) => a + (t.weg ? 0.1 : HALS[t.c.collar] || 0), 0); });
+    tops.forEach((l, i) => { l.druck = tops.slice(i + 1).filter(t => !t.ghost); }); if (b) b.druck = tops.filter(t => !t.ghost && !t.tucked);
     // Eine Kapuze hängt immer außen, auch über der Jacke
     tops.forEach((l, i) => { if (l.c.collar === 'kapuze') l.kapuze = Math.max(l.k, ...tops.slice(i + 1).filter(t => !t.ghost).map(t => t.k + 0.5)); });
     // Feld alles dessen, was unter einer Lage liegt

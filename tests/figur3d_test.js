@@ -19,7 +19,7 @@ const F = {
   Jeansjacke: o([t('T-Shirt'), t('Jacke', 'Jeansjacke')]), Bomber: o([t('T-Shirt'), t('Jacke', 'Bomberjacke')]), Fieldjacket: o([t('Hemd'), t('Jacke', 'Fieldjacket')]), Steppjacke: o([t('T-Shirt'), t('Jacke', 'Steppjacke')]), Lederjacke: o([t('Jacke', 'Lederjacke')]),
   Mantel: o([t('Pullover', 'Rollkragen')], { outer: t('Mantel', 'Wollmantel') }), Trench: o([t('Hemd'), t('Pullover')], { outer: t('Mantel', 'Trenchcoat') }), Daunen: o([t('T-Shirt'), t('Pullover', 'Hoodie')], { outer: t('Winterjacke', 'Daunenjacke'), acc: [t('Schal', '', { pattern: 'kariert' }), t('Mütze')] }), Parka: o([t('T-Shirt'), t('Pullover')], { outer: t('Winterjacke', 'Parka') }),
   'Mantel angedeutet': o([t('T-Shirt'), t('Pullover')], { outerHint: 'Mantel' }), 'Winterjacke angedeutet': o([t('T-Shirt'), t('Overshirt')], { open: true, outerHint: 'Winterjacke' }), 'vier Lagen': o([t('T-Shirt'), t('Hemd'), t('Sakko')], { outer: t('Mantel') }),
-  'Hemd unter Bomber': o([t('Hemd'), t('Jacke', 'Bomberjacke')]), 'Polo unter Lederjacke': o([t('Kragenshirt'), t('Jacke', 'Lederjacke')]), 'Hemd unter Rollkragen': o([t('Hemd'), t('Pullover', 'Rollkragen')]), 'Hemd unter Troyer': o([t('Hemd'), t('Pullover', 'Troyer')]), 'Polo unter Pullover': o([t('Kragenshirt'), t('Pullover')]), 'Hemd unter Hoodie': o([t('Hemd'), t('Pullover', 'Hoodie')]),
+  'Hemd unter Bomber': o([t('Hemd'), t('Jacke', 'Bomberjacke')]), 'Polo unter Lederjacke': o([t('Kragenshirt'), t('Jacke', 'Lederjacke')]), 'Hemd unter Rollkragen': o([t('Hemd'), t('Pullover', 'Rollkragen')]), 'Hemd unter Troyer': o([t('Hemd'), t('Pullover', 'Troyer')]), 'Polo unter Pullover': o([t('Kragenshirt'), t('Pullover')]), 'Hemd unter Hoodie': o([t('Hemd'), t('Pullover', 'Hoodie')]), 'Hoodie unter Jeansjacke': o([t('T-Shirt'), t('Pullover', 'Hoodie'), t('Jacke', 'Jeansjacke')]),
   Shorts: o([t('T-Shirt', '', { pattern: 'gepunktet' })], { bottom: t('Stoffhose', 'Shorts'), acc: [t('Kappe'), t('Uhr')] }), 'ohne Schuhe': o([t('T-Shirt')], { shoes: null }), 'ohne Oberteil': o([], {}), Cord: o([t('Overshirt', '', { texture: 'Cord' })], { bottom: t('Stoffhose', 'Cordhose', { fit: 'Relaxed' }), shoes: t('Business-Schuhe') })
 };
 
@@ -65,6 +65,11 @@ function pruefe(name, spec, photos) {
     for (const p of von(e.id)) for (let k = 0; k < p.pos.length / 3; k++) { const x = p.pos[k * 3], y = p.pos[k * 3 + 1], z = p.pos[k * 3 + 2]; if (y < 140 || p.ex[k * 4 + 3] > 0.5 || Math.min(a.hole(x, y, z), z < 3 ? 99 : a.VX ? Math.abs(x) - a.VX(y) : a.c.front === 'offen' ? Math.abs(x) - a.edge(y, x) : 99) < 0.5) continue; const d = a.f(x, y, z); if (d > 0.3) { n++; worst = Math.max(worst, d); } }
     if (zeig) console.log('  Kragen von', e.role, 'unter', a.role + ':', n, 'Punkte außen, höchstens', worst.toFixed(2), 'cm'); ok(n < 6, `${name}: Kragen von ${e.role} liegt auf ${a.role}, ${n} Punkte, höchstens ${worst.toFixed(2)} cm`);
   });
+  // Äußere Lagen drücken nach innen: Hosenfalten bleiben unter dem Hemdsaum, der Pullover unter dem Jackenbund
+  const pl = G.plan(spec, photos); for (const e of pl.tops.concat(pl.b || [])) for (const a of e.druck || []) {
+    let n = 0, worst = 0; for (const p of von(e.id)) for (let k = 0; k < p.pos.length / 3; k++) { const x = p.pos[k * 3], y = p.pos[k * 3 + 1], z = p.pos[k * 3 + 2]; if (y < a.saum(x, z) + 0.5 || y > 134 || p.ex[k * 4 + 3] > 0.5 || (Math.abs(x) > 16 && Form3D.ARM(Math.abs(x), y, z) < 4) || (e.type === 'kapuze' && z < -9)) continue; const d = a.body(x, y, z); if (d > (a.over ? -0.05 : 0.2)) { n++; worst = Math.max(worst, d); } } // ohne Ärmel, Manschetten und Kapuze; eine verdeckte Lage wirft selbst keine Falten, da zählt jeder Millimeter
+    if (zeig) console.log('  Druck von', a.role, 'auf', e.role + ':', n, 'Punkte außen, höchstens', worst.toFixed(2), 'cm'); ok(n < 6, `${name}: ${e.role} drückt durch ${a.role}, ${n} Punkte, höchstens ${worst.toFixed(2)} cm`);
+  }
   return L;
 }
 const zeiten = {};

@@ -89,7 +89,8 @@
     // Sakko: offen bis zum Knopf, darunter zur Seite geschwungen
     const SX = c.front === 'sakko' ? F.curve([[76, 9.6], [80.6, 7.6], [84, 5.4], [90, 3.2], [98, 1.4], [106, 0.1], [108, -0.6], [111, -0.6], [113.2, 0.1], [122, 1.7], [135, 4.2], [146.4, 6.2], [153.8, 7.2], [158, 7.8]]) : null;
     const wa = Math.max(...R.map(r => r[3])), wb = Math.max(...R.map(r => r[4])), ao = l.arms === false ? 0 : Math.max(...A.map(r => r[1] + r[3]));
-    return Object.assign(l, { c, f, body, arm, isArm, edge, hole, VX, SX, R, A, cAt, so, k, px, box: [-Math.max(wa, ao) - 2.5, Math.min(low, l.arms === false ? low : Math.min(c.end, c.cuffTo || 999)) - 3.5, -wb - 3.5, Math.max(wa, ao) + 2.5, 163.5, wb + 3.5], wall: c.loose });
+    const hemAt = (x, z) => mix(c.hem[0], c.hem[1], Math.pow(Math.abs(Math.sin(Math.atan2(Math.abs(x) / 17, (z + 0.5) / 12))), 2.4));
+    return Object.assign(l, { c, f, body, arm, isArm, edge, hole, VX, SX, R, A, cAt, so, k, px, hemAt, saum: c.band ? () => c.band : hemAt, eng: c.band ? c.hem[0] + 0.8 : -99, box: [-Math.max(wa, ao) - 2.5, Math.min(low, l.arms === false ? low : Math.min(c.end, c.cuffTo || 999)) - 3.5, -wb - 3.5, Math.max(wa, ao) + 2.5, 163.5, wb + 3.5], wall: c.loose });
   }
 
   // ---------- Bauen ----------
@@ -100,7 +101,7 @@
     let m = F.relax(F.surface(f, box, q ? 1.7 : 1.1), f, 6, cor);
     // Halsloch, Saum mit Ärmelenden, Vorderkante
     m = trim(m, (x, y, z) => (y < 128 ? 6 : VX && z > 0 && y > c.vy - 6 ? Math.min(y > 140 ? hole(x, y, z) : 9, (Math.abs(x) - VX(y)) * 0.86) : y < 140 ? 6 : hole(x, y, z)), f);
-    const ex = cAt(1, c.end), ez = cAt(2, c.end), up = norm([(cAt(1, c.end + 3) - cAt(1, c.end - 3)) / 6, 1, (cAt(2, c.end + 3) - cAt(2, c.end - 3)) / 6]), hemAt = (x, z) => { const w = Math.atan2(Math.abs(x) / 17, (z + 0.5) / 12), k = Math.sin(w); return mix(c.hem[0], c.hem[1], Math.pow(Math.abs(k), 2.4)); };
+    const ex = cAt(1, c.end), ez = cAt(2, c.end), up = norm([(cAt(1, c.end + 3) - cAt(1, c.end - 3)) / 6, 1, (cAt(2, c.end + 3) - cAt(2, c.end - 3)) / 6]), hemAt = l.hemAt;
     m = F.largest(trim(m, (x, y, z) => (arms && isArm(x, y, z) > 0 ? (y < c.end + 9 ? (Math.abs(x) - ex) * up[0] + (y - c.end) * up[1] + (z - ez) * up[2] : 6) : y > 112 ? 6 : y - hemAt(x, z)), f));
     if (open) m = F.largest(trim(m, (x, y, z) => (z < zf(x, y) ? 20 : Math.abs(x) - edge(y, x)), f)); else if (sakko) m = F.largest(trim(m, (x, y, z) => (z < 3 ? 20 : (Math.abs(x) - SX(y)) * 0.92), f));
     // Verdeckte Lage: nur die Ränder, die unter der Lage darüber hervorschauen
@@ -137,6 +138,7 @@
         }
       }); F.fair(m, 2);
     }
+    F.press(m, l.druck, arms ? (x, y, z) => isArm(x, y, z) > 0 : null);
     const on = S.follow(m, rest), dressed = { l, c, f, on, place, sh, flat, A, a0, b0, half, RA, parts, mat, rib, env, open, sakko };
     if (c.quilt === 'raute') rhombus(m, f, dressed);
 
@@ -319,7 +321,7 @@
     if (c.cuff === 'hemd') for (const s of [1, -1]) { const y = c.end + 3.4, w = -0.75, p = [s * (l.arm.at(1, y) + l.arm.at(3, y) * Math.cos(w)), y, l.arm.at(2, y) + l.arm.at(4, y) * Math.sin(w)]; knob(on(p[0], p[1], p[2], 0.02), 0.45, 0.2); }
     if (l.role === 'blazer') for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const y = c.end + 2.2 + i * 1.9, w = -1.0, p = [s * (l.arm.at(1, y) + l.arm.at(3, y) * Math.cos(w)), y, l.arm.at(2, y) + l.arm.at(4, y) * Math.sin(w)]; knob(on(p[0], p[1], p[2], 0.02), 0.5, 0.2); }
     // Reißverschluss an beiden Kanten, am Troyer in der Mitte
-    if (c.zip && c.front === 'offen') for (const s of [1, -1]) { const p = [], y0 = c.band || c.hem[0]; for (let i = 0; i <= 44; i++) { const y = mix(y0 + 0.6, 150.6, i / 44), x = l.edge(y, s) + 0.12, h = on(s * x, Math.max(y, c.hem[0] + 0.5), onFront(l.body, x, Math.max(y, c.hem[0] + 0.5)), 0.1); if (h) p.push([h.p[0], y, h.p[2]]); } S.tube(metal, p, 0.24, 0.16, () => [0, 0, 1]); }
+    if (c.zip && c.front === 'offen') for (const s of [1, -1]) { const p = [], y0 = c.band || c.hem[0]; for (let i = 0; i <= 130; i++) { const y = mix(y0 + 0.6, 150.6, i / 130), x = l.edge(y, s) + 0.1, h = on(s * x, Math.max(y, c.hem[0] + 0.5), onFront(l.body, x, Math.max(y, c.hem[0] + 0.5)), 0.17); if (h) p.push(y < c.hem[0] + 0.5 ? [h.p[0], y, h.p[2]] : h.p); } S.tube(metal, p, 0.24, 0.16, () => [0, 0, 1]); }
     if (l.type === 'zip' && l.role === 'knit') { const p = []; for (let i = 0; i <= 20; i++) { const y = mix(c.leiste, 150.4, i / 20), h = on(0, y, onFront(f, 0, y), 0.06); if (h) p.push(h.p); } S.tube(metal, p, 0.26, 0.14, () => [0, 0, 1]); const h = p[0]; if (h) S.tube(metal, [h, [h[0], h[1] - 1, h[2] + 0.16], [h[0], h[1] - 2.2, h[2] + 0.1]], 0.3, 0.12, () => [0, 0, 1]); }
     if (c.guertel) guertel(d, metal);
     for (const k of [knobs, metal]) if (k.idx.length) { k.id = l.id; parts.push(k); }

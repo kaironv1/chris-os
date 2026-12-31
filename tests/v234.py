@@ -199,7 +199,7 @@ async def abhaken(b, dark):
     # Tipp auf die Nachricht: Heute, genau diese Zeile, im Bild und mit dem Knopf in Worten
     await go(ph, '#/training', '.hero'); await ph.click('rm-morgens'); await pg.wait_for_selector(Z + '.point'); await pg.wait_for_timeout(700)
     assert await pg.evaluate('location.hash') == '#/heute' and await pg.locator('.day-row.point').count() == 1 and await pg.evaluate("z => { const r = document.querySelector(z).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }", Z)
-    t = ' '.join((await pg.inner_text(Z)).split()); assert t.startswith('Vitamin D und Kreatin') and 'Uhr' in t and 'Eingenommen' in t and await pg.locator('[data-row="rem-spaet"]').count() == 0, t; await ph.fits('Zeile zum Abhaken'); await ph.shot('abhaken' + tag)
+    t = ' '.join((await pg.inner_text(Z)).split()); assert t.startswith('Vitamin D und Kreatin') and 'Uhr' in t and 'Eingenommen' in t, t; r = pg.locator('[data-row="rem-spaet"]'); assert await r.count() == 0 or (datetime.datetime.now().hour < 4 and 'gestern' in await r.inner_text()), 'noch nicht dran, nur nachts die von gestern'; await ph.fits('Zeile zum Abhaken'); await ph.shot('abhaken' + tag)
     await pg.click(Z + ' .day-act'); await pg.wait_for_selector(Z, state='detached'); assert (await heute())['morgens'] > 1e12
     await until(lambda: pg.evaluate("navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'rm-morgens' })).then(L => !L.length)"), 'Nachricht verschwindet, wenn in der App abgehakt')
     # Zurücknehmen unter „erledigt“, auslassen, wieder zurück
@@ -218,7 +218,7 @@ async def abhaken(b, dark):
     await ph.click('rm-abends', 'done'); await until(lambda: sw.evaluate("Remind.kv('inbox').then(L => !!L && L.length === 1)"), 'gemerkt'); await sw.evaluate("Remind.kv('show', () => ({ rem: [Remind.iso(new Date()) + ' morgens'], at: Date.now() }))")
     ph.pg = pg = await ph.page(); await pg.goto(ORG + '/'); await pg.wait_for_selector(Z + '.point'); assert list(await heute()) == ['abends'] and 'Fenster kippen erledigt' in await pg.inner_text('#toast'), await heute()
     # Ein Medikament genauso
-    await ph.state(NOW + "S.health.meds = [{ id: 'm-a', name: 'Testmittel', dose: '1 Stück', times: [hm], start: t, end: null, stopped: null, note: '' }]"); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    await ph.state(NOW + "S.remind.list[0].t = S.remind.list[1].t = hm; S.health.meds = [{ id: 'm-a', name: 'Testmittel', dose: '1 Stück', times: [hm], start: t, end: null, stopped: null, note: '' }]"); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     async def med(): return (await ph.kv('plan'))['meds']['L']
     m = (await until(med, 'Medikament im Plan'))[0]; L = await ph.push(2); assert ['Testmittel', 'Eingenommen'] in [[x[1], (x[3] or [''])[0]] for x in L], L
     await ph.click('rm-med-' + m['T'][0].replace(':', '')); sel = f'[data-row="med-m-a-{m["T"][0]}"].point'; await pg.wait_for_selector(sel); await pg.click(sel + ' .day-act'); await pg.wait_for_selector(sel, state='detached'); assert await pg.evaluate(f"!!{D}.state.health.intake[{D}.E.today()]['m-a']")

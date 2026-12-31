@@ -4,6 +4,7 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 
 ## Stand
 
+- Version 2.37.1 (01.01.2027): Figur zum Drehen: Hosenfalten und Pullover stoßen nicht mehr durch die Lage darüber, durchgehende Reißverschlüsse.
 - Version 2.37 (31.12.2026): Die große Figur zum Drehen: eine Schaufensterpuppe trägt das Outfit mit den eigenen Fotos, gerechnet auf dem Gerät. Siehe „Figur zum Drehen“ unten.
 - Version 2.36.1 (31.12.2026): Jede Erinnerung lässt sich auf der Nachricht abhaken („Eingenommen“ oder „Erledigt“), und Antippen führt zur passenden Zeile auf Heute. Siehe „Erinnerungen als Push“.
 - Version 2.36 (31.12.2026): Neue Startseite mit vollem Datum, ausführlichem Wetter für ein oder zwei Orte, kurzer Abfrage und den drei Trainings mit ihrem Programm; die Figur öffnet sich groß. Siehe „Startseite“ unten.
