@@ -1,6 +1,6 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><title>Probe</title><meta name="robots" content="noindex">
 <body style="font:16px sans-serif;padding:20px"><h1>Probe Erinnerungen</h1>
-<p><label>Zeiten <input id="t" value=""></label> <button id="set">Eintragen</button> <button id="test">Test</button> <button id="off">Abmelden</button> <button id="get">Lebt</button> <button id="fremd">Fremder</button></p>
+<p><label>Zeiten <input id="t" value=""></label> <button id="set">Eintragen</button> <button id="test">Test</button> <button id="off">Abmelden</button> <button id="get">Lebt</button> <button id="fremd">Fremder</button> <button id="daten">Testdaten</button> <button id="erlaubt">Erlaubnis</button></p>
 <pre id="o"></pre>
 <script>
 const o = document.getElementById('o'), say = (...a) => { o.textContent += new Date().toLocaleTimeString('de-DE') + ' ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n'; };
@@ -21,5 +21,7 @@ test.onclick = async () => { const d = await dev(); call({ a: 'test', ...d }); }
 off.onclick = async () => { const d = await dev(); call({ a: 'off', ...d }); };
 get.onclick = async () => { const r = await fetch('/api/push'); say('get', r.status, await r.text()); };
 fremd.onclick = async () => { const d = await dev(); call({ a: 'set', ...d, key: b64(crypto.getRandomValues(new Uint8Array(24))), tz: 'Europe/Berlin', times: ['06:00'] }); };
-say('bereit', at(0));
+daten.onclick = async () => { localStorage.setItem('haltung.v1', await (await fetch('/probe-seed.json')).text()); say('Testdaten da'); };
+erlaubt.onclick = async () => { say('vorher', Notification.permission); say('jetzt', await Notification.requestPermission()); };
+say('bereit', at(0), 'Erlaubnis', Notification.permission, 'Push', 'PushManager' in window);
 </script></body></html>
