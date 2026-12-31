@@ -4,6 +4,7 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 
 ## Stand
 
+- Version 2.36 (31.12.2026): Neue Startseite mit vollem Datum, ausführlichem Wetter für ein oder zwei Orte, kurzer Abfrage und den drei Trainings mit ihrem Programm; die Figur öffnet sich groß. Siehe „Startseite“ unten.
 - Version 2.35 (31.12.2026): Heute zeigt nur noch, was gerade dran ist, und alle Seiten sind ruhiger, siehe „Oberfläche“ unten. Medikamente und Arzttermine kommen als Nachricht, siehe „Erinnerungen als Push“.
 - Version 2.34 (31.12.2026): Erinnerungen als Push-Nachricht. Die Versionen 2.17 bis 2.33 stehen in den Commit-Nachrichten und in den Abschnitten weiter unten.
 - Version 2.16 (27.11.2026): Beschwerden im Tagesverlauf und nachträglich. Ein Tag hält seine Beschwerden für den ganzen Tag (wie bisher) und je Tageszeit in `health.days[Datum].tz` (Nachts 0 bis 5 Uhr, Morgens 5 bis 11, Tagsüber 11 bis 18, Abends ab 18 Uhr), etwa morgens Kopfschmerzen und abends „nichts gespürt“. `day.sym` bleibt die Summe über alle Einträge (stärkster Wert je Beschwerde) und `day.none` heißt „gar nichts“, deshalb rechnen Frühwarnung, Episoden, Verläufe, Muster, Experimente und Wochenrückblick unverändert mit dem ganzen Tag. Heute: Unter „Spürst du was?“ wählt ein Schalter die Tageszeit, vorgewählt nach der Uhr; eine gewählte Tageszeit gilt, solange die Uhr in ihr bleibt; die anderen Einträge des Tages stehen darunter. Gesundheit, Check-in: jeder frühere Tag über Pfeile oder Kalender (`hc.day`, `hc.dateIn`), ein Hinweis nennt den nachgetragenen Tag; der Tagesverlauf als Liste wählt die Tageszeit für Chips, „Keine Beschwerden“, Körperkarte, eigene Beschwerden und Fieber (`data-tz` an jedem Knopf). Außerhalb von Gesundheit gilt wieder heute. Verläufe: Im Detail einer Beschwerde „Wann am Tag“ (Tage je Tageszeit, häufigste, an wie vielen Tagen sie später am Tag fehlte), Tooltips eines Tages mit dem Verlauf. Bericht und CSV nennen die Tageszeiten („Kopfschmerzen (mittel; morgens)“). Die Experiment-Frage nennt eine Woche und länger zurück das Datum („Am 17.11. …“). Logik in `src/health.js` (`TZ`, `tzAt`, `parts`, `entry`, `tzEntry`, `syncDay`, `course`, `courseText`, `tzWords`, `entryText`), neue Tests `tests/v216.py` und `tests/health_test.js`.
@@ -30,16 +31,17 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 | `src/figure.js` | Ankleide-Figur: `Figure.svg(outfit, { attr, label, cls })`, `Figure.parts`, `Figure.named` |
 | `src/engine.js` | Datum, Wetter, Outfit-Logik (Kombinationen, Bewertung, Teile-Tausch), Training, Pflege (`window.Engine`) |
 | `src/env.js` | Wetter, Pollen und Luft je Tag: Belastungsstufen (Pollen nach MeteoSchweiz, Europäischer Luftqualitätsindex), Tageswerte aus Stundenwerten, was abgefragt wird (`need`), Adressen, Einflüsse für die Muster (`tests`), Überblick (`summary`) (`window.Env`) |
+| `src/weather.js` | Wetter für Heute: Abfrage, jetzt gemessen oder aus der Stundenvorhersage, Tageswerte mit Regenzeiten, Wind, Sonne, Texte; Ortssuche (`search`) (`window.Weather`) |
 | `src/food.js` | Ernährung: Lebensmitteltabelle (Werte je 100 g), Texterkennung `Food.parse(text, { foods, portions, meals })`, Tagessummen, Faktoren für die Muster (`window.Food`) |
 | `src/health.js` | Gesundheit: Symptome, Tageszeiten (`TZ`, `parts`, `tzEntry`, `syncDay`, `course`), Frühwarnung, Schlafkonto, Vorsorge, Heimtraining, Kalender-Dateien, Verläufe (`trend`, `symDetail`) (`window.Health`) |
 | `src/exp.js` | Selbstexperimente: Vorlagen, Messgrößen, Anlegen (`create`), Tage und Zustand, Frage im Check-in (`askDay`), Erkennung aus vorhandenen Daten (`auto`, `kept`), Vergleich (`evaluate`), Wörter, Erinnerung, Vorschläge aus den eigenen Daten (`hints`), Zeile für den Wochenrückblick (`week`, `weekText`, `weekSum`) (`window.Exp`) |
 | `src/app.js` | Oberfläche, Router, Speicher, Migration, Diagramme (`SVGR` und `HOVER` je Diagrammtyp). Der Marker `/*@@UI_HEALTH@@*/` wird beim Build durch alle `ui-*.js` ersetzt (Reihenfolge in `build.py`); sie teilen sich den Scope von `app.js` |
-| `src/ui-today.js` | Heute: Wetterzeile, Figur, Punkte zum Abhaken, „Alles gut?“ und Befinden, Essen, Erledigtes (siehe „Oberfläche“) |
+| `src/ui-today.js` | Heute: Datum, Wetter, Figur, kurze Abfrage, Punkte zum Abhaken, drei Trainings, Erledigtes (siehe „Startseite“) |
 | `src/ui-health.js` | Oberfläche Gesundheit, Heimtraining, Pflege-Erinnerungen |
 | `src/mob.js`, `src/pose.js`, `src/ui-mob.js` | Dehnen und Mobilität: Regeln und Übungen, gezeichnete Figur, Oberfläche mit Timer (siehe unten) |
 | `src/ui-style.js` | Outfit: einzelnes Teil tauschen, Stil-Inspiration |
-| `src/ui-figure.js` | Outfit: Umschalter Figur oder Teile, Teile-Liste mit Marke, Tausch und Auswahl an der Figur |
-| `src/ui-food.js` | Ernährung: Eingabe mit Live-Erkennung (auch auf Heute), Tagesbilanz, Liste, Dialoge, eigene Lebensmittel und Mahlzeiten, CSV |
+| `src/ui-figure.js` | Outfit: Umschalter Figur oder Teile, Teile-Liste mit Marke, Tausch und Auswahl an der Figur; große Ansicht (`figZoom`) mit Fotos und Details je Teil |
+| `src/ui-food.js` | Ernährung: Eingabe mit Live-Erkennung, Tagesbilanz, Liste, Dialoge, eigene Lebensmittel und Mahlzeiten, CSV |
 | `src/ui-trends.js` | Gesundheit, Verläufe: Matrix der Beschwerden, kleine Diagramme auf einer Zeitachse, Rangliste, Körperkarte, Wochentage, Wetter, Pollen und Luft, Detail |
 | `src/ui-review.js` | Heute: Wochenrückblick (montags bis mittwochs) und Monatsrückblick (1. bis 5.) als Zeile zum Aufklappen |
 | `src/trip.js` | Reisen: Anlegen, Tage, Anlass, Wetter am Ziel (`wxUrl`, `wxDaily`), Kontext, Outfits mit wenig Gepäck (`plan`), Packliste (`list`), Fortschritt, Zeile für Heute (`window.Trip`) |
@@ -88,7 +90,7 @@ python3 tests/test_pwa.py    # Handy-Version mit CSP: Begrüßung, Backup-Import
 python3 tests/pc_start.py    # PC-Datei ohne Startdaten (nach test_pwa.py, nutzt dessen Backup)
 python3 tests/zwei_geraete.py # Handy (Android) und PC (Windows) im Wechsel: Datenstand, Hinweise, Warnungen, Windows Hello (nach test_pwa.py)
 python3 tests/v26.py         # Klappzeilen auf allen Seiten auf und zu, Übung anpassen, Marken angleichen
-python3 tests/v27.py         # Essen eintragen auf Heute, Ernährungsprotokoll, Verläufe unter Gesundheit
+python3 tests/v27.py         # Ernährungsprotokoll, Verläufe unter Gesundheit
 python3 tests/v28.py         # Wochenrückblick, Wetter, Pollen und Luft je Tag, Verläufe mit Umwelt, Archiv, Störung, Web-Build unter der CSP (nach test_pwa.py)
 python3 tests/v29.py         # Selbstexperimente (anlegen, abhaken, erkennen, Ergebnis, Bericht), eigene Pollenarten, Web-Build unter der CSP (nach test_pwa.py)
 python3 tests/v210.py        # Experiment im Wochenrückblick: laufend mit Zwischenstand, beendet mit Ergebnis, ohne Experiment keine Zeile
@@ -99,9 +101,11 @@ python3 tests/v216.py        # Beschwerden je Tageszeit auf Heute und unter Gesu
 python3 tests/v215.py        # Alle Dialoge bei 360 px, eigene Lebensmittel bearbeiten ohne Wertverlust, Reise-Detail am Handy; Raum bei 360 px; Gesprächsvorbereitung übersteht Neuaufbau, Reiterwechsel, Schließen und Seitenwechsel
 python3 tests/v214.py        # Ein Jahr erfundener Daten: Datenmenge, Zeit je Seite, kein seitliches Herausragen bei 360 px, Training-Verlauf mit Dehnen; Speicherzeile, Hinweis ab 85 %, Hinweis bei Speicherfehler mit Backup
 python3 tests/v234.py        # Erinnerungen als Push: einschalten, Testnachricht, Text und Abhaken im Service Worker, ändern, Fehler, ausschalten
-python3 tests/v235.py        # Heute morgens und abends, „Alles gut?“ und Befinden, Bereiche aus und ein, alle Seiten zu und offen bei 360 px, Wörter je Seite, PC; Medikamente und Termine als Nachricht im Web-Build (einzelne Teile mit Namen, z. B. `python3 tests/v235.py abends`)
+python3 tests/v235.py        # Punkte zum Abhaken morgens und abends, Bereiche aus und ein, alle Seiten zu und offen bei 360 px, Wörter je Seite, PC; Medikamente und Termine als Nachricht im Web-Build (einzelne Teile mit Namen, z. B. `python3 tests/v235.py abends`)
+python3 tests/v236.py        # Startseite: Datum, Wetter an ein und zwei Orten, Ortssuche, kurze Abfrage, Symptome, drei Trainings, große Figur mit Fotos und Details, abends, PC
 node tests/push_test.js      # Erinnerungen: Zeiten, Texte, Plan, Medikamente, Termine; Server mit nachgestellten Diensten (anmelden, pünktlich klingeln, fremde Geräte, Ausfälle)
 node tests/food_test.js      # Lebensmitteltabelle (Energie plausibel), Texterkennung, Summen, Faktoren, Verläufe, seit 2.14 kein Alkohol aus Tippfehlern oder Wortteilen, seit 2.15 auch nicht aus Adjektiven („helles Brötchen“) oder Alkoholfreiem
+node tests/weather_test.js   # Wetter für Heute: jetzt, Regenzeiten, Wind, Sonne, Texte; Ortssuche mit Gemeinde und Entfernung
 node tests/env_test.js       # Pollen-Stufen, Luftqualität, Tageswerte, was abgefragt wird, Einflüsse, Vergleich mit Beschwerden, eigene Pollenarten
 node tests/exp_test.js       # Selbstexperimente: Anlegen, Tage, Frage, Erkennung, Vergleich, Wörter, Erinnerung, Vorschläge, Zeile für den Wochenrückblick
 node tests/trip_test.js      # Reisen: Anlegen, Anlass, Wetter-Adressen und Tageswerte, Kontext, Budgets, Plan, Packliste, Zeile für Heute
@@ -151,10 +155,20 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 ## Oberfläche (2.35)
 
 - Je Seite eine Hauptsache, oben und ohne Rahmen (`.hero`), höchstens ein gefüllter Knopf. Alles Weitere sind Zeilen (`.rows`): `more(Schlüssel, Titel, Stand, Inhalt)` in `app.js` zeigt Titel und Stand in zwei, drei Wörtern, der Inhalt entsteht erst beim Aufklappen. Trennlinien statt Karten, keine Absätze, die die App erklären, keine Zahlen im Menü.
-- Heute (`src/ui-today.js`): `tdRows(d)` sammelt alles Offene mit einem Gewicht, höchstens fünf Punkte sind zu sehen (`TD_MAX`), der Rest steht hinter „n weitere“. `tdRow({ id, lead, name, sub, act, more, body })` ist eine Zeile, `tdDone(d)` das Erledigte samt Weg zurück. Ab 18 Uhr (`tdEvening`) Dehnen und das Outfit für morgen; was eine offene Praxis braucht, wartet dann.
+- Heute (`src/ui-today.js`): `tdRows(d)` sammelt, was ansteht, mit einem Gewicht, höchstens fünf Punkte sind zu sehen (`TD_MAX`), der Rest steht hinter „n weitere“. `tdRow({ id, lead, name, sub, act, more, body })` ist eine Zeile, `tdDone(d)` das Erledigte samt Weg zurück. Was eine offene Praxis braucht, wartet abends. Der Rest der Seite steht seit 2.36 fest, siehe „Startseite“.
 - Bereiche: `AREAS`, `areaOn(k)`, `AREA_OF` (Adressen). Ein ausgeschalteter Bereich verschwindet aus Reitern, Heute, Check-in und Bericht, seine Adresse führt auf die erste Seite des Menüpunkts.
 - Lange Listen zeigen den Anfang, `listAll` den Rest. Das laufende Training, Timer, Dialoge und der Raum behalten ihre Karten.
 - Messen: `python3 tests/dichte.py`; Budget als Prüfung in `tests/v235.py`.
+
+## Startseite (2.36)
+
+- Reihenfolge in `viewHeute`: Datum, Wetter, Hinweise, Figur, kurze Abfrage, was ansteht, die drei Trainings, Erledigtes. Läuft ein Training oder ein Timer, stehen die Trainings oben; ab 18 Uhr steht das Outfit für morgen unten.
+- Wetter (`tdWeather`, `src/weather.js`): Der Zwischenspeicher `haltung.wetter` trägt eine Formatnummer (`WX_V`); ein Stand im alten Format wird neu geladen. „Jetzt“ ist der gemessene Wert, solange er jünger als 75 Minuten ist, sonst die Vorhersage für diese Stunde. Die Regenwahrscheinlichkeit einer Stunde gilt bei Open-Meteo für die Stunde davor, deshalb beginnt ein Regenfenster eine Stunde früher. An Bürotagen stehen Wohnort und Büro nebeneinander, abends eine Zeile für jetzt und darunter morgen.
+- Ortssuche (`Weather.search`): Die Geocoding-Schnittstelle kennt nur den Namen des Orts. Findet der ganze Text nichts, sucht die App Wort für Wort und filtert mit den übrigen Wörtern nach Gemeinde, Kreis, Land. Bei gleichen Namen stehen Gemeinde, Kreis und Entfernung zum Wohnort dabei. Ortsnamen stehen nur in den Einstellungen des Geräts, nie im Code.
+- Kurze Abfrage (`tdCheck`): Schlaf in halben Stunden, Schlafqualität, Energie, Stress, Atem, Befinden, immer sichtbar und änderbar. Vor 11 Uhr gelten Energie, Stress und Befinden für gestern. „Spürst du was?“ klappt die Beschwerden auf.
+- Trainings (`tdTrain`, `trRow`, `trStretch`): Zeilen für das Fitnessstudio (Plan, der an der Reihe ist), das Training zuhause (`Gym.homeNext`: erholte Muskeln zuerst, dann am längsten her) und Dehnen, auf Heute und oben unter Training.
+- Große Figur (`figZoom` in `src/ui-figure.js`): `dialog.figz`. Ein Teil antippen öffnet seine Fotos und Details, bei Teilen aus der Liste eine Lese-Ansicht mit „Bearbeiten“.
+- Sperre: `#lock` ist ein `<dialog>` mit `showModal()`, damit sie auch über offenen Fenstern liegt und sich entsperren lässt.
 
 ## Fotografierter Kleiderschrank (2.27)
 - Unter Outfit: Looks, Kleiderschrank, Einkauf. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Oberfläche in `src/ui-closet.js`.
@@ -166,7 +180,7 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 ## Dehnen und Mobilität (2.32, Check und Aufwärmen seit 2.33)
 - `src/mob.js` (`window.Mob`, ohne Oberfläche, Node-testbar): sieben Zonen, 47 Übungen, Kraftsätze in tiefer Dehnung je Zone (`Gym.longOf`), gehaltene Minuten je Seite in sieben Tagen, zwei Schwerpunkte für sechs Wochen, Einheiten nach Art und Minuten (`build`), Zeit zum Umlagern (`steps`), Eintrag (`entry`), Begründung (`reason`).
 - `src/pose.js` (`window.Pose`): je Übung eine Funktion von 0 (Ausgangsstellung) bis 1 (Endstellung) aus Gelenkpunkten; `svg(id, q, { flip })`, `at(id, Sekunden, Phase)` für die Bewegung. Kein Bild, keine Bibliothek, läuft offline.
-- `src/ui-mob.js`: Zeile „Dehnen“ am Abend auf Heute, Timer mit Figur und Ansage, Einheit zusammenstellen, Minuten je Zone, Schwerpunkte, alle Übungen.
+- `src/ui-mob.js`: Zeile „Dehnen und Mobilität“ auf Heute und unter Training, Timer mit Figur und Ansage, Einheit zusammenstellen, Minuten je Zone, Schwerpunkte, alle Übungen.
 - Ansage über die Sprachausgabe des Geräts (`speechSynthesis`), nur mit Stimmen, die auf dem Gerät liegen (`localService`). Im Büro stumm, außer eingeschaltet.
 - Daten: `mob` mit `focus`, `level`, `last`, `out`, `prefs` und `active` (laufende Einheit, übersteht Neuladen). Einträge in `training.routineLog` mit `date`, `id` (`dehnen`, `haltung`, `buero`), `kind`, `min`, dazu `z` (Sekunden je Zone, links und rechts), `k` (Sekunden Kräftigen) und `feel`.
 - Beweglichkeits-Check (2.33, `#/training/check`): sieben Fragen mit je drei Bildern (`TESTS` in `mob.js`, Figuren `c_<Zone>` in `pose.js` mit `lv` 0 bis 2). `saveCheck` wählt nur die Schwerpunkte, eine eigene Wahl bleibt; `checkDue` nach sechs Wochen, `changes` meldet nur ganze Stufen. Daten: `mob.checks` (`{ date, a: { Zone: [links, rechts] oder [beide] } }`), `mob.draft` (angefangener Check), `mob.later` („Später“, zwei Wochen Ruhe).

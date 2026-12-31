@@ -374,7 +374,7 @@ async def main():
                 await pg.clock.set_fixed_time(at(1))
                 await pg.evaluate("location.hash = '#/heute'"); await pg.reload()
                 await until(pg, "!!document.querySelector('.day-list')")
-                await pg.click('[data-row="checkin"] [data-a="day.checkin"]'); await until(pg, "!!document.querySelector('.exp-row')")
+                await until(pg, "!!document.querySelector('[data-row=\"checkin\"] .exp-row')")
                 assert await text(pg, '.exp-row .exp-q') == 'Gestern bis 22:30 Uhr im Bett?'
                 await pg.click('.exp-row button[data-v="1"]'); await pg.wait_for_timeout(200)
                 assert (await pg.evaluate(f"{ST}.health.exps[0].log")) == {D(0): True}

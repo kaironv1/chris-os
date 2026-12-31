@@ -4,8 +4,10 @@ from playwright.async_api import async_playwright
 URL = (__import__('pathlib').Path(__file__).resolve().parent.parent / 'dist' / 'haltung.html').as_uri()
 UV = [1.1, 1.0, 0.9]
 UNFOLD = "try { sessionStorage.setItem('chrisos.open', JSON.stringify({ '*': true })); } catch (e) {}"
-def fixture(base_temp, rain_peak):
-    d0 = datetime.date.today()
+def fixture(base_temp, rain_peak, today=None, old=False):
+    """Vorhersage für drei Tage: Regen von 12 bis 16 Uhr, seit 2.36 mit dem Wert von jetzt, Wind und Sonne. old: ohne diese Felder, wie
+    sie auf dem Gerät noch gespeichert sein können. today: für Tests mit eigener Uhr."""
+    d0 = today or datetime.date.today()
     times, t, a, p = [], [], [], []
     for day in range(3):
         d = d0 + datetime.timedelta(days=day)
@@ -15,8 +17,14 @@ def fixture(base_temp, rain_peak):
             t.append(round(temp,1)); a.append(round(temp-3.2,1)); p.append(rain_peak if 12<=h<=16 else 15)
     daily_t = [(d0+datetime.timedelta(days=i)).isoformat() for i in range(3)]
     tmax = [max(t[i*24:(i+1)*24]) for i in range(3)]; tmin = [min(t[i*24:(i+1)*24]) for i in range(3)]
-    return {"hourly": {"time": times, "temperature_2m": t, "apparent_temperature": a, "precipitation_probability": p},
-            "daily": {"time": daily_t, "weather_code": [61, 3, 2], "temperature_2m_max": tmax, "temperature_2m_min": tmin, "precipitation_probability_max": [rain_peak, 20, 10], "uv_index_max": UV}}
+    w = {"hourly": {"time": times, "temperature_2m": t, "apparent_temperature": a, "precipitation_probability": p},
+         "daily": {"time": daily_t, "weather_code": [61, 3, 2], "temperature_2m_max": tmax, "temperature_2m_min": tmin, "precipitation_probability_max": [rain_peak, 20, 10], "uv_index_max": UV}}
+    if old: return w
+    hours = [int(x[11:13]) for x in times]
+    w['hourly'].update(weather_code=[61 if 12 <= h <= 16 and rain_peak >= 40 else 3 for h in hours], wind_speed_10m=[10 + h / 2 for h in hours], wind_gusts_10m=[22 + h for h in hours])
+    w['daily'].update(sunrise=[f'{d}T08:24' for d in daily_t], sunset=[f'{d}T16:31' for d in daily_t], wind_speed_10m_max=[21.5] * 3, wind_gusts_10m_max=[45] * 3)
+    w['current'] = {"time": f"{d0.isoformat()}T12:00", "temperature_2m": base_temp, "apparent_temperature": round(base_temp - 3.2, 1), "weather_code": 3, "is_day": 1, "wind_speed_10m": 14.4, "wind_gusts_10m": 31.0}
+    return w
 AQ_KEYS = ['european_aqi', 'alder_pollen', 'birch_pollen', 'grass_pollen', 'mugwort_pollen', 'ragweed_pollen']
 WX_KEYS = ['temperature_2m', 'pressure_msl', 'precipitation']
 def env_fixture(url, today=None, aq=None, wx=None):

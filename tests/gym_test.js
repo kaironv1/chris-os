@@ -519,4 +519,22 @@ optional('g_woodchop'); { const t = longTip('bws'); eq([t.fix, t.plan], [{ ex: '
   ok(seen >= 40, 'Vorschläge geprüft: ' + seen);
 }
 
+// 25. Das nächste Training zuhause (2.36): was am längsten her und erholt ist, bei Gleichstand Haltung; Dauer wie beim letzten Mal
+{
+  const HE = require('../src/health.js'), noon = new Date(2026, 10, 30, 12).getTime(), day = 864e5;
+  const done = (focus, min, ago) => ({ id: 'h' + ago, plan: 'home', name: 'Heimtraining, ' + HE.HOME_FOCUS[focus] + ' ' + min + ' Min.', date: E.addDays(TODAY, -ago), end: noon - ago * day, entries: HE.homePlan(focus, min).map(x => ({ ex: x.ex, sets: [1, 2, 3].map(() => ({ kg: 10, reps: 10, done: true })) })) });
+  const next = (...L) => { S = state(); S.training.sessions = L; return G.homeNext(S, noon); };
+  eq(next(), { focus: 'haltung', min: 30 }, 'noch nie: Haltung, 30 Minuten');
+  eq(next(done('haltung', 20, 9)), { focus: 'ganz', min: 20 }, 'danach das, was noch nie dran war, so lang wie zuletzt');
+  eq(next(done('haltung', 30, 30), done('ganz', 30, 20), done('ober', 45, 14), done('unter', 45, 9)), { focus: 'haltung', min: 45 }, 'reihum, das älteste zuerst');
+  eq(next(done('unter', 30, 9), done('haltung', 30, 30), done('ganz', 45, 20), done('ober', 20, 14)).min, 30, 'die Reihenfolge der Einträge ist egal');
+  // Gestern Oberkörper: Beine und Rumpf sind frei, auch wenn alles andere länger her ist
+  eq(next(done('unter', 30, 8), done('haltung', 30, 30), done('ganz', 30, 20), done('ober', 30, 1)).focus, 'unter', 'nur erholte Muskeln');
+  // Auch das Fitnessstudio zählt: schwere Beine von gestern verschieben Beine und Rumpf
+  { S = state(); S.training.sessions = [done('ober', 30, 12), done('haltung', 30, 11), done('ganz', 30, 10), { id: 'g', plan: 'A', name: 'A', date: E.addDays(TODAY, -1), end: noon - day, entries: ['legpress', 'splitsquat', 'calf'].filter(id => S.training.exercises[id]).map(ex => ({ ex, sets: Array.from({ length: 5 }, () => ({ kg: 60, reps: 10, done: true })) })) }]; const f = G.homeNext(S, noon).focus; ok(f !== 'unter' && f !== 'ganz', 'Beine sind müde, nicht ' + f); }
+  // Eingelesenes, Zukünftiges, Umbenanntes und fremde Namen stören nicht
+  eq(next(Object.assign(done('haltung', 45, 9), { imported: true }), done('haltung', 45, -2), Object.assign(done('haltung', 45, 9), { name: 'Mein Training' })), { focus: 'haltung', min: 30 });
+  eq([G.homeKind({ name: 'Heimtraining, Beine und Rumpf 45 Min.' }), G.homeKind({ name: 'Heimtraining, Haltung 25 Min.' }), G.homeKind({ name: 'Ganzkörper A' }), G.homeKind({})], [{ focus: 'unter', min: 45 }, { focus: 'haltung', min: 30 }, null, null]);
+}
+
 console.log('gym_test: ' + n + ' Prüfungen grün');

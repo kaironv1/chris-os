@@ -4,7 +4,7 @@
   const TR = window.Trip;
   const trips = () => (S.trips = S.trips || []);
   const tripById = id => trips().find(t => t.id === id);
-  ui.tripSel = null; ui.tripDraft = null; ui.tripMemo = {}; ui.tripBusy = {}; ui.tripFail = {}; ui.tripRes = [];
+  ui.tripSel = null; ui.tripDraft = null; ui.tripMemo = {}; ui.tripBusy = {}; ui.tripFail = {};
   const TRIP_STALE = 3 * 3600e3;
   const tripWxKey = t => (t.loc ? t.loc.lat + ',' + t.loc.lon : '') + '|' + t.from + '|' + t.to;
   function tripPlan(t) {
@@ -107,18 +107,8 @@
     'trip.edit': el => { ui.tripDraft = null; tripDialog(el.dataset.id); },
     'trip.open': el => { ui.tripSel = el.dataset.id; if (route().top !== 'outfit' || route().sub !== 'reisen') location.hash = '#/outfit/reisen'; else render(); },
     'trip.back': () => { ui.tripSel = null; render(); },
-    'trip.search': async () => {
-      tripSync();
-      const q = $('#trip-q').value.trim(); if (!q) return;
-      const box = $('#trip-res'); box.innerHTML = 'Suche …';
-      try {
-        const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=de&format=json&name=' + encodeURIComponent(q)).then(x => x.json());
-        const res = r.results || [];
-        ui.tripRes = res;
-        box.innerHTML = res.length ? `<ul class="checklist">${res.map((x, i) => `<li><div class="check-body"><div class="check-name">${esc(x.name)}</div><div class="check-meta">${esc([x.admin1, x.country].filter(Boolean).join(', '))}</div></div><button class="btn sm quiet" data-a="trip.loc" data-i="${i}">Übernehmen</button></li>`).join('')}</ul>` : 'Kein Ort gefunden.';
-      } catch (e) { box.innerHTML = 'Die Ortssuche braucht eine Internetverbindung.'; }
-    },
-    'trip.loc': el => { tripSync(); const x = ui.tripRes[+el.dataset.i]; ui.tripDraft.loc = { name: x.name + (x.admin1 ? ' (' + x.admin1 + ')' : '') + (x.country && x.country !== 'Deutschland' ? ', ' + x.country : ''), lat: +x.latitude.toFixed(4), lon: +x.longitude.toFixed(4) }; tripDialog(ui.tripDraft.id); },
+    'trip.search': () => { tripSync(); return placeSearch($('#trip-q').value.trim(), '#trip-res', 'trip.loc', { abroad: true }); },
+    'trip.loc': el => { tripSync(); const x = place.list[+el.dataset.i]; ui.tripDraft.loc = { name: WT.label(x), lat: +x.latitude.toFixed(4), lon: +x.longitude.toFixed(4) }; tripDialog(ui.tripDraft.id); },
     'trip.save': () => {
       tripSync();
       const D = ui.tripDraft;

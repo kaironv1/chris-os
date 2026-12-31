@@ -233,20 +233,74 @@ details.how[open] summary { margin-bottom: 6px; }
 .goal-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; font-size: 15px; }
 .goal-row + .goal-row { margin-top: 8px; }
 
-/* ---------- Heute (2.35): the figure, rows to tick off, everything done in one line ---------- */
+/* ---------- Heute (2.35, 2.36): date and weather, the figure, the check-in, rows to tick off, everything done in one line ---------- */
+.day-head { margin-bottom: 20px; }
+.day-head .page-sub { margin-top: 2px; }
+/* Weather: one place with its facts beside the degrees, two places as columns whose lines stand level */
+.wx { margin-top: 18px; color: var(--ink-2); font-size: 15px; line-height: 1.4; }
+.wx-now + .wx { margin-top: 20px; }
+.wx-day { margin-bottom: 8px; font-size: 17px; font-weight: 600; color: var(--ink); }
+.wx-c { display: grid; }
+.wx-p { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 24px; align-items: center; }
+.wx-t { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.wx-t svg { flex: none; width: 38px; height: 38px; stroke-width: 1.4; color: var(--denim); }
+.wx-t .num { font-size: 40px; font-stretch: 78%; font-weight: 480; line-height: 1.1; letter-spacing: -.01em; white-space: nowrap; }
+.wx-l { margin: 0; padding: 0; list-style: none; text-wrap: pretty; }
+.wx-one { margin-top: 8px; }
+.wx-set { margin-top: 8px; min-height: 44px; text-align: left; }
+.wx.two .wx-c { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, auto); gap: 0 20px; max-width: 460px; }
+.wx.two .wx-p, .wx.two .wx-l { grid-template-columns: minmax(0, 1fr); align-items: start; align-content: start; }
+.wx.two .wx-p { grid-row: span 6; grid-template-rows: subgrid; }
+.wx.two .wx-l { display: grid; grid-row: span 4; grid-template-rows: subgrid; }
+.wx.two .wx-l li { padding-bottom: 3px; }
+.wx-n { font-size: 15px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.wx.two .wx-t { margin: 2px 0 4px; }
+.wx.two .wx-t svg { width: 32px; height: 32px; }
+.wx.two .wx-t .num { font-size: 34px; }
+/* Tomorrow shows a range instead of one value: it stands above its facts */
+.wx-day ~ .wx-c .wx-t .num { font-size: 26px; font-weight: 540; }
+.wx-day ~ .wx-c .wx-t svg { width: 30px; height: 30px; }
+.wx-day ~ .wx-c .wx-p { grid-template-columns: minmax(0, 1fr); }
+.wx:not(.two) > .wx-day ~ .wx-c .wx-t { margin-bottom: 4px; }
 .day-alert { display: flex; gap: 10px; align-items: flex-start; max-width: 62ch; margin-top: 14px; line-height: 1.4; color: var(--ink-2); }
 .day-alert svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--olive); }
 .day-alert b { font-weight: 620; color: var(--ink); }
 .day-alert.wp-warn svg { color: var(--cognac); }
 .day-alert.wp-stop { padding: 12px 14px; border-radius: 12px; background: var(--rust-wash); color: var(--ink); }
 .day-alert.wp-stop svg { color: var(--rust); }
-.day-fit { display: flex; align-items: center; gap: 22px; margin: 4px 0 26px; color: inherit; text-decoration: none; }
+.day-fit { display: flex; align-items: center; gap: 22px; width: 100%; margin: 4px 0 26px; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
 .day-fig { --garment-line: var(--fig-line); flex: none; width: 95px; }
 .day-fig svg { display: block; width: 100%; height: auto; overflow: visible; }
 .day-fit-t { display: grid; gap: 4px; min-width: 0; }
 .day-fit-h { color: var(--ink-2); }
 .day-fit-n { font-size: 22px; font-weight: 460; line-height: 1.36; text-wrap: pretty; overflow-wrap: anywhere; }
 .day-list + .day-fit { margin: 30px 0 0; }
+/* The check-in: name on the left, five equal fields without gaps on the right, so each is large enough for a thumb at 360 px */
+.ck { padding: 20px 0 6px; border-top: 1px solid var(--line); }
+.ck-title { margin-bottom: 8px; font-size: 20px; font-stretch: 84%; font-weight: 620; }
+.ck-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(210px, 260px); gap: 0 10px; align-items: center; max-width: 460px; padding: 4px 0; }
+.ck-l { font-size: 16px; line-height: 1.25; }
+.ck-w { display: block; font-size: 14px; color: var(--muted); }
+.ck-t { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-radius: 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ck-t.h { grid-template-columns: 1fr 1.5fr 1fr; }
+.ck-t.w { grid-template-columns: repeat(3, auto); }
+.ck-t button { display: flex; align-items: center; justify-content: center; min-width: 0; height: 46px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font-size: 16px; font-weight: 520; font-variant-numeric: tabular-nums; }
+.ck-t.w button { font-size: 15px; }
+.ck-t button svg { width: 19px; height: 19px; }
+.ck-t button[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 620; }
+.ck-t .ck-h:not([aria-pressed="true"]) { color: var(--muted); }
+.ck-b { grid-column: 1 / -1; }
+.ck-b:empty { display: none; }
+.ck-b > * { margin: 8px 0 6px; }
+.ck .exp-row { max-width: 460px; }
+.ck-feel { margin-top: 6px; }
+.ck-feel .day-name, .day-name .fold-chev { display: flex; align-items: center; gap: 12px; }
+.day-name[aria-expanded="true"] .fold-chev svg { transform: rotate(-90deg); }
+.ck-feel .day-more { padding-left: 0; }
+@media (max-width: 380px) { .ck-feel .tzseg button { padding: 0 1px; font-size: 13.5px; } }
+/* Two groups of rows below each other: a little room says that something else begins */
+.day-due + .day-train { margin-top: 26px; }
+.hero-more { margin-bottom: 0; }
 .day-list, .day-done { list-style: none; margin: 0; padding: 0; }
 .day-line, .day-open { display: flex; align-items: center; width: 100%; min-height: 62px; }
 .day-tick, .day-ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 4px 0 -10px; padding: 0; border: 0; background: none; color: var(--ink-2); }
@@ -264,13 +318,9 @@ details.how[open] summary { margin-bottom: 6px; }
 .day-rest { padding-left: 38px; font-weight: 400; color: var(--muted); }
 .day-more { padding: 0 0 22px 38px; }
 .day-more > * + * { margin-top: 12px; }
-.day-row[data-row="checkin"] .day-more, .day-row[data-row="food"] .day-more, .day-row[data-row^="review"] .day-more { padding-left: 0; }
+.day-row[data-row^="review"] .day-more { padding-left: 0; }
 .day-opts, .hero-acts, .plan-acts { display: flex; flex-wrap: wrap; gap: 0 6px; margin: 6px 0 0 -10px; }
 .day-more > .day-opts { margin-top: 6px; }
-.day-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 6px; max-width: 340px; font-size: 14px; color: var(--muted); }
-.day-scale button { min-height: 44px; border: 0; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1.4px var(--line-strong); color: var(--ink); font-size: 17px; font-weight: 560; font-variant-numeric: tabular-nums; }
-.day-scale span { grid-column: span 2; }
-.day-scale span:last-child { grid-column: 4 / -1; text-align: right; }
 .day-done { margin-bottom: 16px; }
 .day-done li { display: flex; align-items: center; min-height: 48px; }
 .day-done .day-name { font-weight: 400; color: var(--ink-2); }
@@ -354,6 +404,10 @@ details.how[open] summary { margin-bottom: 6px; }
 
 /* ---------- Training ---------- */
 .plan-name { font-size: 28px; font-stretch: 84%; font-weight: 600; line-height: 1.15; }
+/* What it is, large, and below it the program that is next (2.36) */
+.hero-h { font-size: 27px; font-stretch: 80%; font-weight: 620; line-height: 1.15; }
+.hero-h + .plan-name { margin-top: 6px; font-size: 18px; font-stretch: 100%; font-weight: 560; line-height: 1.3; }
+.hero-h + .plan-name + .plan-time { margin-top: 0; }
 .plan-time { margin: 8px 0 20px; color: var(--ink-2); }
 .plan-diff { margin: -14px 0 18px; }
 .hero > .hero-acts { justify-content: center; gap: 0 8px; margin: 8px 0 0; }
@@ -501,7 +555,7 @@ dialog.sheet::backdrop { background: rgba(12, 16, 24, .42); }
   .check:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1.5px var(--olive); color: var(--olive); }
   .schip:not(.on):hover { box-shadow: inset 0 0 0 1px var(--ink-2); }
   .scale button:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1px var(--ink-2); }
-  .day-scale button:hover { box-shadow: inset 0 0 0 1.6px var(--denim); }
+  .ck-t button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 }
 
 /* ---------- Responsive ---------- */
@@ -1594,3 +1648,28 @@ dialog .mob-strip { --po-g: var(--surface); }
 .settings-list > .rm-row { flex-wrap: nowrap; gap: 12px; padding: 8px 0; min-height: 52px; }
 .rm-row > .num { width: 5.4ch; flex: none; color: var(--ink-2); }
 .rm-row .lbl { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- The figure large (2.36): the whole screen, pieces to tap on the figure and by name ---------- */
+.fig-stage { position: relative; }
+.fig-big { position: absolute; top: -6px; right: 0; z-index: 1; width: 44px; height: 44px; }
+.figz { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--paper); color: var(--ink); overflow: hidden; }
+.figz::backdrop { background: var(--paper); }
+.figz-in { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 720px; height: 100%; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom)); }
+.figz-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.figz-h { font-size: 24px; font-stretch: 80%; font-weight: 640; }
+.figz-top .icon-btn { width: 44px; height: 44px; margin-right: -12px; }
+.figz-top .icon-btn svg { width: 24px; height: 24px; }
+.figz-stage { --garment-line: var(--fig-line); position: relative; flex: 1 1 0; min-height: 0; display: flex; justify-content: center; }
+.figz-stage .fig { display: block; width: auto; max-width: 100%; height: 100%; overflow: visible; }
+.figz-stage .fig-part[data-a]:active { filter: brightness(1.15); }
+.figz-coat { position: absolute; right: -10px; bottom: 0; }
+.figz-parts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.figz-parts .chip { min-height: 44px; border-radius: 22px; white-space: normal; text-align: left; line-height: 1.2; }
+.figz-foot { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.figz-foot .btn { flex: 1 1 auto; }
+.figz .toast { margin-left: 0; bottom: calc(96px + env(safe-area-inset-bottom)); }
+.piece-art { display: grid; place-items: center; height: min(40vh, 300px); padding: 14px; border-radius: 14px; background: var(--board); }
+.piece-art img, .piece-art svg { display: block; width: 100%; height: 100%; object-fit: contain; }
+.piece-no { margin-top: 6px; text-align: center; }
+.piece-dl { grid-template-columns: 92px minmax(0, 1fr); gap: 7px 14px; margin-top: 16px; }
+.piece-dl dd { margin-bottom: 0; }

@@ -256,7 +256,7 @@
   }
   // The experiment "Abends 10 Minuten dehnen" asks for every evening, whatever the goal of the week says
   const mobExp = day => (areaOn('exp') && S.health.exps || []).find(e => e.tpl === 'dehnen' && !e.free && window.Exp.status(e, day) === 'laeuft' && !window.Exp.kept(S, e, day)) || null;
-  const mobDue = day => !S.meta.dismissed['mob:' + day] && (!!mobExp(day) || (!!mobGoal() && MB.weekCount(S, day) < mobGoal() && !MB.doneOn(S, day).length));
+  const mobDue = day => (!!mobExp(day) || (!!mobGoal() && MB.weekCount(S, day) < mobGoal() && !MB.doneOn(S, day).length));
   // One line in the row on Heute when the check is due; "Später" keeps it quiet for two weeks
   function checkAsk(day) {
     if (mobGentle() || !MB.checkDue(S, day)) return '';
@@ -529,7 +529,6 @@
     'mob.quick': () => { const P = mobPlan({ min: 10 }); mobStart(P, { title: mobNames(P) }); },
     'mob.less': () => { const { min, day } = mobOffer(); ui.mobCard = { min: min > 5 ? 5 : min > 3 ? 3 : 10, day }; render(); },
     'mob.other': () => { const { min } = mobOffer(); Object.assign(ui.mob, { art: 'halten', min }); mobOtherDialog(); },
-    'mob.hide': el => { const k = 'mob:' + el.dataset.d; S.meta.dismissed[k] = true; save(true); render(); toast('Heute kein Dehnen', () => { delete S.meta.dismissed[k]; }); },
     'mob.focus': () => { ui.mobFocus = MB.focus(S, MB.dayOf(new Date())).zones.slice(); mobFocusDialog(); },
     'mob.fz': el => { const k = el.dataset.v, L = ui.mobFocus, i = L.indexOf(k); if (i >= 0) L.splice(i, 1); else { L.push(k); if (L.length > 2) L.shift(); } mobFocusDialog(); const b = $('#dlg').querySelector(`[data-v="${k}"]`); if (b) b.focus({ preventScroll: true }); },
     'mob.fsave': () => { MB.setFocus(S, ui.mobFocus, MB.dayOf(new Date())); ui.mob.zones = null; save(); closeDialog(); render(); toast('Schwerpunkte gespeichert'); },

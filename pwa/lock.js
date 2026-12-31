@@ -57,8 +57,9 @@
     if (document.getElementById('lock-style')) return;
     const s = document.createElement('style');
     s.id = 'lock-style';
-    s.textContent = `#lock{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--paper,#F1F2EE);color:var(--ink,#1B2331);font-family:Archivo,"Segoe UI",Roboto,system-ui,-apple-system,sans-serif}
-#lock[hidden]{display:none}
+    s.textContent = `#lock{position:fixed;inset:0;z-index:2147483000;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--paper,#F1F2EE);color:var(--ink,#1B2331);font-family:Archivo,"Segoe UI",Roboto,system-ui,-apple-system,sans-serif}
+#lock[hidden],#lock:not([open]){display:none}
+#lock::backdrop{background:var(--paper,#F1F2EE)}
 #lock .lock-in{width:100%;max-width:340px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 #lock .lock-mark{width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--denim-wash,#E4EAF4);color:var(--denim,#2F4E85)}
 #lock .lock-mark svg{width:44px;height:44px}
@@ -73,11 +74,18 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
     document.head.appendChild(s);
   }
   function msg(t) { const m = el && el.querySelector('.lock-msg'); if (m) m.textContent = t; }
+  function onTop() { if (el.open) return; if (el.showModal) el.showModal(); else el.setAttribute('open', ''); }
   function frame() {
     css();
-    if (!el) { el = document.createElement('div'); el.id = 'lock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Gesperrt'); document.body.appendChild(el); }
+    // Ein eigenes Fenster über allen anderen: Unter einem offenen Fenster der App wäre „Entsperren“ nicht antippbar (bis 2.35)
+    if (!el) {
+      el = document.createElement('dialog'); el.id = 'lock'; el.setAttribute('aria-label', 'Gesperrt'); document.body.appendChild(el);
+      el.addEventListener('cancel', e => e.preventDefault());
+      el.addEventListener('close', () => { if (mode !== 'open') onTop(); }); // Zurück-Geste oder Escape schließen es nicht
+    }
     el.hidden = false;
     document.documentElement.classList.add('is-locked');
+    onTop();
   }
   function home() {
     el.innerHTML = `<div class="lock-in"><div class="lock-mark">${ICON}</div><h1></h1><p class="lock-msg"></p><button type="button" class="go" data-l="go">Entsperren</button><button type="button" class="quiet" data-l="help">Kein Zugriff mehr?</button></div>`;
@@ -108,7 +116,7 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
   function cover() { mode = 'covered'; frame(); el.classList.add('covered'); if (!el.firstChild) home(); }
   function open() {
     mode = 'open';
-    if (el) { el.hidden = true; el.classList.remove('covered'); }
+    if (el) { el.hidden = true; el.classList.remove('covered'); if (el.open) { if (el.close) el.close(); else el.removeAttribute('open'); } }
     document.documentElement.classList.remove('is-locked');
   }
   async function unlock() {

@@ -47,8 +47,8 @@ async def main():
         out = []
         # ---------- Heute: compact check-in ----------
         await pg.click('[data-row="checkin"] button[data-a="hc.set"][data-k="mood"][data-v="4"]'); await pg.wait_for_timeout(120)
-        await pg.click('[data-row="checkin"] button[data-a="hc.set"][data-k="sleepH"][data-v="6"]'); await pg.wait_for_timeout(120)
-        await pg.click('[data-row="checkin"] button[data-a="hc.step"][data-v="0.5"]'); await pg.wait_for_timeout(120)
+        for v in ('-0.5', '-0.5', '0.5'): await pg.click(f'[data-row="checkin"] button[data-a="hc.step"][data-v="{v}"]'); await pg.wait_for_timeout(120)  # aus leer ab 7 Stunden: 6,5
+        assert await pg.inner_text('.ck-h') == '6,5 h'
         await pg.click('[data-row="checkin"] button[data-a="hc.breath"][data-v="1"]'); await pg.wait_for_timeout(120)
         await pg.click('[data-row="checkin"] button[data-a="hc.sym"][data-k="hals_kratzen"]'); await pg.wait_for_timeout(120)
         out.append(('heute checkin', await st(pg, 'JSON.stringify(S.health.days[E.today()])')))
@@ -61,7 +61,7 @@ async def main():
         out.append(('training row hint', await pg.eval_on_selector_all('[data-row="training"]', 'els => els.map(e => e.innerText)')))
         await pg.evaluate("(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E; Object.assign(S.health.days[E.today()].sym, { glieder: 2, fieber: 2 }); window.HaltungDebug.render(); })()")
         out.append(('warning +glieder+fieber', await st(pg, 'H.warning(S, E.today()).level')))
-        assert await pg.locator('[data-row="training"]').count() == 0, 'krank: kein Training auf Heute'
+        assert 'heute schonen' in await pg.inner_text('[data-row="training"]') and await pg.locator('.day-train [data-a="session.start"], .day-train [data-a="home.start"]').count() == 0, 'krank: kein Training starten'
         await pg.screenshot(path='tests/v2_heute_schonen.png', full_page=True)
         await pg.evaluate("(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E; S.health.days[E.today()].sym.atemnot = 1; window.HaltungDebug.render(); })()")
         out.append(('warning +atemnot', await st(pg, 'JSON.stringify([H.warning(S, E.today()).level, H.warning(S, E.today()).red])')))

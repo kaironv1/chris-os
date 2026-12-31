@@ -173,6 +173,16 @@ async def main():
             await until(pg, "Lock.status().mode === 'open'")
             print('Fehlversuch bleibt gesperrt:', m)
 
+            # 8b. Sperre bei offenem Fenster (2.36): Sie liegt darüber, „Entsperren“ ist antippbar, Escape schließt sie nicht, danach geht es dort weiter
+            for auf, da in (("document.querySelector('.day-fit').click()", 'dialog.figz'), ("document.querySelector('.figz-parts .chip').click()", '#dlg[open]')):
+                await pg.evaluate("location.hash='#/heute'"); await pg.wait_for_selector('.day-fit'); await pg.evaluate(auf); await pg.wait_for_selector(da)
+                await uv(False); await pg.evaluate('Lock.lockNow()'); await pg.wait_for_timeout(700)
+                for _ in range(2): await pg.keyboard.press('Escape'); await pg.wait_for_timeout(100)
+                assert await pg.evaluate("Lock.status().mode === 'locked' && document.getElementById('lock').open") and not await pg.is_visible(da), da
+                await uv(True); await pg.click('#lock [data-l="go"]', timeout=3000); await until(pg, "Lock.status().mode === 'open'"); assert await pg.is_visible(da), da
+            await pg.keyboard.press('Escape'); await pg.click('[data-a="figz.close"]'); await pg.wait_for_selector('dialog.figz', state='detached')
+            print('Sperre liegt über offenen Fenstern')
+
             # 9. Einstellungen: jetzt sperren, ausschalten, wieder einrichten
             await pg.evaluate("location.hash='#/einstellungen'")
             await pg.wait_for_selector('[data-a="lock.now"]')

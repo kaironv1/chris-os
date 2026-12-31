@@ -26,9 +26,10 @@ async def main():
         await pg.evaluate("location.hash='#/heute'"); await pg.wait_for_timeout(400)
         await pg.click('button[data-a="care.done"] >> nth=0'); await pg.wait_for_timeout(150)
         out.append(('care', await st(pg, '[S.grooming.last.bart, window.HaltungDebug.E.dueList(S, window.HaltungDebug.E.today()).length]')))
-        # 3. protein: „Essen eintragen“ on Heute, typed as text and recognised
-        await pg.fill('[data-row="food"] .nf-in', 'Magerquark, 3 Eier'); await pg.wait_for_timeout(100)
-        await pg.click('[data-row="food"] button[data-a="nf.add"]'); await pg.wait_for_timeout(150)
+        # 3. protein: typed as text under Training, Essen and recognised (not on Heute any more, 2.36)
+        await pg.evaluate("location.hash='#/training/ernaehrung'"); await pg.wait_for_selector('.nf-in')
+        await pg.fill('.nf-in', 'Magerquark, 3 Eier'); await pg.wait_for_timeout(100)
+        await pg.click('button[data-a="nf.add"]'); await pg.wait_for_timeout(150)
         out.append(('protein', await st(pg, 'S.nutrition.log[window.HaltungDebug.E.today()].map(e => e.name + " " + e.p + " g")')))
         assert len(out[-1][1]) == 2, out[-1]
         # 4. training session B

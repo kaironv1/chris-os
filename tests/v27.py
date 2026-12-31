@@ -47,17 +47,13 @@ async def type_food(pg, text, scope='#view'):
 
 async def main():
     async with async_playwright() as p:
-        # 1. Heute am Handy: „Essen eintragen“ klappt in der Zeile auf (2.35), das offene Eiweiß steht daneben
+        # 1. Essen am Handy: eingetragen wird unter Training, Essen; auf Heute steht seit 2.36 nichts davon
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
         await pg.clock.set_fixed_time(NOON)
         await pg.goto(URL); await pg.wait_for_selector('.day-list')
-        F, goal = '[data-row="food"]', await pg.evaluate('window.HaltungDebug.state.settings.proteinGoal')
-        async def meta():
-            return (await pg.inner_text(F + ' .day-meta')) if await pg.locator(F + ' .day-meta').count() else ''
-        assert await pg.locator('#view .nf-in').count() == 0 and await meta() == '', 'mittags ohne Eintrag keine Zahl'
-        await pg.click('[data-a="day.food"]'); await pg.wait_for_timeout(150)
-        assert await pg.locator(F + ' .nf-in').count() == 1
-        assert await pg.evaluate("document.activeElement.classList.contains('nf-in')"), 'Feld ist gleich dran'
+        assert await pg.locator('#view .nf-in, [data-row="food"]').count() == 0 and 'Eiweiß' not in await pg.inner_text('#view')
+        await pg.evaluate("location.hash = '#/training/ernaehrung'"); await pg.wait_for_selector('.nf-hero')
+        F = '.nf'
         await type_food(pg, '2 Eier, Skyr mit Beeren', F)
         prev = await pg.inner_text(F + ' .nf-prev')
         assert 'Eier' in prev and 'Skyr' in prev and 'Beeren' in prev and 'Zusammen' in prev, prev
@@ -65,11 +61,9 @@ async def main():
         log = await pg.evaluate(f"{LOG}.log[{TODAY}]")
         assert [e['name'] for e in log] == ['Eier', 'Skyr', 'Beeren'] and all(e['slot'] == 'mittag' and e['time'] == '12:40' for e in log), log
         assert 'Eingetragen: 31 g Eiweiß' in await pg.inner_text('#toast'), await pg.inner_text('#toast')
-        assert await pg.locator('#view .nf-in').count() == 0, 'alles erkannt: die Zeile klappt wieder zu'
-        assert await meta() == f'noch {goal - 31} g Eiweiß', await meta()
+        assert '31 g Eiweiß' in await pg.inner_text('.nf-now')
         await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(150)
         assert await pg.evaluate(f"({LOG}.log[{TODAY}] || []).length") == 0, 'Rückgängig'
-        await pg.click('[data-a="day.food"]'); await pg.wait_for_timeout(150)
         assert await pg.input_value(F + ' .nf-in') == '', 'Feld wieder leer'
         await type_food(pg, '2 Eier, Skyr mit Beeren, Zaubertrank', F)
         assert '„zaubertrank“ nicht erkannt' in await pg.inner_text(F + ' .nf-prev')
@@ -85,13 +79,10 @@ async def main():
         assert foods[0]['name'] == 'Zaubertrank' and foods[0]['p'] == 8 and foods[0]['kcal'] == 48, foods
         assert 'Zaubertrank' in await pg.inner_text(F + ' .nf-prev'), 'jetzt erkannt'
         await pg.click(F + ' button[data-a="nf.add"]'); await pg.wait_for_timeout(200)
-        assert await meta() == f'noch {goal - 51} g Eiweiß', await meta()
-        assert await overflow(pg, 390), 'Heute ragt nicht heraus'
-        await pg.screenshot(path=str(SHOT / 'n_heute_handy.png'), full_page=True)
-        assert await pg.locator('#view .nf-in').count() == 0 and await meta() == f'noch {goal - 51} g Eiweiß', 'zugeklappt bleibt die Zahl'
+        assert await overflow(pg, 390), 'die Seite ragt nicht heraus'
+        await pg.screenshot(path=str(SHOT / 'n_essen_handy.png'), full_page=True)
 
         # 2. Ernährung: Tagesbilanz, Eintrag ändern (Portion merken), Mahlzeit merken, Schnellwahl, CSV
-        await pg.evaluate("location.hash = '#/training/ernaehrung'"); await pg.wait_for_selector('.nf-hero')
         assert await pg.locator('.tabs a[aria-current="page"]').inner_text() == 'Essen'
         assert await pg.locator('.bal').count() == 0 and '51 g Eiweiß' in await pg.inner_text('.nf-now'), 'Bilanz in einer Zeile, der Rest auf Wunsch'
         await pg.evaluate(UNFOLD); await pg.reload(); await pg.wait_for_selector('.bal')

@@ -114,21 +114,7 @@
     return `<div class="bm">${fig('v')}${fig('h')}</div><p class="small muted" style="margin-top:6px">${sel.length ? 'Schmerzen' + esc(when) + ': ' + esc(sel.join(', ')) : 'Tippe auf eine Stelle: leicht, mittel, stark, wieder aus.'}</p>`;
   }
 
-  // ---------- Heute: compact check-in ----------
   const hungerChip = (d, x) => x.breath >= 1 ? `<div class="hunger">${toggleChip('hc.f', d, 'nuechtern', (x.f || {}).nuechtern, 'Bei Hunger aufgefallen')}</div>` : '';
-  // The compact check-in, opened from Heute with „Eintragen“ (2.35, K91): sleep, complaints per time of day (2.16), breath, mood
-  function checkinBody(d) {
-    const x = hday(d) || { sym: {}, meas: [], f: {} }, early = new Date().getHours() < 11 && d === E.today(), yd = E.addDays(d, -1), yx = hday(yd);
-    const tz = tzSel(d), e = H.entry(x, tz) || tzEmpty, others = H.parts(x).filter(p => p.k !== tz);
-    const mood = early ? (!yx || yx.mood == null || E.iso(new Date(yx.t || 0)) === d ? ['Gestern insgesamt', yd, yx ? yx.mood : null] : null) : ['Befinden heute', d, x.mood];
-    return `<div class="hrow stack"><span class="hlbl">Schlaf letzte Nacht</span>${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div>
-      <div class="hrow stack"><span class="hlbl">Spürst du was?</span>${tzSeg(d, x, tz)}${noneChip(d, tz, e)}<div class="schips">${H.QUICK.map(k => symChip(d, k, e.sym[k], tz)).join('')}</div>
-        ${others.length ? `<p class="small ink2 tz-other">Heute schon: ${esc(others.map(p => tzLabel(p.k) + ': ' + H.entryText(p)).join('. '))}.</p>` : ''}</div>
-      <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
-      ${mood ? `<div class="hrow"><span class="hlbl">${mood[0]}</span>${scaleCtl(mood[1], 'mood', mood[2], 'schlecht', 'sehr gut')}</div>` : ''}
-      ${expRow()}
-      <a class="link-btn small" href="#/gesundheit">Mehr eintragen oder für frühere Tage</a>`;
-  }
 
   // ---------- Heute: reminders (care, check-ups, appointments, meds) ----------
   function medsDue(d) {
@@ -179,7 +165,7 @@
       <div class="rows">${P.some(p => p.k !== 'ganz') ? more('hc-course', 'Tagesverlauf', '', () => tzList(d, x, tz)) : ''}
         ${more('hc-map', 'Körperkarte', trunc(join(spots), 28), () => `<p class="small muted">Gilt für: ${esc(tzLabel(tz))}</p>${bodyMap(d, e, tz)}`)}
         ${more('hc-sleep', 'Schlaf', x.sleepH != null ? n0(x.sleepH) + ' h' : '', () => `<div class="hrow stack">${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div>${scale('sleepQ', 'Schlafqualität', 'unruhig', 'erholsam')}`)}
-        ${more('hc-vals', 'Energie, Stress, Atem', join([x.energy != null ? 'Energie ' + x.energy : '', x.stress != null ? 'Stress ' + x.stress : '', x.temp != null ? n0(x.temp) + ' °C' : '']), () => `${scale('energy', 'Energie', 'leer', 'voll da')}${scale('stress', 'Stress', 'entspannt', 'sehr hoch')}
+        ${more('hc-vals', 'Energie, Stress, Atem', join([x.energy != null ? 'Energie ' + x.energy : '', x.stress != null ? 'Stress ' + x.stress : '', x.temp != null ? n0(x.temp) + ' °C' : '']), () => `${scale('energy', 'Energie', 'leer', 'voll da')}${scale('stress', 'Stress', 'ruhig', 'sehr hoch')}
           <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
           <div class="hrow"><span class="hlbl">Temperatur</span><input type="text" inputmode="decimal" class="inline-num" value="${x.temp == null ? '' : n0(x.temp)}" placeholder="°C" data-c="hc.temp" data-d="${d}" data-tz="${tz}" aria-label="Körpertemperatur in Grad Celsius"></div>`)}
         ${more('hc-meas', 'Maßnahmen', trunc(join(meas), 28), () => `<div class="schips">${S.health.measures.map(m => toggleChip('hc.meas', d, m.id, (x.meas || []).includes(m.id), m.l)).join('')}<button class="chip" data-a="hc.measadd">${ic('plus')}Eigene</button></div>`)}
@@ -532,18 +518,26 @@
 
   // ---------- Home workout; stretching and its timer are in ui-mob.js ----------
   const chipGroup = (name, opts, val, a) => `<div class="schips" role="group" aria-label="${esc(name)}">${opts.map(([v, l]) => `<button class="chip" data-a="${a}" data-v="${v}" aria-pressed="${v === val}">${esc(l)}</button>`).join('')}</div>`;
+  // What is next at home (2.36): what he chose today holds, otherwise the focus that rested longest, as long as last time
+  function homeNow() {
+    const d = E.today(), h = ui.home; if (h && h.own === d) return h;
+    if (!ui.memo.home) ui.memo.home = Object.assign({ picks: {} }, GY.homeNext(S, Date.now()));
+    return (ui.home = ui.memo.home);
+  }
+  const homeSet = o => { ui.home = Object.assign({}, homeNow(), o, { own: E.today() }); render(); };
   function homeBuilder() {
-    ui.home = ui.home || { focus: 'ganz', min: 30, picks: {} };
+    homeNow();
     const plan = H.homePlan(ui.home.focus, ui.home.min, ui.home.picks);
     return `<div class="hrow"><span class="hlbl">Dauer</span>${seg('Dauer', [['20', '20 Min.'], ['30', '30 Min.'], ['45', '45 Min.']], String(ui.home.min), { a: 'home.min' })}</div>
       <div class="hrow top"><span class="hlbl">Fokus</span>${chipGroup('Fokus', Object.entries(H.HOME_FOCUS), ui.home.focus, 'home.focus')}</div>
       <ul class="ex-list" style="margin:10px 0 14px">${plan.map(p => { const ex = exById(p.ex); return `<li class="ss-bar${p.slot % 2 === 0 && p.slot ? ' pair-start' : ''}"><div><div class="ex-name"><span class="focus-dot focus-${ex.focus}" aria-hidden="true"></span>${esc(ex.name)}${p.slot % 2 === 0 ? ' <span class="tag denim">Supersatz</span>' : ''}</div><div class="ex-where">${esc(ex.where)}</div></div>
         <div style="text-align:right"><div class="ex-dose">${doseText(ex)}</div>${p.opts.length > 1 ? `<select class="inline-sel" data-c="home.pick" data-slot="${p.slot}" aria-label="Übung tauschen: ${esc(ex.name)}">${p.opts.map(o => `<option value="${o}"${o === p.ex ? ' selected' : ''}>${o === p.ex ? 'Tauschen' : esc(exById(o).name)}</option>`).join('')}</select>` : ''}</div></li>`; }).join('')}</ul>
-      <button class="btn block" data-a="home.start">Heimtraining starten</button>
+      <button class="btn block" data-a="home.start">Starten, ${ui.home.min} Minuten</button>
       <p class="small muted">Immer zwei Übungen abwechselnd als Supersatz. Zählt für dein Wochenziel Kraft.</p>`;
   }
   function viewHome() {
-    return `${stretchBuilder()}<div class="rows">${stretchRows()}${more('home', 'Heimtraining', 'mit Kurzhanteln', homeBuilder)}</div>`;
+    const h = homeNow();
+    return `${stretchBuilder()}<div class="rows">${more('home', TRAIN.home, H.HOME_FOCUS[h.focus] + ', ' + h.min + ' Minuten', homeBuilder)}${stretchRows()}</div>`;
   }
 
   // ---------- Pflege: reminders + routine ----------
@@ -747,12 +741,12 @@
     },
     'rep.csv': () => download('gesundheit-' + E.today() + '.csv', csvAll(), 'text/csv'),
     // training: home workout
-    'home.min': el => { ui.home.min = +el.dataset.v; render(); },
-    'home.focus': el => { ui.home.focus = el.dataset.v; ui.home.picks = {}; render(); },
+    'home.min': el => homeSet({ min: +el.dataset.v }),
+    'home.focus': el => homeSet({ focus: el.dataset.v, picks: {} }),
     'home.start': () => {
       if (S.training.active) { location.hash = '#/training/session'; return; }
-      const plan = H.homePlan(ui.home.focus, ui.home.min, ui.home.picks);
-      startSessionWith({ plan: 'home', name: 'Heimtraining, ' + H.HOME_FOCUS[ui.home.focus] + ' ' + ui.home.min + ' Min.', items: plan.map(p => ({ ex: p.ex, ss: p.ss })) });
+      const h = homeNow(), plan = H.homePlan(h.focus, h.min, h.picks); ui.home = null;
+      startSessionWith({ plan: 'home', name: 'Heimtraining, ' + H.HOME_FOCUS[h.focus] + ' ' + h.min + ' Min.', items: plan.map(p => ({ ex: p.ex, ss: p.ss })) });
     },
     'routine.editOpen': () => openDialog(`${dlgHead('Deine Routine')}<p class="small muted" style="margin-bottom:10px">Eine Zeile pro Schritt.</p><label class="field"><span>Morgens</span><textarea id="rt-m" rows="5">${esc(S.grooming.routine.morgens.join('\n'))}</textarea></label><label class="field" style="margin-top:12px"><span>Abends</span><textarea id="rt-a" rows="5">${esc(S.grooming.routine.abends.join('\n'))}</textarea></label><div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="routine.editSave">Speichern</button></div>`),
     'routine.editSave': () => { const sp = v => v.split('\n').map(x => x.trim()).filter(Boolean); S.grooming.routine = { morgens: sp($('#rt-m').value), abends: sp($('#rt-a').value) }; save(); closeDialog(); render(); }
@@ -773,7 +767,7 @@
     'vs.last': el => { const v = S.health.vorsorge.find(x => x.id === el.dataset.id); v.last = el.value || null; delete v.snooze; save(); render(); },
     'rec.set': el => { S.health.record[el.dataset.k] = el.value; save(); },
     'rep.photos': el => { ui.rep.photos = el.checked; },
-    'home.pick': el => { ui.home.picks[el.dataset.slot] = el.value; render(); },
+    'home.pick': el => homeSet({ picks: Object.assign({}, homeNow().picks, { [el.dataset.slot]: el.value }) }),
     'obs.photo': async el => { const f = el.files[0]; if (!f) return; try { ui.obsPhoto = await shrink(f); $('#obs-ph').textContent = 'Foto übernommen'; } catch (e) { toast('Das Bild konnte nicht gelesen werden.'); } }
   };
   const HI = {

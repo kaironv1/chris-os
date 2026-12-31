@@ -41,7 +41,7 @@ def real_errors(errs):
 async def open_checkin(pg):
     await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.day-list')
     if not await pg.locator('.schips button[data-k="schnupfen_anflug"]').count():
-        await pg.click('[data-a="day.checkin"]'); await pg.wait_for_timeout(150)
+        await pg.click('.ck-feel .day-name'); await pg.wait_for_timeout(150)
     await pg.wait_for_selector('.schips button[data-k="schnupfen_anflug"]')
 
 

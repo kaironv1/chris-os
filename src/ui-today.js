@@ -1,27 +1,36 @@
-  // ---------- Heute (2.35) – inserted into app.js at build time ----------
-  // Shows only what is due now. In the morning: the weather in one line, the outfit as a small figure, a few rows to tick off. From
-  // 18:00 on: stretching, what is still open and the outfit for tomorrow. What is done goes into one line at the end.
+  // ---------- Heute (2.35, 2.36) – inserted into app.js at build time ----------
+  // From the top: the full date and the weather, warnings, the outfit as a small figure (a tap shows it large), the short check-in, what
+  // is due today, the three ways to train, what is done. Check-in and training always stay and can be changed (wish of 31.12.); of what
+  // is due, only five rows show. From 18:00 on the weather is that of tomorrow, and the outfit for tomorrow comes at the end.
   // A row has a circle to tick or an icon, a name and at most one action. Where there is more to it, the name opens the row in place.
-  const TD_MAX = 5; // rows shown at once, besides food and what is done
+  const TD_MAX = 5; // rows of what is due shown at once
   const tdEvening = () => new Date().getHours() >= 18;
   const tdNum = n => (n < 0 ? 'minus ' : '') + Math.abs(n);
   function degs(lo, hi) { const a = Math.round(lo), b = Math.round(hi); return (a === b ? tdNum(a) : tdNum(a) + ' bis ' + tdNum(b)) + ' Grad'; }
-  // When it gets wet, in words: the hours with 40 % or more, today from now on
-  function wetText(d) {
-    const h0 = WX && WX.home && WX.home.hourly, w = h0 ? E.dayWeather(WX.home, d) : null; if (!w) return '';
-    const from = d === E.today() ? new Date().getHours() : 6, P = h0.precipitation_probability || [], L = [];
-    h0.time.forEach((t, i) => { const h = +t.slice(11, 13); if (t.slice(0, 10) === d && h >= from && h <= 22 && P[i] >= 40) L.push([h, P[i]]); });
-    if (!L.length) return '';
-    const a = L[0][0], z = L[L.length - 1][0], k = E.WMO(w.code).k, sure = Math.max(...L.map(x => x[1])) >= 60;
-    const when = a >= 18 ? 'abends ' : a <= from + 1 && z >= 18 ? '' : z >= 18 || z - a >= 4 ? (a >= 11 && a <= 13 ? 'ab Mittag ' : 'ab ' + a + ' Uhr ') : a < 11 ? 'morgens ' : a < 14 ? 'mittags ' : 'nachmittags ';
-    return when + (sure ? '' : 'vielleicht ') + (k === 'snow' ? 'Schnee' : k === 'storm' ? 'Gewitter' : 'Regen');
+
+  // ---------- Weather (2.36): now, the range of the day, when it gets wet, wind and sun. On office days home and office side by side ----------
+  const wxKey = p => (p ? p.lat + ',' + p.lon : '');
+  const sky = (c, night) => (c === 0 && !night ? 'Sonnig' : E.WMO(c).t);
+  const skyIc = (c, night) => { const k = E.WMO(c).k; return ic(night && k === 'sun' ? 'moon' : night && k === 'suncloud' ? 'cloud' : k); };
+  // One place: icon and degrees large, then always the same lines in the same order, so they stand side by side in two columns
+  function wxPlace(w, x, nw, name, sun) {
+    const code = nw && nw.code != null ? nw.code : x.code, night = !!(nw && nw.night), aw = nw ? null : E.dayWeather(w, x.d), felt = nw ? nw.a : aw ? aw.aDay : null, wind = nw && nw.wind != null ? nw.wind : null;
+    const L = [[sky(code, night), felt != null ? 'gefühlt ' + WT.deg(felt) : ''].filter(Boolean).join(', '), nw ? WT.span(x.lo, x.hi) : '', WT.wetText(x), wind != null ? WT.windText(wind, x.gust) : WT.windText(x.wind, x.gust, true)].concat(sun || []);
+    return `<div class="wx-p">${name ? `<h2 class="wx-n">${esc(name)}</h2>` : ''}<p class="wx-t">${skyIc(code, night)}<span class="num">${esc(nw && nw.t != null ? WT.deg(nw.t) : WT.span(x.lo, x.hi))}</span></p><ul class="wx-l">${L.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
   }
+  const wxNone = (name, t) => `<div class="wx-p">${name ? `<h2 class="wx-n">${esc(name)}</h2>` : ''}<p class="wx-l">${t}</p></div>`;
   function tdWeather(d) {
-    const c = ctxFor(d);
-    if (c.src === 'manuell') return tdNum(Math.round(c.tOut)) + ' Grad, selbst gesetzt';
-    if (c.src !== 'wetter') return !S.settings.home ? '' : ui.wxError ? 'Wetter gerade nicht erreichbar' : 'Wetter wird geladen';
-    const uv = c.home.uv != null ? Math.round(c.home.uv) : 0;
-    return [degs(c.home.tMin, c.home.tMax), wetText(d), uv >= 3 && new Date().getHours() < 17 ? 'Sonnenschutz, UV-Index ' + uv : ''].filter(Boolean).join(', ');
+    const eve = tdEvening(), day = eve ? E.addDays(d, 1) : d, t = new Date(), from = eve ? 6 : t.getHours(), hs = S.settings.home, os = S.settings.office, ov = S.wardrobe.tempOverride[day];
+    const own = ov != null && ov !== '' ? `<p class="wx-one">Fürs Outfit zählen ${tdNum(Math.round(+ov))} Grad, selbst gesetzt.</p>` : '';
+    if (!hs) return `<section class="wx" aria-label="Wetter"><button class="link-btn wx-set" data-a="loc.open" data-k="home">Wohnort fürs Wetter eintragen</button>${own}</section>`;
+    const at = d2 => (WX && WX.hk === wxKey(hs) ? WT.day(WX.home, d2, d2 === d ? t.getHours() : from) : null), x = at(day);
+    if (!x) return `<section class="wx" aria-label="Wetter"><p class="wx-one">${ui.wxError ? 'Wetter gerade nicht erreichbar' : 'Wetter wird geladen'}</p>${own}</section>`;
+    const office = S.settings.week[E.weekday(day)] === 'buero', two = office && !!os, now = WT.now(WX.home, WX.at, t), y = two && WX.ok === wxKey(os) ? WT.day(WX.office, day, from) : null;
+    const ol = `Büro${office && !os ? '-Ort fürs Wetter eintragen' : ''}`, bright = eve || t.getHours() < 17, uv = bright ? WT.uvText(Math.max(x.uv || 0, (y && y.uv) || 0)) : '', sun = [WT.sunText(x.sun), uv].filter(Boolean).join(', ');
+    const tn = eve && now && now.t != null ? at(d) : null, line = tn ? ['Jetzt ' + WT.deg(now.t), now.a != null ? 'gefühlt ' + WT.deg(now.a) : '', now.code != null ? sky(now.code, now.night).replace(/^./, c => c.toLowerCase()) : '', tn.wet.length ? WT.wetText(tn) : ''].filter(Boolean).join(', ') : '';
+    return `${line ? `<p class="page-sub wx-now">${esc(line)}</p>` : ''}<section class="wx${two ? ' two' : ''}" aria-label="Wetter ${eve ? 'morgen' : 'heute'}">${eve ? `<h2 class="wx-day">Morgen, ${E.WD_LONG[E.weekday(day)]}</h2>` : ''}
+      <div class="wx-c">${wxPlace(WX.home, x, eve ? null : now, two ? WT.short(hs.name) : '', two ? '' : sun)}${two ? (y ? wxPlace(WX.office, y, eve ? null : WT.now(WX.office, WX.at, t), WT.short(os.name)) : wxNone(WT.short(os.name), 'Wetter gerade nicht erreichbar')) : ''}</div>
+      ${two && sun ? `<p class="wx-one">${esc(sun)}</p>` : ''}${own}${office && !os ? `<button class="link-btn wx-set" data-a="loc.open" data-k="office">${ol}</button>` : ''}</section>`;
   }
   // Early warning, pollen and air only when they have something to say, one line each
   function tdAlerts(d) {
@@ -36,15 +45,20 @@
     return out.map(([c, i, t]) => `<p class="day-alert ${c}">${ic(i)}<span>${t}</span></p>`).join('');
   }
 
-  // ---------- Outfit: the figure and one sentence; a tap leads to the page ----------
+  // ---------- Outfit: the figure and one sentence; a tap shows it large (ui-figure.js) ----------
   const fitNames = o => { const L = [o.outer, ...o.tops.slice().reverse(), o.bottom, o.shoes].filter(Boolean).map(i => capF(i.label)); if (!o.outer && o.outerHint) L.unshift(o.outerHint); return L.length > 1 ? L.slice(0, -1).join(', ') + ' und ' + L[L.length - 1] : L.join(''); };
   // A coat would hide the photographed pieces, so they are shown without it
-  const fitFig = (o, label) => FIG ? FIG.svg(o.outer && o.tops.some(t => ksCut(t, {})) ? Object.assign({}, o, { outer: null, outerHint: null }) : o, { photo: ksCut, label }) : '';
+  const fitCoat = o => !!(o.outer || o.outerHint) && o.tops.some(t => ksCut(t, {})), fitBare = o => Object.assign({}, o, { outer: null, outerHint: null });
+  const fitFig = (o, label) => FIG ? FIG.svg(fitCoat(o) ? fitBare(o) : o, { photo: ksCut, label }) : '';
+  // What he wears on a day: on a trip from the suitcase, otherwise the suggestion
+  function dayFit(d) {
+    const tl = areaOn('reisen') ? TR.todayLine(S, d) : null, trip = tl && tl.st === 'unterwegs' ? tripPlan(tl.t).p.days.find(y => y.date === d) : null;
+    return trip && trip.o ? { o: trip.o, trip: tl.t.id } : { o: suggestionFor(d).res.fav, trip: '' };
+  }
   function tdFit(d) {
-    const tom = d !== E.today(), tl = areaOn('reisen') ? TR.todayLine(S, d) : null, trip = tl && tl.st === 'unterwegs' ? tripPlan(tl.t).p.days.find(y => y.date === d) : null;
-    const o = trip && trip.o ? trip.o : suggestionFor(d).res.fav; if (!o) return '';
-    const w = tom && WX && WX.home ? E.dayWeather(WX.home, d) : null, head = tom ? 'Morgen' + (w ? ', ' + degs(w.tMin, w.tMax) : '') : trip ? 'Aus dem Koffer' : '';
-    return `<a class="day-fit" href="#/outfit${trip ? '/reisen' : ''}" data-a="day.fit" data-v="${trip ? 'reise' : tom ? 'morgen' : 'heute'}" data-id="${trip ? esc(tl.t.id) : ''}"><span class="day-fig">${fitFig(o, 'Figur im Outfit für ' + (tom ? 'morgen' : 'heute'))}</span><span class="day-fit-t">${head ? `<span class="day-fit-h">${esc(head)}</span>` : ''}<span class="day-fit-n">${esc(fitNames(o))}</span></span></a>`;
+    const tom = d !== E.today(), { o, trip } = dayFit(d); if (!o) return '';
+    const head = tom ? 'Morgen' : trip ? 'Aus dem Koffer' : '';
+    return `<button class="day-fit" data-a="fit.zoom" data-d="${d}" aria-haspopup="dialog"><span class="day-fig">${fitFig(o, 'Figur im Outfit für ' + (tom ? 'morgen' : 'heute') + ', groß zeigen')}</span><span class="day-fit-t">${head ? `<span class="day-fit-h">${esc(head)}</span>` : ''}<span class="day-fit-n">${esc(fitNames(o))}</span></span></button>`;
   }
 
   // ---------- Rows ----------
@@ -52,10 +66,10 @@
   const tdIcon = k => `<span class="day-ic" aria-hidden="true">${ic(k)}</span>`;
   const tdAct = (a, label, data) => `<button class="day-act" data-a="${a}"${data ? ' ' + data : ''}>${label}</button>`;
   const tdLink = (href, label) => `<a class="day-act" href="${href}">${label}</a>`;
-  // o: { id, lead, name (HTML), sub (HTML), href, act, more: () => HTML of the open row, body: HTML that always stands below }
+  // o: { id, lead, name (HTML), sub (HTML), href, tap: attributes for the link, act, more: () => HTML of the open row, body: HTML that always stands below }
   function tdRow(o) {
     const k = 'row:' + o.id, open = !!o.more && foldOpen(k), t = `${o.name}${o.sub ? `<span class="day-s">${o.sub}</span>` : ''}`;
-    const name = o.more ? `<button class="day-name" data-a="fold" data-k="${esc(k)}" aria-expanded="${open}">${t}</button>` : o.href ? `<a class="day-name" href="${o.href}">${t}</a>` : `<span class="day-name">${t}</span>`;
+    const name = o.more ? `<button class="day-name" data-a="fold" data-k="${esc(k)}" aria-expanded="${open}">${t}</button>` : o.href ? `<a class="day-name" href="${o.href}"${o.tap ? ' ' + o.tap : ''}>${t}</a>` : `<span class="day-name">${t}</span>`;
     const below = (o.body || '') + (open ? o.more() : '');
     return `<li class="day-row" data-row="${esc(o.id)}"${o.note ? ` data-note="${o.note}"` : ''}><div class="day-line">${o.lead}${name}${o.act || ''}</div>${below ? `<div class="day-more">${below}</div>` : ''}</li>`;
   }
@@ -67,36 +81,67 @@
   }
   const tdMed = (x, d) => tdRow({ id: 'med-' + x.m.id + '-' + x.t, lead: tdTick('med.take', `data-id="${x.m.id}" data-t="${x.t}" data-d="${d}"`, x.m.name + ' um ' + x.t + ' genommen'), name: esc(x.m.name), sub: esc([RM.show(x.t) + ' Uhr', x.m.dose].filter(Boolean).join(', ')),
     more: () => `${x.m.note ? `<p class="how-text">${esc(capF(x.m.note))}</p>` : ''}<div class="row wrap day-opts"><button class="btn sm quiet" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}">Heute auslassen</button><a class="btn sm quiet" href="#/gesundheit/medikamente">Medikamente</a></div>` });
-  // Check-in (K91): „Alles gut?“ with one tap, then the mood, in the morning looking back on yesterday (K15). „Eintragen“ opens the rest
-  function tdCheckin(d) {
-    const x = hday(d), early = new Date().getHours() < 11, md = early ? E.addDays(d, -1) : d, mx = hday(md);
-    if (foldOpen('checkin')) return tdRow({ id: 'checkin', lead: tdIcon('health'), name: 'Wie geht’s dir?', act: tdAct('day.checkin', 'Fertig'), body: `<div class="fold-body" id="fold-checkin">${checkinBody(d)}</div>` });
-    if (!H.parts(x).length) return tdRow({ id: 'checkin', lead: tdTick('day.good', `data-d="${d}"`, 'Alles gut, keine Beschwerden'), name: 'Alles gut?', act: tdAct('day.checkin', 'Eintragen') });
-    if (mx && mx.mood != null) return '';
-    const l = early ? 'Befinden gestern' : 'Befinden heute';
-    return tdRow({ id: 'mood', lead: tdIcon('health'), name: l, act: tdAct('day.checkin', 'Mehr'),
-      body: `<div class="day-scale" role="group" aria-label="${l}: 1 schlecht bis 5 sehr gut">${[1, 2, 3, 4, 5].map(n => `<button data-a="day.mood" data-d="${md}" data-v="${n}" aria-label="${n} von 5${n === 1 ? ', schlecht' : n === 5 ? ', sehr gut' : ''}">${n}</button>`).join('')}<span>schlecht</span><span>sehr gut</span></div>` });
+
+  // ---------- „Wie geht’s dir?“ (wish of 31.12., before that K91): six values with one tap each, always there; tapping a chosen one takes it back ----------
+  // The word for the number says which end is which. Sleep and breath are about today; before 11:00 energy, stress and mood look back
+  // on yesterday (K15), which stands next to them
+  const CK_WORD = { sleepQ: ['unruhig', 'eher unruhig', 'mittel', 'gut', 'erholsam'], energy: ['leer', 'wenig', 'mittel', 'gut', 'voll da'], stress: ['ruhig', 'wenig', 'mittel', 'hoch', 'sehr hoch'], mood: ['schlecht', 'mäßig', 'mittel', 'gut', 'sehr gut'] };
+  const CK_SLEEP = 7; // where the hours start while nothing is entered (or at the value from Google Health)
+  const ckRow = (k, label, note, cells, below, cls) => `<div class="ck-row" data-ck="${k}"><span class="ck-l" id="ck-${k}">${label}${note ? `<span class="ck-w">${esc(note)}</span>` : ''}</span><div class="ck-t${cls ? ' ' + cls : ''}" role="group" aria-labelledby="ck-${k}">${cells}</div>${below ? `<div class="ck-b">${below}</div>` : ''}</div>`;
+  function ckScale(k, label, d, when) {
+    const v = (hday(d) || {})[k], W = CK_WORD[k];
+    return ckRow(k, label, [when, v != null ? W[v - 1] : ''].filter(Boolean).join(' '), W.map((w, i) => `<button data-a="hc.set" data-d="${d}" data-k="${k}" data-v="${i + 1}" aria-pressed="${v === i + 1}" aria-label="${i + 1} von 5, ${w}">${i + 1}</button>`).join(''));
   }
-  // Training while the goal of the week is open: on the planned days (or when one was missed), without planned days not right after a
-  // training; not late in the evening
-  function tdTraining(d) {
-    const act = S.training.active, w = H.warning(S, d).level;
-    if (act) return tdRow({ id: 'session', lead: tdIcon('training'), name: esc(act.name), sub: 'läuft seit ' + minText(Math.round((Date.now() - act.start) / 60000)), href: '#/training/session', act: tdLink('#/training/session', 'Fortsetzen') });
-    const g = (S.settings.goals || {}).gym || 0, n = E.weekCounts(S, d).gym, wd = (E.weekday(d) + 6) % 7, on = x => S.training.sessions.some(s => !s.imported && s.date === x), days = (GY.profile(S).trainDays || []).map(i => (i + 6) % 7);
-    if (w === 'schonen' || w === 'arzt' || on(d) || n >= g || new Date().getHours() >= 21) return '';
-    if (days.length ? !days.includes(wd) && days.filter(i => i < wd).length <= n : on(E.addDays(d, -1)) && 7 - wd > g - n) return '';
-    const np = S.training.plans.find(p => p.id === E.nextPlan(S)); if (!np || !np.items.length) return '';
-    return tdRow({ id: 'training', lead: tdIcon('training'), name: esc(np.name), sub: w === 'achtung' ? 'heute lieber locker' : '', href: '#/training', act: tdAct('session.start', 'Starten', `data-plan="${esc(np.id)}"`) });
+  function tdCheck(d) {
+    const x = hday(d) || { sym: {}, meas: [], f: {} }, early = new Date().getHours() < 11, md = early ? E.addDays(d, -1) : d, when = early ? 'gestern' : '';
+    const set = x.sleepH != null, h = set ? x.sleepH : x.gh && x.gh.sleepH != null ? x.gh.sleepH : CK_SLEEP, step = (v, l, i) => `<button data-a="hc.step" data-d="${d}" data-k="sleepH" data-v="${v}" aria-label="${l}">${ic(i)}</button>`;
+    const hours = `${step(-0.5, 'Eine halbe Stunde weniger', 'minus')}<button class="ck-h num" data-a="hc.set" data-d="${d}" data-k="sleepH" data-v="${h}" aria-pressed="${set}" aria-label="${n0(h)} Stunden geschlafen">${n0(h)} h</button>${step(0.5, 'Eine halbe Stunde mehr', 'plus')}`;
+    const air = ['Frisch', 'Geht so', 'Schlecht'].map((w, i) => `<button data-a="hc.breath" data-d="${d}" data-v="${i}" aria-pressed="${x.breath === i}">${esc(w)}</button>`).join('');
+    return `<section class="ck" data-row="checkin" aria-labelledby="ck-h"><h2 class="ck-title" id="ck-h">Wie geht’s dir?</h2>
+      ${ckRow('sleepH', 'Schlaf', '', hours, ghSleepLine(d, x), 'h')}${ckScale('sleepQ', 'Schlafqualität', d, '')}${ckScale('energy', 'Energie', md, when)}${ckScale('stress', 'Stress', md, when)}${ckRow('breath', 'Atem', '', air, hungerChip(d, x), 'w')}${ckScale('mood', 'Befinden', md, when)}
+      ${expRow()}${tdFeel(d, x)}</section>`;
   }
-  function tdStretch() {
-    const a = mobLive() && mobLive().art !== 'warm' ? mobLive() : null, now = new Date(), day = MB.dayOf(now);
-    if (a) return tdRow({ id: 'stretch', lead: tdIcon('stretch'), name: 'Dehnen', sub: 'angefangen, ' + minText(Math.round((a.work || 0) / 60)) + ' gehalten', href: '#/training/dehnen', act: tdLink('#/training/dehnen', 'Fortsetzen') });
-    if (!MB.isEvening(now) || S.training.active || !mobDue(day) || H.warning(S, E.today()).level === 'arzt') return '';
-    const { P, min, late } = mobOffer(); if (!P.items.length) return '';
-    return tdRow({ id: 'stretch', lead: tdTick('day.stretch', '', 'Dehnen erledigt'), name: 'Dehnen', sub: esc(P.min + ' Minuten, ' + mobNames(P)), act: tdAct('mob.go', 'Starten'),
-      more: () => `<p class="small ink2">${esc(MB.reason(S, day, P))}${late ? ' Kurz vor deiner Bettzeit reichen ' + P.min + ' Minuten.' : ''}${mobGentle() ? ' Heute nur sanft, ohne Kräftigen.' : ''}${mobExp(day) && P.min >= 8 ? ' Zählt für dein Experiment.' : ''}</p>
-        <div class="row wrap day-opts"><button class="btn sm quiet" data-a="mob.less">${min > 3 ? 'Kürzer' : 'Länger'}</button><button class="btn sm quiet" data-a="mob.other">Anderes</button><button class="btn sm quiet" data-a="mob.hide" data-d="${day}">Heute nicht</button></div>${checkAsk(day)}` });
+  // Complaints only after a tap on „Spürst du was?“; the circle before it says no, nothing
+  function tdFeel(d, x) {
+    const P = H.parts(x), none = P.length > 0 && P.every(p => p.none), has = P.length > 0 && !none, open = foldOpen('sym'), tz = tzSel(d), e = H.entry(x, tz) || tzEmpty, others = P.filter(p => p.k !== tz), part = p => (p.k === 'ganz' ? '' : tzLabel(p.k) + ': ') + H.entryText(p);
+    const say = none ? 'Keine Beschwerden' : P.map(part).map(capF).join('. ');
+    return `<div class="ck-feel" data-row="sym"><div class="day-line">${has ? tdIcon('alert') : tdTick('day.good', `data-d="${d}"`, 'Nein, keine Beschwerden', none)}<button class="day-name" data-a="fold" data-k="sym" aria-expanded="${open}"><span class="grow">Spürst du was?${say ? `<span class="day-s">${esc(say)}</span>` : ''}</span><span class="fold-chev" aria-hidden="true">${ic('chev')}</span></button></div>
+      ${open ? `<div class="day-more">${tzSeg(d, x, tz)}${noneChip(d, tz, e)}<div class="schips">${H.QUICK.concat(Object.keys(e.sym || {}).filter(k => e.sym[k] && !k.startsWith('bm:') && !H.QUICK.includes(k))).map(k => symChip(d, k, e.sym[k], tz)).join('')}</div>
+        ${others.length ? `<p class="small ink2 tz-other">Heute schon: ${esc(others.map(part).join('. '))}.</p>` : ''}<a class="link-btn small" href="#/gesundheit">Alle Beschwerden und frühere Tage</a></div>` : ''}</div>`;
   }
+
+  // ---------- Training (wish of 31.12.): three rows that always stay, on Heute and on the page Training, each with the program that is next ----------
+  const TRAIN = { gym: 'Training im Fitnessstudio', home: 'Training zuhause', stretch: 'Dehnen und Mobilität' };
+  const trMark = `<span class="day-tick" aria-hidden="true"><i class="on">${ic('check')}</i></span>`;
+  const trDone = (d, home) => S.training.sessions.filter(s => !s.imported && s.date === d && (s.plan === 'home') === home).slice(-1)[0] || null;
+  const trLive = () => (mobLive() && mobLive().art !== 'warm' ? mobLive() : null);
+  // Warned („Schonen“, „Bitte ärztlich abklären“): no start, only „heute schonen“; stretching stays, gently, unless a doctor should look first
+  const trRest = d => /schonen|arzt/.test(H.warning(S, d).level);
+  // A training of either kind: running, done today, or what is next
+  function trRow(d, home) {
+    const a = S.training.active, name = TRAIN[home ? 'home' : 'gym'], id = home ? 'home' : 'training', icon = tdIcon(home ? 'home' : 'training'), there = home ? { href: '#/training/zuhause', tap: 'data-a="plan.home"' } : { href: '#/training' };
+    if (a && (a.plan === 'home') === home) return tdRow({ id, lead: icon, name, sub: esc(trName(a.name)) + ', läuft seit ' + minText(Math.round((Date.now() - a.start) / 60000)), href: '#/training/session', act: tdLink('#/training/session', 'Fortsetzen') });
+    const s = trDone(d, home); if (s) return tdRow(Object.assign({ id, lead: trMark, name, sub: esc(trName(s.name)) + ', ' + minText(+s.minutes || 0) + ', erledigt', act: tdAct('summary.open', 'Ansehen', `data-id="${s.id}"`) }, there));
+    const tired = trRest(d), easy = H.warning(S, d).level === 'achtung' ? ', lieber locker' : '';
+    if (home) { const h = homeNow(); return tdRow(Object.assign({ id, lead: icon, name, sub: esc(H.HOME_FOCUS[h.focus]) + (tired ? ', heute schonen' : ', ' + h.min + ' Minuten' + easy), act: tired || a ? '' : tdAct('home.start', 'Starten') }, there)); }
+    const p = S.training.plans.find(x => x.id === E.nextPlan(S)); if (!p || !p.items.length) return tdRow(Object.assign({ id, lead: icon, name, sub: 'Noch kein Plan' }, there));
+    const T = todayPlan(p);
+    return tdRow(Object.assign({ id, lead: icon, name, sub: esc(p.name) + (tired ? ', heute schonen' : (T.items.length ? ', etwa ' + Math.round(T.secs / 60) + ' Minuten' : '') + easy), act: tired || a ? '' : tdAct('session.start', 'Starten', `data-plan="${esc(p.id)}"`) }, there));
+  }
+  const trName = n => String(n || '').replace(/^Heimtraining, /, '').replace(/ \d+ Min\.$/, ''); // home sessions carry their name in full
+  function trStretch(d, page) {
+    const a = trLive(), now = new Date(), day = MB.dayOf(now), id = 'stretch', name = TRAIN.stretch, icon = tdIcon('stretch'), href = '#/training/zuhause';
+    if (a) return tdRow({ id, lead: icon, name, sub: 'Angefangen, ' + minText(Math.round((a.work || 0) / 60)) + ' gehalten', href: '#/training/dehnen', act: tdLink('#/training/dehnen', 'Fortsetzen') });
+    const L = MB.doneOn(S, day); if (L.length) return tdRow({ id, lead: trMark, name, sub: minText(L.reduce((n, r) => n + (+r.min || 0), 0)) + ', erledigt', href });
+    if (H.warning(S, E.today()).level === 'arzt') return tdRow({ id, lead: icon, name, sub: 'heute schonen', href });
+    const { P, min, late } = mobOffer(); if (!P.items.length) return tdRow({ id, lead: icon, name, href });
+    const o = { id, lead: icon, name, sub: esc(P.min + ' Minuten, ' + mobNames(P)) + (mobGentle() ? ', nur sanft' : ''), act: S.training.active ? '' : tdAct('mob.go', 'Starten') };
+    if (page) return tdRow(Object.assign(o, { href }));
+    return tdRow(Object.assign(o, { more: () => `<p class="small ink2">${esc(MB.reason(S, day, P))}${late ? ' Kurz vor deiner Bettzeit reichen ' + P.min + ' Minuten.' : ''}${mobGentle() ? ' Heute nur sanft, ohne Kräftigen.' : ''}${mobExp(day) && P.min >= 8 ? ' Zählt für dein Experiment.' : ''}</p>
+        <div class="row wrap day-opts"><button class="btn sm quiet" data-a="mob.less">${min > 3 ? 'Kürzer' : 'Länger'}</button><button class="btn sm quiet" data-a="mob.other">Anderes</button><button class="btn sm quiet" data-a="day.stretch">Schon gemacht</button></div>${checkAsk(day)}` }));
+  }
+  const tdTrain = d => `<ul class="day-list day-train" aria-label="Training">${trRow(d, false)}${trRow(d, true)}${trStretch(d)}</ul>`;
+
   // One check-up at a time, unless an appointment for it is planned already
   function tdDoctor(d) {
     const up = S.health.appts.filter(a => !a.done && a.date >= d), out = [];
@@ -125,18 +170,13 @@
       more: () => `<ul class="rm-list">${rmLines(S.remind).map(([t, y]) => `<li><span class="num">${t}</span>${esc(y)}</li>`).join('')}</ul><div class="row wrap day-opts"><a class="btn sm quiet" href="#/einstellungen">Zeiten ändern</a><button class="btn sm quiet" data-a="dismiss" data-k="push">Nicht mehr zeigen</button></div>` })]);
     return out;
   }
-  // Everything open, each with its weight: when there is more than fits, the lightest wait behind „weitere“
+  // What is due, each with its weight: when there is more than fits, the lightest wait behind „weitere“
   function tdRows(d) {
     const h = new Date().getHours(), soon = pad2(Math.min(23, h + 2)) + ':' + (h > 21 ? '59' : pad2(new Date().getMinutes())), R = [], add = (p, x) => { if (x) R.push([p, x]); };
-    if (S.training.active) add(0, tdTraining(d));
-    if (mobLive() && mobLive().art !== 'warm') add(0, tdStretch());
     medsDue(d).filter(x => !x.done && x.t <= soon).forEach(x => add(1, tdMed(x, d)));
     const doc = tdDoctor(d), notes = tdNotes();
     doc.filter(x => x[0] < 2).concat(notes.filter(x => !x[0])).forEach(x => add(...x));
     E.dueList(S, d).forEach((x, i) => add(i < 2 ? 2 : 6, tdCare(x, d)));
-    add(1, tdCheckin(d));
-    if (!S.training.active) add(2, tdTraining(d));
-    if (!(mobLive() && mobLive().art !== 'warm')) add(1, tdStretch());
     const trip = areaOn('reisen') ? TR.todayLine(S, d) : null; if (trip) add(trip.st === 'unterwegs' || trip.inDays < 2 ? 1 : 3, tdTrip(trip));
     doc.filter(x => x[0] >= 2).concat(notes.filter(x => x[0])).forEach(x => add(...x));
     if (areaOn('rueckblick')) { add(3, monthToday(d)); add(3, reviewToday(d)); }
@@ -146,44 +186,33 @@
     const keep = new Set(L.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, TD_MAX).map(x => x[1])), n = R.length - keep.size;
     return R.filter((x, i) => keep.has(i)).map(x => x[1]).join('') + `<li class="day-row"><div class="day-line"><button class="day-name day-rest" data-a="fold" data-k="rest" aria-expanded="false">${n === 1 ? 'Noch ein Punkt' : n + ' weitere'}</button></div></li>`;
   }
-  function tdFood(d) {
-    const g = protTotal(d), goal = S.settings.proteinGoal || 0, open = foldOpen('food'), meta = !goal || (!g && !tdEvening()) ? '' : g >= goal ? 'Eiweiß geschafft' : 'noch ' + (goal - g) + ' g Eiweiß';
-    return `<li class="day-row" data-row="food"><div class="day-line"><button class="day-open" data-a="day.food" aria-expanded="${open}">${tdIcon('plus')}<span class="day-name">Essen eintragen</span>${meta ? `<span class="day-meta">${meta}</span>` : ''}</button></div>${open ? `<div class="day-more">${foodBox(d, 'heute')}<a class="link-btn small" href="#/training/ernaehrung">Alles von heute</a></div>` : ''}</li>`;
-  }
-  // What is done today, each with the way back where there is one
+  // What is done today, each with the way back where there is one; check-in and training show it in their own rows
   function tdDone(d) {
-    const x = hday(d) || {}, L = [], day = MB.dayOf(new Date()), P = H.parts(x);
+    const L = [];
     if (wornOn(d)) L.push(['wear.undo', `data-d="${d}"`, 'Outfit getragen', '#/outfit']);
     medsDue(d).filter(y => y.done).forEach(y => L.push(['med.take', `data-id="${y.m.id}" data-t="${y.t}" data-d="${d}"`, y.m.name + ' ' + y.t + (y.skip ? ', ausgelassen' : ''), '#/gesundheit/medikamente']));
     S.grooming.tasks.filter(t => S.grooming.last[t.id] === d).forEach(t => L.push([((S.grooming.was || {})[t.id] || {}).d === d ? 'care.undo' : '', `data-id="${t.id}"`, t.name, '#/pflege']));
-    if (P.length) L.push(['day.checkin', '', P.every(p => p.none) ? 'Keine Beschwerden' : P.map(p => (p.k === 'ganz' ? '' : tzLabel(p.k) + ': ') + H.entryText(p)).join('. '), '#/gesundheit']);
-    if (x.mood != null) L.push(['day.checkin', '', 'Befinden ' + x.mood + ' von 5', '#/gesundheit']);
-    S.training.sessions.filter(s => !s.imported && s.date === d).forEach(s => L.push(['', '', s.name, '#/training/verlauf']));
     S.training.runs.filter(r => r.date === d).forEach(r => L.push(['', '', 'Laufen, ' + minText(+r.min), '#/training/verlauf']));
-    MB.doneOn(S, day).forEach(r => L.push(['', '', 'Dehnen' + (r.min ? ', ' + minText(r.min) : ''), '#/training/zuhause']));
     return L;
   }
   function tdDoneRow(d) {
     const L = tdDone(d); if (!L.length) return '';
     const open = foldOpen('done');
-    return `<li class="day-row" data-row="done"><div class="day-line"><span class="day-meta day-n">${L.length} erledigt</span><button class="day-act" data-a="fold" data-k="done" aria-expanded="${open}">${open ? 'Zuklappen' : 'Ansehen'}</button></div>${open ? `<ul class="day-done">${L.map(([a, data, n, href]) => `<li>${a ? tdTick(a, data, a === 'day.checkin' ? n + ', ändern' : n + ', zurücknehmen', true) : `<span class="day-tick" aria-hidden="true"><i class="on">${ic('check')}</i></span>`}<a class="day-name" href="${href}">${esc(n)}</a></li>`).join('')}</ul>` : ''}</li>`;
+    return `<li class="day-row" data-row="done"><div class="day-line"><span class="day-meta day-n">${L.length} erledigt</span><button class="day-act" data-a="fold" data-k="done" aria-expanded="${open}">${open ? 'Zuklappen' : 'Ansehen'}</button></div>${open ? `<ul class="day-done">${L.map(([a, data, n, href]) => `<li>${a ? tdTick(a, data, n + ', zurücknehmen', true) : `<span class="day-tick" aria-hidden="true"><i class="on">${ic('check')}</i></span>`}<a class="day-name" href="${href}">${esc(n)}</a></li>`).join('')}</ul>` : ''}</li>`;
   }
 
   function viewHeute() {
-    const d = E.today(), eve = tdEvening(), wd = E.WD_LONG[E.weekday(d)], sub = eve ? '' : tdWeather(d);
-    return `<div class="page day"><header class="page-head"><div><h1 class="page-title" title="${esc(E.fmtLong(d))}">${wd}${eve ? 'abend' : ''}</h1>${sub ? `<p class="page-sub">${esc(sub)}</p>` : ''}${tdAlerts(d)}</div></header>
-      ${eve || wornOn(d) ? '' : tdFit(d)}
-      <ul class="day-list">${tdRows(d)}${tdFood(d)}${tdDoneRow(d)}</ul>
+    const d = E.today(), eve = tdEvening(), due = tdRows(d) + tdDoneRow(d), live = !!(S.training.active || trLive());
+    return `<div class="page day"><header class="day-head"><h1 class="page-title">${E.WD_LONG[E.weekday(d)]}</h1><p class="page-sub">${esc(E.fmtDate(d))}</p>${tdWeather(d)}${tdAlerts(d)}</header>
+      ${live ? tdTrain(d) : ''}${eve || wornOn(d) ? '' : tdFit(d)}${tdCheck(d)}
+      ${due ? `<ul class="day-list day-due">${due}</ul>` : ''}${live ? '' : tdTrain(d)}
       ${eve ? tdFit(E.addDays(d, 1)) : ''}</div>`;
   }
 
   const foldSet = (k, on) => { foldOpen(k); ui.open[k] = !!on; try { sessionStorage.setItem(FOLD_KEY, JSON.stringify(ui.open)); } catch (e) { /* storage blocked */ } };
   Object.assign(A, {
-    'day.fit': el => { const v = el.dataset.v; if (v === 'reise') ui.tripSel = el.dataset.id; else ui.oday = v; location.hash = v === 'reise' ? '#/outfit/reisen' : '#/outfit'; },
-    'day.good': el => { const d = el.dataset.d, x = hEdit(d), e = H.tzEntry(x, 'ganz'); e.sym = {}; e.none = true; H.syncDay(x); save(); render(); toast('Heute keine Beschwerden', () => { const y = hEdit(d), f = H.tzEntry(y, 'ganz'); f.none = false; H.syncDay(y); }); },
-    'day.mood': el => { const d = el.dataset.d, x = hEdit(d), was = x.mood; x.mood = +el.dataset.v; save(); render(); toast((d === E.today() ? 'Befinden heute: ' : 'Befinden gestern: ') + x.mood + ' von 5', () => { hEdit(d).mood = was == null ? null : was; }); },
-    'day.checkin': () => { foldSet('checkin', !foldOpen('checkin')); render(); const r = foldOpen('checkin') && document.querySelector('[data-row="checkin"]'); if (r) r.scrollIntoView({ block: 'nearest' }); },
-    'day.food': () => { foldSet('food', !foldOpen('food')); render(); const f = foldOpen('food') && document.querySelector('[data-row="food"] .nf-in'); if (f) f.focus(); },
+    // No complaints, for the whole day; a second tap takes it back
+    'day.good': el => { const x = hEdit(el.dataset.d), P = H.parts(x), e = H.tzEntry(x, 'ganz'); if (P.length && P.every(p => p.none)) P.forEach(p => { H.tzEntry(x, p.k).none = false; }); else { e.sym = {}; e.none = true; } H.syncDay(x); save(); render(); },
     // Stretched without the timer: the session offered counts as done
     'day.stretch': () => {
       const { P } = mobOffer(), day = MB.dayOf(new Date()), e = MB.entry(mobWhole({ art: 'halten', kind: 'abend', date: day, items: P.items, held: {}, did: {}, work: 0, kraft: 0, act: 0 })); if (!e) return;

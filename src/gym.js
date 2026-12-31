@@ -692,6 +692,27 @@
     });
     return { now, muscles, by: Object.fromEntries(muscles.map(m => [m.k, m])), trained: muscles.some(m => m.sets > 0) };
   }
+  // ---------- The next training at home (2.36) ----------
+  // Four kinds take turns: first the ones whose muscles are not loaded any more, among them the one done longest ago (never done counts
+  // as longest), on a tie posture first (60 to 40). As long as the last one. The kind stands in the name of the session.
+  const HOME_ORDER = ['haltung', 'ganz', 'ober', 'unter'], HOME_MIN = [20, 30, 45];
+  const HealthRef = () => root.Health || (typeof require !== 'undefined' ? require('./health.js') : null);
+  function homeKind(s) {
+    const F = HealthRef().HOME_FOCUS, m = /^Heimtraining, (.+) (\d+) Min/.exec(s.name || ''); if (!m) return null;
+    const f = Object.keys(F).find(k => F[k] === m[1]); return f ? { focus: f, min: HOME_MIN.includes(+m[2]) ? +m[2] : 30 } : null;
+  }
+  function homeNext(S, now) {
+    now = now == null ? Date.now() : now;
+    const HE = HealthRef(), rec = recovery(S, now), last = {}; let min = 30, at = 0;
+    for (const s of S.training.sessions) {
+      const h = s.plan === 'home' && !s.imported ? homeKind(s) : null; if (!h) continue;
+      const t = sessionTime(S, s, now); if (t > now) continue;
+      last[h.focus] = Math.max(last[h.focus] || 0, t); if (t >= at) { at = t; min = h.min; }
+    }
+    const heavy = f => { const L = HE.homePlan(f, min).filter(p => S.training.exercises[p.ex]); return L.length ? L.filter(p => planHeavy(S, [p], rec).length).length / L.length : 0; };
+    const O = HOME_ORDER.map((focus, i) => ({ focus, i, heavy: heavy(focus), last: last[focus] || 0 })).sort((a, b) => a.heavy - b.heavy || a.last - b.last || a.i - b.i);
+    return { focus: O[0].focus, min };
+  }
   // Main muscles of a plan that are still heavily loaded
   function planHeavy(S, items, rec) {
     const lib = S.training.exercises, out = [];
@@ -1445,7 +1466,7 @@
   }
 
   const api = { MUSCLES, MUSCLE_NAME, POSTURE, GROWTH, FOCUS, focusOf, focusState, split, balance, shareAfter, doneSets, VOL, musclesOf, kindOf, longOf, exOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
-    planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, warmSet, areaOf, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, applyFill, weightTrend,
+    planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, warmSet, areaOf, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, homeNext, homeKind, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, applyFill, weightTrend,
     DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -13,7 +13,7 @@
   const gText = v => n0(v, v < 10 ? 1 : 0) + ' g';
 
   // ---------- Input with live recognition ----------
-  function previewHtml(text, full) {
+  function previewHtml(text) {
     const q = String(text || '').trim();
     if (!q) return '';
     const r = FD.parse(q, nctx());
@@ -45,12 +45,11 @@
     ui.quick = out;
     return out;
   }
-  function foodBox(d, where) {
-    const full = where === 'page';
+  function foodBox(d) {
     const q = quickList(d);
-    return `<div class="nf" data-d="${d}" data-w="${full ? 'page' : 'heute'}">
-      <div class="nf-row"><input class="nf-in" type="text" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="${full ? 'z. B. 2 Eier, Brot mit Käse, Kaffee' : 'Was hast du gegessen?'}" value="${esc(ui.nText || '')}" data-i="nf.text" data-enter="nf.add" data-d="${d}" aria-label="Was hast du gegessen?"><button class="btn" data-a="nf.add" data-d="${d}">Eintragen</button></div>
-      <div class="nf-prev" aria-live="polite">${previewHtml(ui.nText, full)}</div>
+    return `<div class="nf" data-d="${d}">
+      <div class="nf-row"><input class="nf-in" type="text" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="z. B. 2 Eier, Brot mit Käse, Kaffee" value="${esc(ui.nText || '')}" data-i="nf.text" data-enter="nf.add" data-d="${d}" aria-label="Was hast du gegessen?"><button class="btn" data-a="nf.add" data-d="${d}">Eintragen</button></div>
+      <div class="nf-prev" aria-live="polite">${previewHtml(ui.nText)}</div>
       ${q.length ? `<div class="nf-quick" role="group" aria-label="Schnell eintragen">${q.map((x, i) => `<button class="chip" data-a="nf.quick" data-v="${i}" data-d="${d}">${ic('plus')}${esc(x.label)}</button>`).join('')}</div>` : ''}
     </div>`;
   }
@@ -74,12 +73,11 @@
       S.nutrition.log[d] = (S.nutrition.log[d] || []).filter(e => !ids.includes(e.id));
     });
   }
-  function addFromText(d, text, page) {
+  function addFromText(d, text) {
     const r = FD.parse(text, nctx());
     if (!r.items.length) { toast(r.unknown.length ? 'Nicht erkannt: ' + r.unknown.join(', ') + '. Leg es als eigenes Lebensmittel an.' : 'Bitte eintragen, was du gegessen hast.'); return; }
     ui.nText = r.unknown.join(', ');
-    if (!page && !r.unknown.length) foldSet('food', false); // Heute: entered, the row closes again
-    addEntries(d, r.items, r.slot || (page ? ui.nSlot : null));
+    addEntries(d, r.items, r.slot || ui.nSlot);
     if (r.unknown.length) setTimeout(() => toast('Eingetragen. Nicht erkannt: ' + r.unknown.join(', ') + '. Anlegen oder anders schreiben?'), 50);
   }
 
@@ -154,7 +152,7 @@
     const t = E.today(), d = ui.nDate || t, auto = FD.slotAt(nowHM()), sl = ui.nSlot || (d === t ? auto : 'abend');
     const days = [[E.addDays(t, -2), E.WD_LONG[E.weekday(E.addDays(t, -2))]], [E.addDays(t, -1), 'Gestern'], [t, 'Heute']];
     const T = FD.totals(nlog(d)), g = protTotal(d), goal = S.settings.proteinGoal || 0, rest = !goal ? '' : g >= goal ? ', Ziel geschafft' : ', noch ' + (goal - g) + ' g';
-    return `<section class="hero nf-hero">${foodBox(d, 'page')}
+    return `<section class="hero nf-hero">${foodBox(d)}
         ${g || T.n ? `<p class="page-sub nf-now"><span class="num">${g} g</span> Eiweiß${rest}${T.n && T.kcal ? ', ' + kcalText(T) : ''}</p>` : ''}${seg('Tag', days, d, { a: 'nf.date' })}</section>
       ${mealList(d)}
       <div class="rows">${more('nf-slot', 'Eintragen als', FD.SLOT_NAME[sl], () => seg('Mahlzeit', FD.SLOTS.map(s => [s[0], s[1]]), sl, { a: 'nf.slot' }))}
@@ -220,7 +218,7 @@
 
   // ---------- Actions ----------
   const NA = {
-    'nf.add': el => { const box = el.closest('.nf'), inp = box && box.querySelector('.nf-in'); const d = el.dataset.d || E.today(); addFromText(d, inp ? inp.value : ui.nText, !!box && box.dataset.w === 'page'); },
+    'nf.add': el => { const box = el.closest('.nf'), inp = box && box.querySelector('.nf-in'); const d = el.dataset.d || E.today(); addFromText(d, inp ? inp.value : ui.nText); },
     'nf.quick': el => {
       const x = (ui.quick || [])[+el.dataset.v], d = el.dataset.d; if (!x) return;
       if (x.meal) { const m = S.nutrition.meals.find(y => y.id === x.meal); if (m) addEntries(d, m.items.map(i => Object.assign({}, i, { src: 'mahlzeit', def: false })), null, m.name); return; }
@@ -278,7 +276,7 @@
     'nf.csv': () => download('ernaehrung-' + E.today() + '.csv', csvFood(), 'text/csv')
   };
   const NI = {
-    'nf.text': el => { ui.nText = el.value; const box = el.closest('.nf'), pv = box && box.querySelector('.nf-prev'); if (pv) pv.innerHTML = previewHtml(el.value, box.dataset.w === 'page'); }
+    'nf.text': el => { ui.nText = el.value; const box = el.closest('.nf'), pv = box && box.querySelector('.nf-prev'); if (pv) pv.innerHTML = previewHtml(el.value); }
   };
   Object.assign(A, NA); Object.assign(I, NI);
   // ---------- end Ernährung ----------

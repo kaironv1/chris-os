@@ -1,9 +1,9 @@
 /* Chris OS – UI (früher „Haltung“) */
 (function () {
   'use strict';
-  const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
+  const E = window.Engine, G = window.Garments, WP = window.WardrobeParser, WT = window.Weather;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.35';
+  const VERSION = '2.36';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -332,19 +332,17 @@
 
   // ---------- Weather ----------
   function loadWx() { try { WX = JSON.parse(localStorage.getItem(WXKEY) || 'null'); } catch (e) { WX = null; } }
-  async function fetchW(loc) {
-    const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.lat + '&longitude=' + loc.lon +
-      '&hourly=temperature_2m,apparent_temperature,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max&timezone=Europe%2FBerlin&forecast_days=3';
-    const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
-  }
+  const WX_V = 2; // values kept from before 2.36 lack the present, wind and sun, so they are fetched again
+  const fetchW = loc => getJSON(WT.url(loc));
   async function refreshWeather(force) {
     const h = S.settings.home, o = S.settings.office;
     if (!h) return;
     const hk = h.lat + ',' + h.lon, ok = o ? o.lat + ',' + o.lon : '';
-    if (!force && WX && WX.hk === hk && WX.ok === ok && Date.now() - WX.at < 45 * 60e3) return;
+    if (!force && WX && WX.v === WX_V && WX.hk === hk && WX.ok === ok && Date.now() - WX.at < 45 * 60e3) return;
     try {
-      const [home, office] = await Promise.all([fetchW(h), o ? fetchW(o) : Promise.resolve(null)]);
-      WX = { at: Date.now(), hk, ok, home, office };
+      // Without the office the weather at home still counts
+      const [home, office] = await Promise.all([fetchW(h), o ? fetchW(o).catch(() => null) : null]);
+      WX = { v: WX_V, at: Date.now(), hk, ok, home, office };
       try { localStorage.setItem(WXKEY, JSON.stringify(WX)); } catch (e) { /* ignore */ }
       ui.wxError = false; ui.memo = {};
       if (!ui.vault.on) render();
@@ -564,7 +562,9 @@
   function viewPlans() {
     const act = S.training.active, plans = S.training.plans, next = E.nextPlan(S), p = plans.find(x => x.id === ui.planPick) || plans.find(x => x.id === next) || plans[0];
     const run = S.training.runs.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
-    return `${act ? `<section class="hero"><h2 class="plan-name">${esc(act.name)}</h2><p class="plan-time">läuft seit ${minText(+clockText())}</p><a class="btn block big" href="#/training/session">Fortsetzen</a></section>` : p ? planHero(p) : ''}
+    // The same names and the same three as on Heute (2.36): the gym large, below it what is next at home and for stretching
+    return `${act ? `<section class="hero"><h2 class="hero-h">${TRAIN[act.plan === 'home' ? 'home' : 'gym']}</h2><p class="plan-name">${esc(trName(act.name))}</p><p class="plan-time">läuft seit ${minText(+clockText())}</p><a class="btn block big" href="#/training/session">Fortsetzen</a></section>` : p ? planHero(p) : ''}
+      <ul class="day-list hero-more" aria-label="Weitere Trainings">${trRow(E.today(), !(act && act.plan === 'home'))}${trStretch(E.today(), true)}</ul>
       <div class="rows">${coachPlanNote()}
         ${areaOn('erholung') && !act ? recoveryPanel() : ''}
         <button class="fold-head row-btn" data-a="run.open"><span class="fold-main"><span class="fold-title">Lauf eintragen</span></span><span class="fold-state">${run ? 'zuletzt ' + E.fmtRel(run.date) : ''}</span></button></div>`;
@@ -572,7 +572,7 @@
   function planHero(p) {
     const T = todayPlan(p), time = foldOpen('time'), pick = foldOpen('pick'), L = T.items.map(it => exName(it.ex)), at = `data-plan="${esc(p.id)}"`;
     const line = L.length > 7 ? L.slice(0, 6).join(', ') + ' und ' + (L.length - 6) + ' weitere' : listDe(L);
-    return `<article class="plan-card hero" ${at}><h2 class="plan-name">${esc(p.name)}</h2>${planLine(T)}
+    return `<article class="plan-card hero" ${at}><h2 class="hero-h">${TRAIN.gym}</h2><p class="plan-name">${esc(p.name)}</p>${planLine(T)}
       ${p.items.length ? `${areaOn('erholung') ? recHint(p) : ''}<button class="btn block big" data-a="session.start" ${at} aria-label="${esc(p.name)} starten">Starten</button>` : ''}
       <div class="hero-acts"><button class="btn sm quiet" data-a="fold" data-k="time" aria-expanded="${time}">${T.min ? 'Zeit ändern' : 'Weniger Zeit'}</button><button class="btn sm quiet" data-a="fold" data-k="pick" aria-expanded="${pick}">Anderer Plan</button>${p.items.length ? tuneBtn(p.id) : ''}</div>
       ${time ? timeChips() : ''}${pick ? planPick(p) : ''}
@@ -583,7 +583,7 @@
   function planPick(cur) {
     const row = (attr, name, sub) => `<li><button class="pick-row" ${attr}><span class="pick-name">${esc(name)}</span>${sub ? `<span class="pick-sub">${esc(sub)}</span>` : ''}</button></li>`;
     return `<ul class="pick-list plan-pick">${S.training.plans.filter(p => p !== cur).map(p => { const T = todayPlan(p); return row(`data-a="plan.pick" data-plan="${esc(p.id)}"`, p.name, p.items.length ? T.items.length + ' Übungen, etwa ' + Math.round(T.secs / 60) + ' Minuten' : 'noch leer'); }).join('')}
-      ${row('data-a="plan.home"', 'Heimtraining', 'mit Kurzhanteln')}${row('data-a="free.start"', 'Ohne Plan', 'Geräte unterwegs wählen')}${row('data-a="plan.new"', 'Neuer Plan', '')}</ul>`;
+      ${row('data-a="plan.home"', TRAIN.home, 'mit Kurzhanteln')}${row('data-a="free.start"', 'Ohne Plan', 'Geräte unterwegs wählen')}${row('data-a="plan.new"', 'Neuer Plan', '')}</ul>`;
   }
   function planFull(p, T) {
     let prevSs = null;
@@ -1003,7 +1003,7 @@
       ${lockPanel()}
       ${more('set-look', 'Aussehen', { auto: 'automatisch', light: 'hell', dark: 'dunkel' }[s.theme] || '', () => seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' }))}
       ${more('set-about', 'Über diese App', '', () => `<p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p>`)}</div>
-      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Heute zeigt nur noch, was gerade dran ist, und alle Seiten sind ruhiger.</p>
+      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Heute mit mehr Wetter, kurzer Abfrage und deinen drei Trainings, und die Figur öffnet sich groß.</p>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1044,6 +1044,7 @@
     const focusKey = active && active.dataset && (active.dataset.a || active.dataset.c || active.dataset.i) ? [active.dataset.a || active.dataset.c || active.dataset.i, active.dataset.id || '', active.dataset.e || '', active.dataset.s || '', active.dataset.v || '', active.dataset.k || ''].join('|') : null;
     $('#view').innerHTML = VIEWS[r.top](r.sub);
     if (rk !== lastRoute) window.scrollTo(0, 0); else window.scrollTo(0, scroll);
+    figzTurn(rk !== lastRoute);
     lastRoute = rk;
     wireCharts();
     ksPaint();
@@ -1060,13 +1061,13 @@
   function toast(msg, undo, opts) {
     const t = $('#toast'); opts = opts || {};
     // A dialog lies above everything else: while it is open, the notice moves into it, visible and clickable (2.30)
-    if ($('#dlg').open) $('#dlg').append(t); else toastHome();
+    const top = $('#dlg').open ? $('#dlg') : $('dialog.figz'); if (top) top.append(t); else toastHome();
     t.innerHTML = `${opts.icon ? `<span class="toast-ic" aria-hidden="true">${ic(opts.icon)}</span>` : ''}<span>${esc(msg)}</span>${undo ? '<button data-a="toast.undo">Rückgängig</button>' : ''}`;
     t.classList.remove('hidden'); t.classList.toggle('pr', !!opts.pr);
     ui.undo = undo || null;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), undo ? 6000 : opts.ms || 3500);
   }
-  function toastHome() { const t = $('#toast'); if (t && t.parentElement !== document.body) $('#rest').after(t); }
+  function toastHome() { const t = $('#toast'), z = $('dialog.figz'); if (!t || t.parentElement === (z || document.body)) return; if (z) z.append(t); else $('#rest').after(t); }
   function openDialog(html) { const d = $('#dlg'); toastHome(); d.innerHTML = `<div class="sheet-inner">${html}</div>`; if (!d.open) d.showModal(); ksPaint(); d.firstChild.scrollTop = 0; const f = d.querySelector('[autofocus]'); if (f) f.focus(); return d; }
   function closeDialog() { const d = $('#dlg'); if (d.open) d.close(); toastHome(); }
   // Gym-Plan: device or place and start weight per exercise (K8: Chris enters them himself)
@@ -1353,8 +1354,25 @@
   }
   function locDialog(which) {
     ui.locWhich = which;
-    openDialog(`${dlgHead(which === 'home' ? 'Wohnort für das Wetter' : 'Büro-Ort')}<div class="row"><input class="search grow" id="loc-q" placeholder="Ort suchen, z. B. Frankfurt am Main" autofocus><button class="btn" data-a="loc.search">Suchen</button></div><div id="loc-res" style="margin-top:14px"></div>`);
-    $('#loc-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); A['loc.search'](); } });
+    openDialog(`${dlgHead(which === 'home' ? 'Wohnort für das Wetter' : 'Büro-Ort für das Wetter')}<div class="row"><input class="search grow" id="loc-q" placeholder="Ort, bei Dörfern auch die Gemeinde" aria-label="Ort suchen" data-enter="loc.search" enterkeyhint="search" autocomplete="off" autofocus><button class="btn" data-a="loc.search">Suchen</button></div><div id="loc-res" aria-live="polite" style="margin-top:14px"></div>`);
+  }
+  // ---------- Search for places (2.36): settings and trips ----------
+  // weather.js finds them, also by community or district; here the list with what tells places of the same name apart
+  const askPlace = (name, de) => getJSON(WT.askUrl(name, de)).then(j => j.results || []);
+  const place = { n: 0, box: '', act: '', list: [], sure: true, name: '', all: false };
+  async function placeSearch(q, box, act, o) {
+    if (!q) return;
+    const n = ++place.n; $(box).innerHTML = '<p class="small muted">Suche …</p>';
+    let r = null; try { r = await WT.search(q, askPlace, o); } catch (e) { /* no connection */ }
+    if (n !== place.n || !$(box)) return; // a newer search is on its way, or the dialog is closed
+    if (!r) { $(box).innerHTML = '<p class="small">Die Ortssuche braucht eine Internetverbindung.</p>'; return; }
+    Object.assign(place, { box, act, all: false }, r); placePaint();
+  }
+  function placePaint() {
+    const L = place.list, n = place.all ? L.length : 8;
+    $(place.box).innerHTML = !L.length ? '<p class="small">Kein Ort gefunden. Such nach dem Ortsnamen, die Gemeinde oder den Kreis kannst du dazuschreiben.</p>' : `${place.sure ? '' : `<p class="small">Zusammen passt das zu keinem Ort. Das sind die Orte zu „${esc(place.name)}“:</p>`}
+      <ul class="checklist loc-list">${L.slice(0, n).map((x, i) => `<li><div class="check-body"><div class="check-name">${esc(x.name)}</div><div class="check-meta">${esc(WT.where(x) + (x.km >= 1 ? ', ' + n0(x.km, 0) + '\u00a0km Luftlinie' : ''))}</div></div><button class="btn sm quiet" data-a="${place.act}" data-i="${i}" aria-label="${esc(x.name + ', ' + WT.where(x))} übernehmen">Übernehmen</button></li>`).join('')}</ul>
+      ${L.length > n ? `<button class="btn sm quiet list-all" data-a="loc.all">Alle ${L.length} zeigen</button><p class="small muted">Schreib die Gemeinde oder den Kreis dazu, dann werden es weniger.</p>` : ''}`;
   }
 
   // ---------- Actions ----------
@@ -1492,17 +1510,9 @@
     'toast.act': () => { const f = ui.toastAct; ui.toastAct = null; $('#toast').classList.add('hidden'); if (f) f(); },
     'loc.open': el => locDialog(el.dataset.k),
     'loc.clear': () => { S.settings.office = null; save(); refreshWeather(true); render(); },
-    'loc.search': async () => {
-      const q = $('#loc-q').value.trim(); if (!q) return;
-      const box = $('#loc-res'); box.innerHTML = '<p class="small muted">Suche …</p>';
-      try {
-        const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=de&format=json&name=' + encodeURIComponent(q)).then(x => x.json());
-        const res = r.results || [];
-        ui.locRes = res;
-        box.innerHTML = res.length ? `<ul class="checklist">${res.map((x, i) => `<li><div class="check-body"><div class="check-name">${esc(x.name)}</div><div class="check-meta">${esc([x.admin1, x.country].filter(Boolean).join(', '))}</div></div><button class="btn sm quiet" data-a="loc.pick" data-i="${i}">Übernehmen</button></li>`).join('')}</ul>` : '<p class="small">Kein Ort gefunden.</p>';
-      } catch (e) { box.innerHTML = '<p class="small">Die Ortssuche braucht eine Internetverbindung.</p>'; }
-    },
-    'loc.pick': el => { const x = ui.locRes[+el.dataset.i]; S.settings[ui.locWhich] = { name: x.name + (x.admin1 ? ' (' + x.admin1 + ')' : ''), lat: +x.latitude.toFixed(4), lon: +x.longitude.toFixed(4) }; save(); closeDialog(); refreshWeather(true); refreshEnv(); render(); toast('Ort gespeichert'); }
+    'loc.search': () => placeSearch($('#loc-q').value.trim(), '#loc-res', 'loc.pick', { near: ui.locWhich === 'office' ? S.settings.home : null }),
+    'loc.all': () => { place.all = true; placePaint(); },
+    'loc.pick': el => { const x = place.list[+el.dataset.i]; S.settings[ui.locWhich] = { name: WT.label(x), lat: +x.latitude.toFixed(4), lon: +x.longitude.toFixed(4) }; save(); closeDialog(); refreshWeather(true); refreshEnv(); render(); toast('Ort gespeichert: ' + WT.label(x)); }
   };
   const C = {
     'temp.set': el => { const v = el.value.trim(); if (v === '') delete S.wardrobe.tempOverride[el.dataset.d]; else S.wardrobe.tempOverride[el.dataset.d] = +v.replace(',', '.'); save(); render(); },

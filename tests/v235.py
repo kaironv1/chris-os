@@ -1,6 +1,5 @@
-"""Version 2.35. Heute und Ruhe bei 360 px (K89 Etappe 1, K90 bis K92): Heute zeigt morgens Wetter, Figur und höchstens fünf
-Punkte, abends Dehnen und das Outfit für morgen; alles mit einem Tipp erledigt und zurückgenommen. „Alles gut?“, danach das
-Befinden (morgens von gestern). Medikamente zum Abhaken. Keine Zahlen im Menü. Ausgeschaltete Bereiche verschwinden samt Adresse
+"""Version 2.35. Heute und Ruhe bei 360 px (K89 Etappe 1, K90 und K92; die neue Startseite prüft v236): Von dem, was ansteht, zeigt
+Heute höchstens fünf Punkte, alle mit einem Tipp erledigt und zurückgenommen. Medikamente zum Abhaken. Keine Zahlen im Menü. Ausgeschaltete Bereiche verschwinden samt Adresse
 und kommen mit allen Einträgen zurück. Jede Seite: die Hauptsache oben, wenig Wörter, nichts ragt heraus, zu und aufgeklappt,
 hell und dunkel, Handy und PC. Web-Build: Medikamente und Arzttermine als Nachricht, „Genommen“ hakt ab, Namen auf Wunsch
 verdeckt, der Server erfährt nur Uhrzeiten. Ohne Konsolenfehler."""
@@ -55,44 +54,25 @@ async def fresh(p, when, dark=False, w=W, h=H, mobile=True, prep=VIEL, hash='#/h
 
 
 async def morgens(p, dark):
-    b, pg, errs = await fresh(p, at(7, 30), dark); tag = '-dunkel' if dark else ''
-    assert await pg.inner_text('.page-title') == WD[TAG.weekday()] and 'Grad' in await pg.inner_text('.page-sub')
-    assert await pg.evaluate("document.querySelector('.day-fit .fig') && document.querySelector('.day-fit').compareDocumentPosition(document.querySelector('.day-list')) === Node.DOCUMENT_POSITION_FOLLOWING"), 'die Figur steht über den Punkten'
-    L = await rows(pg); assert L[-2:] == ['mehr', 'food'], L; assert len([k for k in L if k not in ('food', 'done', 'mehr')]) <= 5, L
-    assert 'med-m-a-07:00' in L and 'care-bart' in L and 'checkin' in L and 'stretch' not in L and 'med-m-a-19:00' not in L, L
-    assert await pg.locator('#view p:not(.page-sub):not(.day-alert)').count() == 0, 'keine Absätze'
+    b, pg, errs = await fresh(p, at(7, 30), dark)
+    L = [k for k in await rows(pg) if k not in ('training', 'home', 'stretch')]; assert len([k for k in L if k not in ('done', 'mehr')]) <= 5, L
+    assert 'med-m-a-07:00' in L and 'care-bart' in L and 'med-m-a-19:00' not in L, L
+    assert await pg.locator('#view p:not(.page-sub):not(.day-alert):not([class^="wx"])').count() == 0, 'keine Absätze'
     assert (await pg.inner_text('.tabbar')).split() == ['Heute', 'Training', 'Gesundheit', 'Pflege', 'Outfit', 'Mehr'] and await pg.locator('[data-badge], .badge').count() == 0, 'keine Zahlen im Menü'
-    await fits(pg, 'Heute morgens'); await pg.screenshot(path=str(SHOTS / f'morgens{tag}.png'), full_page=True)
     # Medikament: Uhrzeit und Menge stehen dabei, ein Tipp hakt ab, in „Ansehen“ geht es zurück
     assert '7:00 Uhr, 2 Stück' in await pg.inner_text('[data-row^="med-"]'); await tap(pg, '[data-row^="med-"] .day-tick'); assert (await st(pg, '.health.intake'))[iso(0)]['m-a']['07:00'] and 'med-m-a-07:00' not in await rows(pg)
     assert '1 erledigt' in await pg.inner_text('[data-row="done"]'); await tap(pg, '[data-row="done"] .day-act'); assert 'Testmittel 07:00' in await pg.inner_text('.day-done'); await fits(pg, 'Erledigtes'); await tap(pg, '.day-done .day-tick'); assert 'med-m-a-07:00' in await rows(pg)
     # Pflege: abhaken; der Name klappt auf, was man dazu braucht
     await tap(pg, '[data-row="care-bart"] .day-name'); assert await pg.locator('[data-row="care-bart"] .how-text').count() == 1 and 'Diesmal auslassen' in await pg.inner_text('[data-row="care-bart"]'); await fits(pg, 'Pflege aufgeklappt')
     await tap(pg, '[data-row="care-bart"] .day-tick'); assert (await st(pg, '.grooming.last'))['bart'] == iso(0) and 'care-bart' not in await rows(pg)
-    # K91: „Alles gut?“ mit einem Tipp, dann das Befinden von gestern; beides mit Rückgängig
-    assert 'Alles gut?' in await pg.inner_text('[data-row="checkin"]'); await tap(pg, '[data-row="checkin"] .day-tick'); x = (await st(pg, '.health.days'))[iso(0)]; assert x['none'] is True and not x['sym'], x
-    assert 'Befinden gestern' in await pg.inner_text('[data-row="mood"]') and await pg.locator('.day-scale button').count() == 5; await fits(pg, 'Befinden')
-    await tap(pg, '#toast [data-a="toast.undo"]'); assert 'checkin' in await rows(pg) and 'mood' not in await rows(pg); await tap(pg, '[data-row="checkin"] .day-tick')
-    await tap(pg, '.day-scale [data-v="4"]'); assert (await st(pg, '.health.days'))[iso(-1)]['mood'] == 4 and 'mood' not in await rows(pg) and 'Befinden gestern: 4 von 5' in await pg.inner_text('#toast')
-    await tap(pg, '#toast [data-a="toast.undo"]'); assert 'mood' in await rows(pg); await tap(pg, '[data-row="mood"] .day-act'); assert await pg.locator('#fold-checkin .tzseg').count() == 1, '„Mehr“ öffnet den ganzen Check-in'; await fits(pg, 'Check-in offen')
-    await tap(pg, '#fold-checkin [data-a="hc.sym"][data-k="kopf"]'); await tap(pg, '[data-row="checkin"] .day-act'); assert 'checkin' not in await rows(pg) and 'mood' in await rows(pg), 'mit Beschwerden erledigt, das Befinden bleibt offen'
-    # Mittags fragt es nach heute
-    await pg.clock.set_system_time(at(13)); await pg.evaluate(f'{D}.render()'); assert 'Befinden heute' in await pg.inner_text('[data-row="mood"]'); await tap(pg, '.day-scale [data-v="5"]'); assert (await st(pg, '.health.days'))[iso(0)]['mood'] == 5
-    # Outfit: die Figur führt zur Seite, „Ziehe ich an“ nimmt sie von Heute
-    await tap(pg, '.day-fit'); await pg.wait_for_selector('.board [data-a="wear"]'); await fits(pg, 'Outfit'); await tap(pg, '.board [data-a="wear"]'); await go(pg, '#/heute'); assert await pg.locator('.day-fit').count() == 0 and await pg.locator('[data-row="done"]').count() == 1
     assert not errs, errs; await b.close()
 
 
 async def abends(p, dark):
-    b, pg, errs = await fresh(p, at(19, 30), dark); tag = '-dunkel' if dark else ''
-    assert await pg.inner_text('.page-title') == WD[TAG.weekday()] + 'abend' and await pg.locator('.page-sub').count() == 0
-    L = await rows(pg); assert 'stretch' in L and 'med-m-a-07:00' in L and 'med-m-a-19:00' in L and not [k for k in L if k.startswith(('vs-', 'fu-'))], L
-    assert await pg.evaluate("document.querySelector('.day-list').compareDocumentPosition(document.querySelector('.day-fit')) === Node.DOCUMENT_POSITION_FOLLOWING") and (await pg.inner_text('.day-fit')).startswith('Morgen'), 'das Outfit für morgen steht unten'
-    await fits(pg, 'Heute abends'); await pg.screenshot(path=str(SHOTS / f'abends{tag}.png'), full_page=True)
+    b, pg, errs = await fresh(p, at(19, 30), dark)
+    L = await rows(pg); assert 'med-m-a-07:00' in L and 'med-m-a-19:00' in L and not [k for k in L if k.startswith(('vs-', 'fu-'))], L
     # Was tagsüber zu tun ist, wartet hinter „weitere“
     await tap(pg, '.day-rest'); L = await rows(pg); assert 'vs-zahn' in L and 'fu-f1' in L and 'mehr' not in L, L; await fits(pg, 'alles offen')
-    # Spät am Abend kein Training mehr, die Figur führt zum Outfit für morgen
-    await pg.clock.set_system_time(at(21, 30)); await pg.evaluate(f'{D}.render()'); assert 'training' not in await rows(pg); await tap(pg, '.day-fit'); await pg.wait_for_selector('.board'); assert (await pg.inner_text('.fit-s')).startswith('Morgen')
     assert not errs, errs; await b.close()
 
 
@@ -119,8 +99,8 @@ async def bereiche(p):
     assert not errs, errs; await b.close()
 
 
-# Wörter und Tippflächen auf dem ersten Bildschirm (390 x 844), wie tests/dichte.py zählt; mit etwas Luft über dem Stand von 2.35
-BUDGET = {'heute': (55, 22), 'training': (60, 24), 'training/trainer': (75, 26), 'training/zuhause': (65, 32), 'training/ernaehrung': (50, 31), 'gesundheit': (50, 43), 'pflege': (90, 28), 'outfit': (45, 20), 'einstellungen': (65, 20)}
+# Wörter und Tippflächen auf dem ersten Bildschirm (390 x 844), wie tests/dichte.py zählt; mit etwas Luft über dem Stand von 2.35, Heute und Training nach dem von 2.36
+BUDGET = {'heute': (80, 37), 'training': (72, 28), 'training/trainer': (75, 26), 'training/zuhause': (65, 32), 'training/ernaehrung': (50, 31), 'gesundheit': (50, 43), 'pflege': (90, 28), 'outfit': (45, 20), 'einstellungen': (65, 20)}
 
 
 async def seiten(p, dark):

@@ -56,11 +56,10 @@ async def main():
         assert [r['k'] for r in await folds(pg) if r['open']] == ['hc-sleep'], 'nur die eine'
         await toggle(pg, 'hc-sleep'); r = await row(pg, 'hc-sleep')
         assert not r['open'] and not r['len'] and r['state'] == '7 h', r
-        # 4. Dieselbe Eingabe auf Heute: Zeile „Alles gut?“ ist mit Beschwerden erledigt, „Ansehen“ zeigt sie
+        # 4. Dieselbe Eingabe auf Heute: die Beschwerde steht in Worten bei „Spürst du was?“, der Schlaf in der Abfrage (2.36)
         await go(pg, '#/heute')
-        assert await pg.locator('[data-row="checkin"]').count() == 0, 'Check-in ist erledigt'
-        await pg.click('[data-row="done"] .day-act'); await pg.wait_for_timeout(150)
-        assert 'leicht' in await pg.inner_text('.day-done'), await pg.inner_text('.day-done')
+        assert 'leicht' in await pg.inner_text('.ck-feel') and await pg.locator('.schip').count() == 0, await pg.inner_text('.ck-feel')
+        assert await pg.inner_text('.ck-h') == '7 h' and await pg.get_attribute('.ck-h', 'aria-pressed') == 'true'
         await b.close(); assert not errs, errs
         print('Klappzeilen: zu, auf, gemerkt, wieder zu')
 
@@ -74,17 +73,17 @@ async def main():
             await b.close(); assert not errs, errs
         print('PC hell und dunkel ok')
 
-        # 6. Morgens: nach „Alles gut?“ fragt Heute nach dem Befinden von gestern; der Wert landet beim gestrigen Tag
+        # 6. Morgens gilt das Befinden für gestern; der Wert landet beim gestrigen Tag
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
         now = datetime.datetime.now()
         await pg.clock.set_fixed_time(now.replace(hour=8, minute=30, second=0, microsecond=0))
         await pg.goto(URL); await pg.wait_for_selector('.day-list')
         await pg.evaluate("(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E; delete S.health.days[E.today()]; const y = S.health.days[E.addDays(E.today(), -1)]; if (y) { y.mood = null; y.t = 0; } window.HaltungDebug.render(); })()")
         await pg.click('[data-a="day.good"]'); await pg.wait_for_timeout(150)
-        assert 'Befinden gestern' in await pg.inner_text('[data-row="mood"]')
-        await pg.click('[data-a="day.mood"][data-v="4"]'); await pg.wait_for_timeout(150)
+        assert await pg.inner_text('#ck-mood') == 'Befinden\ngestern'
+        await pg.click('[data-ck="mood"] [data-v="4"]'); await pg.wait_for_timeout(150)
         got = await pg.evaluate("(() => { const S = JSON.parse(localStorage.getItem('haltung.v1')), E = window.HaltungDebug.E, D = S.health.days; return [D[E.addDays(E.today(), -1)].mood, D[E.today()].mood == null, D[E.today()].none]; })()")
-        assert got == [4, True, True] and await pg.locator('[data-row="mood"], [data-row="checkin"]').count() == 0, got
+        assert got == [4, True, True] and await pg.inner_text('#ck-mood') == 'Befinden\ngestern gut', got
         await b.close(); assert not errs, errs
         print('Morgens: Befinden gestern', got)
 

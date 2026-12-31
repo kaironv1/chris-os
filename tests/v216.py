@@ -82,7 +82,7 @@ async def checkin(p):
     x = await day(pg, 0)
     assert clean(x)['tz'] == {'morgen': {'sym': {'kopf': 1}, 'none': False}} and x['sym'] == {'kopf': 1}, x
     assert 'on' in await pg.get_attribute(f'{FOLD} button[data-a="hc.sym"][data-k="kopf"]', 'class')
-    assert 'Morgens: Kopfschmerzen leicht' in await text(pg, '.day-done')
+    assert await text(pg, '.ck-feel .day-s') == 'Morgens: Kopfschmerzen leicht'
     await wide(pg, 'Heute morgens', bad)
 
     # 2. Abends um 20:15: wieder Ganztags vorgewählt; Abends antippen, „Keine Beschwerden“ hält fest, dass es vorbei ist
@@ -95,7 +95,7 @@ async def checkin(p):
     x = await day(pg, 0)
     assert clean(x)['tz'] == {'morgen': {'sym': {'kopf': 1}, 'none': False}, 'abend': {'sym': {}, 'none': True}}, x
     assert (x['sym'], x['none']) == ({'kopf': 1}, False), x
-    assert 'Morgens: Kopfschmerzen leicht. Abends: nichts gespürt' in await text(pg, '.day-done')
+    assert await text(pg, '.ck-feel .day-s') == 'Morgens: Kopfschmerzen leicht. Abends: nichts gespürt'
     assert await pg.locator(f'{FOLD} .tzseg button[data-v="abend"] .tzdot.free').count() == 1
     assert await pg.locator(f'{FOLD} .tzseg button[data-v="morgen"] .tzdot:not(.free)').count() == 1
 

@@ -16,7 +16,7 @@ root = pathlib.Path(__file__).resolve().parent
 argv = sys.argv[1:]
 seed_file = pathlib.Path(argv[argv.index('--seed') + 1]) if '--seed' in argv else root / 'tests' / 'fixtures' / 'test-seed.json'
 MARK = '/*@@UI_HEALTH@@*/'
-NAMES = ['parser.js', 'garments.js', 'figure.js', 'engine.js', 'closet.js', 'food.js', 'env.js', 'health.js', 'exp.js', 'trip.js', 'gym.js', 'mob.js', 'pose.js', 'hr.js', 'ghealth.js', 'remind.js', 'vault.js', 'app.js']
+NAMES = ['parser.js', 'garments.js', 'figure.js', 'engine.js', 'closet.js', 'food.js', 'env.js', 'weather.js', 'health.js', 'exp.js', 'trip.js', 'gym.js', 'mob.js', 'pose.js', 'hr.js', 'ghealth.js', 'remind.js', 'vault.js', 'app.js']
 APP = (root / 'src' / 'app.js').read_text(encoding='utf-8')
 VERSION = re.search(r"const VERSION = '([^']+)'", APP).group(1)
 FONT = base64.b64encode((root / 'fonts/package/files/archivo-latin-wdth-normal.woff2').read_bytes()).decode()

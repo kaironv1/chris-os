@@ -77,8 +77,8 @@ DEHN = '[data-row="stretch"]'
 
 
 async def abend(p):
-    """Zeile „Dehnen“ auf Heute (bis 2.34 eine Karte): wann sie kommt, was sie sagt, Kürzer, Anderes, Heute nicht, Erledigt."""
-    b, pg, errs = await fresh(p, at(21)); da = lambda: pg.locator(DEHN).count()
+    """Zeile „Dehnen und Mobilität“ auf Heute (seit 2.36 immer da): was sie sagt, Kürzer, Anderes, Schon gemacht, wann „Starten“ fehlt."""
+    b, pg, errs = await fresh(p, at(21)); da = lambda: pg.locator(DEHN + ' [data-a="mob.go"]').count()
     t = await pg.inner_text(DEHN)
     assert '10 Minuten, Hüftbeuger und Brust' in t and 'Dein Krafttraining bringt beide kaum in die Länge.' in t and 'nicht gedehnt' in t and 'Starten' in t, t
     await fits(pg, 'Heute mit Vorschlag'); await shot(pg, 'heute')
@@ -92,28 +92,23 @@ async def abend(p):
     await pg.click('#mob-dlg [data-a="st.other"]'); assert await pg.locator('#mob-dlg .mob-strip li').all_inner_texts() != names; await fits(pg, 'Anderes, Nacken'); await shot(pg, 'anderes')
     await pg.click('#mob-dlg .mob-back'); assert await pg.locator('#mob-dlg [data-a="st.zone"][aria-pressed="true"]').all_inner_texts() == ['Hüftbeuger', 'Brust']
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(80)
-    # Heute nicht, mit Rückgängig; gilt auch nach Mitternacht noch für diesen Abend, am nächsten Tag nicht mehr
-    await pg.click(DEHN + ' [data-a="mob.hide"]'); await pg.wait_for_timeout(60); assert await da() == 0
-    await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(60); assert await da() == 1
-    await pg.click(DEHN + ' [data-a="mob.hide"]'); await pg.clock.set_system_time(at(0, 30, 31)); await pg.evaluate(f'{D}.render()'); assert await da() == 0
-    await pg.clock.set_system_time(at(18, 5, 31)); await pg.evaluate(f'{D}.render()'); assert await da() == 1
-    # Ohne Timer gedehnt: der Kreis trägt die vorgeschlagene Einheit ein, Rückgängig nimmt sie wieder heraus
-    n = len(await st(pg, '.training.routineLog')); await pg.click(DEHN + ' .day-tick'); await pg.wait_for_timeout(60); L = await st(pg, '.training.routineLog')
-    assert await da() == 0 and len(L) == n + 1 and L[-1]['kind'] == 'abend' and L[-1]['z']['hueft'] == [90, 90] and 9 <= L[-1]['min'] <= 11, L[-1]
+    # Ohne Timer gedehnt: „Schon gemacht“ trägt die vorgeschlagene Einheit ein, Rückgängig nimmt sie wieder heraus
+    n = len(await st(pg, '.training.routineLog')); await pg.click(DEHN + ' [data-a="day.stretch"]'); await pg.wait_for_timeout(60); L = await st(pg, '.training.routineLog')
+    assert await da() == 0 and 'erledigt' in await pg.inner_text(DEHN) and len(L) == n + 1 and L[-1]['kind'] == 'abend' and L[-1]['z']['hueft'] == [90, 90] and 9 <= L[-1]['min'] <= 11, L[-1]
     await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(60); assert await da() == 1 and len(await st(pg, '.training.routineLog')) == n
     # Kurz vor der Bettzeit von selbst kürzer
     await change(pg, "S.health.profile.bed = '23:00'"); await pg.clock.set_system_time(at(22, 50, 31)); await pg.evaluate(f'{D}.render()')
     t = await pg.inner_text(DEHN); assert '5 Minuten, ' in t and 'Kurz vor deiner Bettzeit reichen 5 Minuten.' in t, t
-    # Tagsüber steht nichts davon auf Heute
-    await pg.clock.set_system_time(at(14, 0, 31)); await pg.evaluate(f'{D}.render()'); assert await da() == 0; await fits(pg, 'Heute am Tag')
-    # Wann nichts kommt
+    # Tagsüber zehn Minuten
+    await pg.clock.set_system_time(at(14, 0, 31)); await pg.evaluate(f'{D}.render()'); assert await da() == 1 and '10 Minuten, ' in await pg.inner_text(DEHN); await fits(pg, 'Heute am Tag')
+    # Wann „Starten“ fehlt und was dann da steht; ein erreichtes Wochenziel nimmt nichts weg
     await pg.clock.set_system_time(at(20, 0, 31)); keep = json.dumps(await st(pg))
-    for what, js in {'schon gedehnt': "S.training.routineLog.push({ date: t, id: 'dehnen', kind: 'abend', min: 10, z: { hueft: [90, 90] } })",
-                     'Wochenziel erreicht': "for (let i = 0; i < S.settings.goals.routine; i++) S.training.routineLog.push({ date: E.weekStart(t), id: 'dehnen', min: 10 })",
-                     'kein Wochenziel': "S.settings.goals.routine = 0",
-                     'Warnung Arzt': "S.health.days[t] = { sym: { atemnot: 2 } }",
-                     'im Training': "S.training.active = { id: 'x', plan: 'A', name: 'A', date: t, start: Date.now(), warm: {}, entries: [] }"}.items():
-        await change(pg, js); assert await da() == 0, what
+    for what, js, want, say in (('schon gedehnt', "S.training.routineLog.push({ date: t, id: 'dehnen', kind: 'abend', min: 10, z: { hueft: [90, 90] } })", 0, '10 Minuten, erledigt'),
+                                ('Wochenziel erreicht', "for (let i = 0; i < S.settings.goals.routine; i++) S.training.routineLog.push({ date: E.weekStart(t), id: 'dehnen', min: 10 })", 1, '10 Minuten, '),
+                                ('kein Wochenziel', "S.settings.goals.routine = 0", 1, '10 Minuten, '),
+                                ('Warnung Arzt', "S.health.days[t] = { sym: { atemnot: 2 } }", 0, 'heute schonen'),
+                                ('im Training', "S.training.active = { id: 'x', plan: 'A', name: 'A', date: t, start: Date.now(), warm: {}, entries: [] }", 0, '10 Minuten, ')):
+        await change(pg, js); assert await da() == want and say in await pg.inner_text(DEHN), what
         await change(pg, f"Object.keys(S).forEach(k => delete S[k]); Object.assign(S, {keep})"); assert await da() == 1, what
     # Läuft das Experiment „Abends 10 Minuten dehnen“, kommt der Vorschlag jeden Abend, bis der Tag erfüllt ist, und bleibt bei zehn Minuten
     await change(pg, "for (let i = 0; i < S.settings.goals.routine; i++) S.training.routineLog.push({ date: E.weekStart(t), id: 'dehnen', min: 10 }); S.health.exps.push({ id: 'x1', tpl: 'dehnen', rule: 'Abends 10 Minuten dehnen', at: null, free: false, when: 'abend', measures: ['sleepQ'], days: 14, start: t, end: E.addDays(t, 13), stopped: null, log: {} })")
@@ -141,7 +136,7 @@ async def ablauf(p):
     # Weggehen hält an, Zurückkommen läuft erst auf „Weiter“ weiter
     await run(pg, 15); held = (await st(pg, '.mob.active'))['held']['brust']; assert abs(held[0] - 45) < 0.5 and 5 < held[1] < 12, held
     await go(pg, '#/heute', DEHN); assert await pg.evaluate('window.__wake.on') == 0; await run(pg, 30); assert (await st(pg, '.mob.active'))['held']['brust'] == held, 'zählt nicht weiter'
-    assert 'angefangen, 1 Minute gehalten' in await pg.inner_text(DEHN) and 'Fortsetzen' in await pg.inner_text(DEHN); await fits(pg, 'Heute, angefangen'); await shot(pg, 'angefangen')
+    assert 'Angefangen, 1 Minute gehalten' in await pg.inner_text(DEHN) and 'Fortsetzen' in await pg.inner_text(DEHN); await fits(pg, 'Heute, angefangen'); await shot(pg, 'angefangen')
     await pg.click(DEHN + ' a.day-act'); await pg.wait_for_selector('.player'); assert 'Weiter' in await pg.inner_text('.pl-main')
     # Neu laden: alles noch da; Handy weggelegt hält ebenfalls an
     before = await clock(pg); await pg.reload(); await pg.wait_for_selector('.player'); assert await clock(pg) == before
@@ -161,7 +156,7 @@ async def ablauf(p):
     await pg.click('[data-a="mob.feel"][data-v="locker"]'); await pg.wait_for_timeout(50); assert 'Beim nächsten Mal kommt bei Brust und Hüftbeuger die nächste Stufe.' in await pg.inner_text('.done-card') and (await st(pg, '.mob.level')) == {'brust': 2, 'hueft': 2}; await fits(pg, 'Abschluss mit Antwort'); await shot(pg, 'fertig')
     await pg.click('[data-a="mob.feel"][data-v="passt"]'); await pg.wait_for_timeout(50); lv = await st(pg, '.mob.level'); assert not [k for k, v in lv.items() if v == 2], ('umentschieden', lv); assert (await st(pg, '.training.routineLog'))[-1]['feel'] == 'passt'
     # Heute, Verlauf, Experiment
-    await go(pg, '#/heute', '.day-done'); assert await pg.locator(DEHN).count() == 0 and re.search(r'Dehnen, \d+ Minuten', await pg.inner_text('.day-done'))
+    await go(pg, '#/heute', DEHN); assert await pg.locator(DEHN + ' [data-a="mob.go"]').count() == 0 and re.search(r'\d+ Minuten, erledigt', await pg.inner_text(DEHN))
     await go(pg, '#/training/verlauf', '.checklist'); assert '10 Min., Brust, Hüftbeuger' in await pg.inner_text('.checklist li >> nth=0'); await fits(pg, 'Verlauf')
     assert not errs, errs; await b.close()
 
