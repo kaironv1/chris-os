@@ -15,7 +15,7 @@ async function dev() {
 async function call(body) { const t = performance.now(); const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); say(body.a, r.status, await r.text(), Math.round(performance.now() - t) + ' ms'); }
 const p2 = n => String(n).padStart(2, '0');
 const at = m => { const d = new Date(Date.now() + m * 60000); return new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(d); };
-t.value = [17, 19, 22].map(at).join(' ');
+t.value = [3, 5, 17].map(at).join(' ');
 set.onclick = async () => { const d = await dev(); call({ a: 'set', ...d, tz: 'Europe/Berlin', times: t.value.split(/\s+/).filter(Boolean) }); };
 test.onclick = async () => { const d = await dev(); call({ a: 'test', ...d }); };
 off.onclick = async () => { const d = await dev(); call({ a: 'off', ...d }); };

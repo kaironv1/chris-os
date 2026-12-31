@@ -25,6 +25,8 @@ export function validEndpoint(e) {
   if (typeof e !== 'string' || e.length > 1500) return false;
   try { const u = new URL(e); return u.protocol === 'https:' && !u.port && !u.username && HOSTS.some(r => r.test(u.hostname)); } catch { return false; }
 }
+// Seconds until a time comes round next, by the clock of its time zone
+const until = (t, tz, ms) => { const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(ms).forEach(x => { p[x.type] = +x.value; }); return (mins(t) * 60 - p.hour * 3600 - p.minute * 60 - p.second + 86400) % 86400; };
 const validKey = k => !!k && ['x', 'y', 'd'].every(f => typeof k[f] === 'string' && /^[\w-]{43}$/.test(k[f]));
 const validTz = tz => { try { new Intl.DateTimeFormat('de', { timeZone: tz }); return typeof tz === 'string' && tz.length < 64; } catch { return false; } };
 
@@ -52,8 +54,12 @@ async function names(sched) {
 }
 const drop = async (sched, L) => { for (const name of L) { try { await sched.delete({ name, namespace: NS }); } catch (e) { if (e.code !== 'not_found') throw e; } } };
 
-export async function api(request, { sched, fetch, now, log }) {
-  if (request.method !== 'POST') return request.method === 'GET' ? reply({ ok: true }) : no('methode', 405);
+export async function api(request, { sched, send, fetch, now, log }) {
+  if (request.method === 'GET') { // for maintenance: how much is registered goes to the log, which only the owner of the project can read
+    try { const all = await names(sched); log('stand', all.length, 'Zeiten', new Set(all.map(n => n.split('.').slice(0, 2).join('.'))).size, 'Geräte'); } catch (e) { log('fehler', e && (e.code || e.message)); }
+    return reply({ ok: true });
+  }
+  if (request.method !== 'POST') return no('methode', 405);
   const origin = request.headers.get('origin'), host = request.headers.get('x-forwarded-host') || request.headers.get('host');
   try { if (!origin || new URL(origin).host !== host) return no('herkunft', 403); } catch { return no('herkunft', 403); }
   let b;
@@ -66,7 +72,7 @@ export async function api(request, { sched, fetch, now, log }) {
     const all = await names(sched);
     if (all.some(n => !n.startsWith(owner + '.'))) return no('belegt', 403);
     const mine = all.filter(n => n.startsWith(pre));
-    if (b.a === 'off') { await drop(sched, mine); return reply({ ok: true, n: 0 }); }
+    if (b.a === 'off') { await drop(sched, mine); log('aus', mine.length); return reply({ ok: true, n: 0 }); }
     if (!validKey(b.k)) return no('angaben');
     if (b.a === 'test') {
       if (!mine.length) return no('unbekannt', 409);
@@ -83,10 +89,14 @@ export async function api(request, { sched, fetch, now, log }) {
     if (others.size >= MAX_DEVICES) return no('voll', 409);
     for (let i = 0; i < T.length; i++) {
       const name = pre + i, s = { name, namespace: NS, expression: { type: 'cron', cron: cronFor(T[i]) }, timezone: b.tz, payload: { e: b.e, k: { x: b.k.x, y: b.k.y, d: b.k.d }, t: T[i], at: now() } };
-      if (mine.includes(name)) { await sched.update(s); continue; }
-      try { await sched.create({ ...s, target: { topic: TOPIC } }); } catch (e) { if (e.code !== 'schedule_already_exists') throw e; await sched.update(s); }
+      if (mine.includes(name)) await sched.update(s);
+      else try { await sched.create({ ...s, target: { topic: TOPIC } }); } catch (e) { if (e.code !== 'schedule_already_exists') throw e; await sched.update(s); }
+      // Due within the next quarter of an hour: today's start of the schedule is over, so this one goes straight into the queue
+      const ms = now(), sec = until(T[i], b.tz, ms), due = ms - ms % 1000 + sec * 1000;
+      if (sec > 0 && sec <= LEAD * 60 + 60) await send(TOPIC, { name, namespace: NS, scheduledAt: new Date(due - LEAD * 60000).toISOString(), payload: s.payload }, { delaySeconds: Math.max(0, Math.round(sec - NEAR / 2000)), idempotencyKey: pre + T[i] + '.' + Math.round(due / 60000) });
     }
     await drop(sched, mine.filter(n => +n.slice(pre.length) >= T.length).concat(old ? all.filter(n => n.startsWith(old)) : []));
+    log('an', T.length);
     return reply({ ok: true, n: T.length });
   } catch (e) {
     log('fehler', e && (e.code || e.message));
