@@ -59,6 +59,7 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 | `tools/` | `make_site.py` stellt die Web-Seite zusammen, `icons.js` erzeugt die Icons |
 | `tests/` | Playwright-Tests, Node-Tests, erfundene Testdaten in `tests/fixtures/`, `serve_web.py` liefert den Web-Build mit den Vercel-Headern aus |
 | `dev/figur-vorschau/` | Vorschau der Figur mit Beispiel-Teilen |
+| `dev/figur-3d/` | Muster der drehbaren 3D-Figur, noch nicht Teil der App (siehe unten) |
 
 ## Bauen
 
@@ -113,6 +114,7 @@ node tests/health_test.js    # Tageszeiten: Einträge, Tagessumme, schlichte For
 node tests/vault_test.js     # Verschlüsselter Raum: Schlüssel, Verpacken, Lesen und Schreiben, Import und Export, Matrix, Motive, Klang-Check
 python3 tests/dichte.py       # kein Test: misst Wörter, Tippflächen und Kästen auf dem ersten Bildschirm und die Höhe jeder Seite
 python3 dev/figur-vorschau/build_preview.py && python3 dev/figur-vorschau/tests/test_preview.py
+python3 dev/figur-3d/build.py && python3 dev/figur-3d/tests/test_seite.py   # Muster der 3D-Figur: laden, drehen, vergrößern, antippen, ohne Worker, ohne WebGL
 ```
 
 Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build über `tests/serve_web.py` mit den Headern aus `vercel.json` aus; Playwrights `wait_for_function` scheitert dort an der CSP (kein `unsafe-eval`), deshalb wartet der Test per `evaluate`. Zum Ausprobieren im Browser: `python3 tests/serve_web.py`, dann http://localhost:8766/ öffnen.
@@ -169,6 +171,16 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 - Trainings (`tdTrain`, `trRow`, `trStretch`): Zeilen für das Fitnessstudio (Plan, der an der Reihe ist), das Training zuhause (`Gym.homeNext`: erholte Muskeln zuerst, dann am längsten her) und Dehnen, auf Heute und oben unter Training.
 - Große Figur (`figZoom` in `src/ui-figure.js`): `dialog.figz`. Ein Teil antippen öffnet seine Fotos und Details, bei Teilen aus der Liste eine Lese-Ansicht mit „Bearbeiten“.
 - Sperre: `#lock` ist ein `<dialog>` mit `showModal()`, damit sie auch über offenen Fenstern liegt und sich entsperren lässt.
+
+## Muster der 3D-Figur (`dev/figur-3d/`)
+
+Ein erfundenes Outfit als drehbare Figur, ohne fremde Bibliothek und ohne Netz. `python3 dev/figur-3d/build.py` baut `dist/figur-3d.html` (eine Datei, nicht veröffentlicht). Maße wie in `src/figure.js`: 185 cm, eine Einheit ist ein Zentimeter.
+
+- `form.js` (`Form3D`): Körper und Schnitte als Felder (Abstand zur Oberfläche), daraus Netze (`surface`, `relax`), Schneiden entlang einer Kante oder Naht (`cut`), vorgezeichnete Falten (`crease`), kleine Stoffsimulation (`drape`: Fäden, Biegung, Schwerkraft, Anstoßen an Körper und Lage darunter).
+- `schnitt.js` (`Schnitt3D`): Oberkörper, Ärmel, Hose, Schuh, Hand; `cloth` macht aus einem Netz eine Stoffbahn mit Dicke und runder Kante, `sheet` die Nahtkarte (Abstand zur Steppnaht, Rillen), `follow` setzt Taschen und Knöpfe auf den gefalteten Stoff.
+- `bild.js` (`Bild3D`): Zeichner mit WebGL 2: Licht, weicher Schatten, Webstrukturen, Verdeckung je Punkt (`occlude`), `pick` für das Teil unter dem Finger. Gezeichnet wird nur bei Bewegung.
+- `muster.js` (`Muster3D`): das Outfit; `steps` baut in Schritten, damit eine Seite den Fortschritt zeigen kann, auch in einem Worker.
+- `seite.html`, `seite.js`: ziehen dreht mit Auslaufen, zwei Finger vergrößern und schieben, antippen nennt das Teil, drei Ansichten, Pfeiltasten.
 
 ## Fotografierter Kleiderschrank (2.27)
 - Unter Outfit: Looks, Kleiderschrank, Einkauf. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Oberfläche in `src/ui-closet.js`.
