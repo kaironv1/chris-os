@@ -1,4 +1,4 @@
-/* Chris OS, Figur in 3D: Formen (Form3D). Muster für 2.37.
+/* Chris OS, Figur in 3D: Formen (Form3D).
    Körper und Schnitte sind Felder (Abstand zur Oberfläche in cm), daraus entstehen Stoffbahnen mit echten Kanten,
    und eine kleine Stoffsimulation legt sie in Falten. Alles rechnet auf dem Gerät, ohne fremde Bibliothek.
    Maße wie in src/figure.js: 185 cm, eine Einheit ist ein Zentimeter. x nach rechts, y nach oben (Boden 0), z zum Betrachter. */
@@ -10,6 +10,7 @@
   const sstep = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
   const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
   const smax = (a, b, k) => -smin(-a, -b, k);
+  const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z); // Math.hypot ist für die großen Schleifen zu langsam
 
   // Wiederholbarer Zufall und weiches Rauschen
   function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -34,9 +35,15 @@
       return V[i] * (2 * t3 - 3 * t2 + 1) + M[i] * h * (t3 - 2 * t2 + t) + V[i + 1] * (3 * t2 - 2 * t3) + M[i + 1] * h * (t3 - t2);
     };
   }
+  // Potenzen als Tabelle: Math.pow bräuchte sonst ein Sechstel der ganzen Rechenzeit. Bis 4 in 4096 Schritten, darüber genau
+  const POT = new Map();
+  function pot(e, top) {
+    const key = e + '|' + top; let f = POT.get(key); if (f) return f; const N = 4096, k = N / top, T = new Float64Array(N + 2); for (let i = 0; i < N + 2; i++) T[i] = Math.pow(i / k, e);
+    f = v => { if (v >= top) return Math.pow(v, e); const q = v * k, i = q | 0; return T[i] + (T[i + 1] - T[i]) * (q - i); }; POT.set(key, f); return f;
+  }
   // Gestapelte Ellipsen: rows [[y, cx, cz, a, b]]; n > 2 macht die Ecken voller
   function loft(rows, n) {
-    n = n || 2;
+    n = n || 2; const hoch = pot(n - 1, 4), wurzel = pot(1 / n, 8);
     const st = 0.5, y0 = rows[0][0], y1 = rows[rows.length - 1][0], N = Math.ceil((y1 - y0) / st) + 2, T = new Float32Array(N * 4), C = [1, 2, 3, 4].map(c => curve(rows, c));
     for (let i = 0; i < N; i++) for (let c = 0; c < 4; c++) T[i * 4 + c] = C[c](y0 + i * st);
     const f = (x, y, z) => {
@@ -46,9 +53,9 @@
       let d;
       if (n === 2) { const k0 = Math.sqrt(u * u + w * w), k1 = Math.sqrt(u * u / (a * a) + w * w / (b * b)); d = k1 < 1e-5 ? -Math.min(a, b) : k0 * (k0 - 1) / k1; }
       else {
-        const pu = Math.pow(u, n - 1), pw = Math.pow(w, n - 1), p = pu * u + pw * w;
+        const pu = hoch(u), pw = hoch(w), p = pu * u + pw * w;
         if (p < 1e-6) d = -Math.min(a, b);
-        else { const k0 = Math.pow(p, 1 / n), g = k0 / p; d = (k0 - 1) / (g * Math.sqrt(pu * pu / (a * a) + pw * pw / (b * b))); if (d < 0) d = Math.max(d, -Math.min(a, b)); }
+        else { const k0 = p < 0.05 ? Math.pow(p, 1 / n) : wurzel(p), g = k0 / p; d = (k0 - 1) / (g * Math.sqrt(pu * pu / (a * a) + pw * pw / (b * b))); if (d < 0) d = Math.max(d, -Math.min(a, b)); }
       }
       const dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
       return dy > 0 ? (d > 0 ? Math.sqrt(d * d + dy * dy) : dy) : d;
@@ -58,7 +65,7 @@
   }
   const seg = (x, y, z, a, b, ra, rb) => {
     const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2], t = clamp((px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz), 0, 1);
-    return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - ra - (rb - ra) * t;
+    return len(px - bx * t, py - by * t, pz - bz * t) - ra - (rb - ra) * t;
   };
 
   // ---------- Körper ----------
@@ -66,7 +73,8 @@
   const TORSO = loft([[84, 0, -0.6, 15.6, 10.2], [89, 0, -0.9, 16.8, 11.6], [94, 0, -1.1, 17.0, 12.1], [100, 0, -0.8, 16.5, 11.5], [107, 0, 0, 15.1, 10.3], [113, 0, 0.3, 14.5, 9.8], [120, 0, 0.4, 15.0, 10.3], [128, 0, 0.2, 16.0, 11.3], [135, 0, 0, 16.9, 12.0], [140, 0, -0.2, 17.4, 11.8], [145, 0, -0.8, 17.6, 10.6], [148.5, 0, -1.4, 16.9, 8.8], [150.8, 0, -1.7, 14.9, 7.4], [152.6, 0, -1.9, 12.2, 6.7], [154.4, 0, -1.9, 9.2, 6.4], [156.2, 0, -1.7, 7.2, 6.2], [158, 0, -1.4, 6.3, 6.1]], 2.3);
   const NECK = loft([[148, 0, -1.8, 6.6, 6.4], [154, 0, -1.7, 6.0, 6.1], [159, 0, -1.1, 5.4, 5.7], [163, 0, -0.5, 5.3, 5.7], [168, 0, 0, 5.4, 6.0]]);
   const HEAD = loft([[160.6, 0, 4.1, 1.5, 1.4], [161.4, 0, 3.8, 2.6, 2.7], [163, 0, 3.2, 3.8, 4.3], [165.5, 0, 2.2, 5.1, 6.2], [169, 0, 1.0, 6.35, 8.1], [173.5, 0, 0.2, 7.3, 9.5], [177.5, 0, -0.2, 7.55, 9.6], [181, 0, -0.4, 6.75, 8.5], [183.6, 0, -0.5, 4.6, 5.8], [185, 0, -0.5, 1.9, 2.4], [185.3, 0, -0.5, 0.7, 0.9]]);
-  const ARMROWS = [[88, 32.0, 5.0, 2.35, 2.95], [92, 31.4, 4.4, 2.5, 3.05], [98, 30.2, 3.5, 2.95, 3.4], [104, 28.9, 2.4, 3.45, 3.9], [110, 27.4, 1.2, 3.8, 4.2], [116, 25.9, 0.2, 3.8, 4.1], [122, 24.7, -0.4, 4.0, 4.4], [130, 23.1, -0.8, 4.4, 5.1], [138, 21.5, -1.0, 4.8, 5.7], [144, 20.2, -1.1, 5.0, 5.6], [147.2, 19.3, -1.3, 4.5, 5.0], [149.4, 18.4, -1.5, 3.0, 3.8], [150.4, 17.8, -1.6, 1.4, 2.4]];
+  const HALS = (x, y, z) => smin(smin(NECK(x, y, z), HEAD(x, y, z), 2.4), TORSO(x, y, z), 4);
+  const ARMROWS = [[88, 32.0, 5.0, 2.35, 2.95], [92, 31.4, 4.4, 2.5, 3.05], [98, 30.2, 3.5, 2.95, 3.4], [104, 28.9, 2.4, 3.45, 3.9], [110, 27.4, 1.2, 3.8, 4.2], [116, 25.9, 0.2, 3.8, 4.1], [122, 24.7, -0.4, 4.0, 4.4], [130, 23.1, -0.8, 4.4, 5.1], [138, 21.4, -1.0, 4.7, 5.6], [143.2, 20.0, -1.1, 4.7, 5.4], [146.2, 18.9, -1.3, 4.2, 4.9], [148.4, 17.6, -1.5, 3.0, 3.8], [149.5, 16.7, -1.6, 1.6, 2.6]];
   const ARM = loft(ARMROWS);
   const LEGROWS = [[5, 10.2, -1.8, 3.2, 4.0], [12, 10.2, -1.8, 3.4, 4.0], [22, 10.1, -1.6, 4.4, 4.7], [38, 10.1, -1.3, 5.4, 5.9], [47, 10.1, -0.4, 5.1, 5.7], [53, 9.9, 0.3, 4.9, 5.9], [66, 9.8, 0.2, 6.1, 7.2], [79, 9.4, 0, 7.6, 8.8], [86, 9.0, -0.4, 8.1, 9.6], [94, 8.6, -0.8, 8.2, 10.4]];
   const LEG = loft(LEGROWS);
@@ -110,27 +118,35 @@
     });
     return { P: Float64Array.from(P), T: Uint32Array.from(T), h };
   }
-  function grad(f, x, y, z, o) { const e = 0.08, a = f(x + e, y, z) - f(x - e, y, z), b = f(x, y + e, z) - f(x, y - e, z), c = f(x, y, z + e) - f(x, y, z - e), l = Math.hypot(a, b, c) || 1; o[0] = a / l; o[1] = b / l; o[2] = c / l; o[3] = l / (2 * e); return o; }
+  function grad(f, x, y, z, o) { const e = 0.08, a = f(x + e, y, z) - f(x - e, y, z), b = f(x, y + e, z) - f(x, y - e, z), c = f(x, y, z + e) - f(x, y, z - e), l = len(a, b, c) || 1; o[0] = a / l; o[1] = b / l; o[2] = c / l; o[3] = l / (2 * e); return o; }
+  // Kanten und Nachbarn eines Netzes; bleibt am Netz gemerkt, solange sich die Dreiecke nicht ändern
   function nbrs(m) {
-    const n = m.P.length / 3, E = new Map(), T = m.T;
-    for (let i = 0; i < T.length; i += 3) for (let c = 0; c < 3; c++) { const a = T[i + c], b = T[i + (c + 1) % 3], k = a < b ? a * 4194304 + b : b * 4194304 + a, e = E.get(k); if (e) e[2] = T[i + (c + 2) % 3]; else E.set(k, [T[i + (c + 2) % 3], i / 3, -1]); }
-    const deg = new Uint32Array(n + 1), A = new Uint32Array(E.size * 2), edges = new Uint32Array(E.size * 2), opp = new Int32Array(E.size * 2), rim = new Uint8Array(n);
-    let q = 0; for (const [k, e] of E) { const a = Math.floor(k / 4194304), b = k % 4194304; edges[q * 2] = a; edges[q * 2 + 1] = b; opp[q * 2] = e[0]; opp[q * 2 + 1] = e[2]; if (e[2] < 0) rim[a] = rim[b] = 1; deg[a + 1]++; deg[b + 1]++; q++; }
+    if (m.nb && m.nb.T === m.T) return m.nb;
+    const n = m.P.length / 3, T = m.T, cap = 1 << Math.ceil(Math.log2(T.length * 1.4 + 16)), KA = new Int32Array(cap).fill(-1), KB = new Int32Array(cap), KE = new Int32Array(cap), max = T.length, EA = new Uint32Array(max * 2), OP = new Int32Array(max * 2).fill(-1); let q = 0;
+    for (let i = 0; i < T.length; i += 3) for (let c = 0; c < 3; c++) {
+      let a = T[i + c], b = T[i + (c + 1) % 3]; if (a > b) { const t = a; a = b; b = t; } let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) & (cap - 1);
+      while (KA[h] >= 0 && (KA[h] !== a || KB[h] !== b)) h = (h + 1) & (cap - 1); const o = T[i + (c + 2) % 3];
+      if (KA[h] < 0) { KA[h] = a; KB[h] = b; KE[h] = q; EA[q * 2] = a; EA[q * 2 + 1] = b; OP[q * 2] = o; q++; } else OP[KE[h] * 2 + 1] = o;
+    }
+    const edges = EA.slice(0, q * 2), opp = OP.slice(0, q * 2), deg = new Uint32Array(n + 1), A = new Uint32Array(q * 2), rim = new Uint8Array(n);
+    for (let e = 0; e < q; e++) { const a = edges[e * 2], b = edges[e * 2 + 1]; if (opp[e * 2 + 1] < 0) rim[a] = rim[b] = 1; deg[a + 1]++; deg[b + 1]++; }
     for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
     const at = deg.slice(); for (let i = 0; i < edges.length; i += 2) { const a = edges[i], b = edges[i + 1]; A[at[a]++] = b; A[at[b]++] = a; }
-    return { deg, A, edges, opp, rim };
+    return (m.nb = { T, deg, A, edges, opp, rim });
   }
-  // Dreiecke gleichmäßiger verteilen und genau auf die Fläche setzen
-  function relax(m, f, it) {
-    const { deg, A, rim } = nbrs(m), P = m.P, n = P.length / 3, Q = new Float64Array(P.length), g = [0, 0, 0, 0];
+  // Dreiecke gleichmäßiger verteilen und auf die Fläche setzen; g ist dasselbe Feld als Gitter (bake) und viel schneller, zum Schluss zählt f
+  function relax(m, f, it, g) {
+    const { deg, A, rim } = nbrs(m), P = m.P, n = P.length / 3, Q = new Float64Array(P.length), w = [0, 0, 0, 0];
     for (let s = 0; s < it; s++) {
+      const quick = g && s < it - 2;
       for (let i = 0; i < n; i++) {
         const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; let a = 0, b = 0, c = 0, k = deg[i + 1] - deg[i];
         if (rim[i] || !k) { Q[i * 3] = x; Q[i * 3 + 1] = y; Q[i * 3 + 2] = z; continue; }
         for (let j = deg[i]; j < deg[i + 1]; j++) { const q = A[j] * 3; a += P[q]; b += P[q + 1]; c += P[q + 2]; }
-        a = (a / k - x) * 0.6; b = (b / k - y) * 0.6; c = (c / k - z) * 0.6; grad(f, x, y, z, g);
-        const d = a * g[0] + b * g[1] + c * g[2]; let X = x + a - d * g[0], Y = y + b - d * g[1], Z = z + c - d * g[2]; const w = f(X, Y, Z) / Math.max(0.5, g[3]);
-        Q[i * 3] = X - w * g[0]; Q[i * 3 + 1] = Y - w * g[1]; Q[i * 3 + 2] = Z - w * g[2];
+        a = (a / k - x) * 0.6; b = (b / k - y) * 0.6; c = (c / k - z) * 0.6; let l, d0 = 0;
+        if (quick) { const G = g(x, y, z); l = len(G[1], G[2], G[3]) || 1; w[0] = G[1] / l; w[1] = G[2] / l; w[2] = G[3] / l; w[3] = l; d0 = G[0]; } else grad(f, x, y, z, w);
+        const d = a * w[0] + b * w[1] + c * w[2], X = x + a - d * w[0], Y = y + b - d * w[1], Z = z + c - d * w[2], v = (quick ? d0 : f(X, Y, Z)) / Math.max(0.5, w[3]);
+        Q[i * 3] = X - v * w[0]; Q[i * 3 + 1] = Y - v * w[1]; Q[i * 3 + 2] = Z - v * w[2];
       }
       P.set(Q);
     }
@@ -162,6 +178,7 @@
     const r = compact({ P: Float64Array.from(P), T: Uint32Array.from(T), h: m.h, tag: tag ? Uint8Array.from(tag) : null }); r.side = Uint8Array.from(S); return r;
   }
   function compact(m) {
+    m.nb = null;
     const n = m.P.length / 3, M = new Int32Array(n).fill(-1), P = [], T = new Uint32Array(m.T.length); let q = 0;
     for (let i = 0; i < m.T.length; i++) { const v = m.T[i]; if (M[v] < 0) { M[v] = q++; P.push(m.P[v * 3], m.P[v * 3 + 1], m.P[v * 3 + 2]); } T[i] = M[v]; }
     return Object.assign({}, m, { P: Float64Array.from(P), T });
@@ -192,31 +209,37 @@
   /* o: inner [Feld, Abstand], outer [Feld, Abstand], ease(x, y, z, dx, dy, dz) → Längenzugabe je Kante, steps, bend (0 … 1),
      grav, floor (Boden), hold(x, y, z) → 0 … 1 (wie fest ein Punkt bleibt), jitter in cm */
   function drape(m, o) {
-    const P = m.P, n = P.length / 3, { edges, opp } = nbrs(m), ne = edges.length / 2, L = new Float64Array(ne), Lb = new Float64Array(ne), X = new Float64Array(P), W = new Float64Array(n).fill(1), r = rng(o.seed || 7);
+    const P = m.P, n = P.length / 3, { edges, opp } = nbrs(m), ne = edges.length / 2, L = new Float64Array(ne), Lb = new Float64Array(ne), X = new Float64Array(P), r = rng(o.seed || 7);
     const R0 = Float64Array.from(P), H = o.hold ? new Float64Array(n) : null; if (H) for (let i = 0; i < n; i++) H[i] = o.hold(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
     for (let e = 0; e < ne; e++) {
-      const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3, dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], l = Math.hypot(dx, dy, dz) || 1e-6;
+      const a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3, dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], l = len(dx, dy, dz) || 1e-6;
       L[e] = l * o.ease((P[a] + P[b]) / 2, (P[a + 1] + P[b + 1]) / 2, (P[a + 2] + P[b + 2]) / 2, dx / l, dy / l, dz / l);
-      const c = opp[e * 2] * 3, d = opp[e * 2 + 1] * 3; if (d >= 0) { const ex = P[d] - P[c], ey = P[d + 1] - P[c + 1], ez = P[d + 2] - P[c + 2], k = Math.hypot(ex, ey, ez) || 1e-6; Lb[e] = k * o.ease((P[c] + P[d]) / 2, (P[c + 1] + P[d + 1]) / 2, (P[c + 2] + P[d + 2]) / 2, ex / k, ey / k, ez / k); }
+      const c = opp[e * 2] * 3, d = opp[e * 2 + 1] * 3; if (d >= 0) { const ex = P[d] - P[c], ey = P[d + 1] - P[c + 1], ez = P[d + 2] - P[c + 2], k = len(ex, ey, ez) || 1e-6; Lb[e] = k * o.ease((P[c] + P[d]) / 2, (P[c + 1] + P[d + 1]) / 2, (P[c + 2] + P[d + 2]) / 2, ex / k, ey / k, ez / k); }
     }
     const g = [0, 0, 0, 0]; if (o.jitter) for (let i = 0; i < n; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], q = o.jitter * (noise3(x * 0.16 + 3, y * 0.16, z * 0.16 + 9) + (r() - 0.5) * 0.3); grad(o.field, x, y, z, g); for (let c = 0; c < 3; c++) { P[i * 3 + c] += g[c] * q; X[i * 3 + c] = P[i * 3 + c]; } }
-    const steps = o.steps || 200, bend = o.bend == null ? 0.25 : o.bend, grav = (o.grav == null ? 1 : o.grav) * 0.0032, order = new Uint32Array(ne).map((_, i) => i);
+    const steps = o.steps || 200, bend = o.bend == null ? 0.25 : o.bend, grav = (o.grav == null ? 1 : o.grav) * 0.0032, order = new Uint32Array(ne).map((_, i) => i), stiff = Math.min(0.48, bend * 1.1);
     for (let i = ne - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+    // Kanten und gegenüberliegende Punkte liegen in der gemischten Reihenfolge im Speicher, Zeiger schon mal drei
+    const ea = new Uint32Array(ne), eb = new Uint32Array(ne), el = new Float64Array(ne), ba = new Uint32Array(ne), bb = new Uint32Array(ne), bl = new Float64Array(ne); let nb = 0;
+    for (let u = 0; u < ne; u++) { const e = order[u]; ea[u] = edges[e * 2] * 3; eb[u] = edges[e * 2 + 1] * 3; el[u] = L[e]; if (opp[e * 2 + 1] >= 0) { ba[nb] = opp[e * 2] * 3; bb[nb] = opp[e * 2 + 1] * 3; bl[nb++] = Lb[e]; } }
     for (let s = 0; s < steps; s++) {
       const cool = s > steps * 0.8 ? 0.8 : 0.97;
       for (let i = 0; i < n; i++) { const q = i * 3; for (let c = 0; c < 3; c++) { const p = P[q + c], v = (p - X[q + c]) * cool; X[q + c] = p; P[q + c] = p + v; } P[q + 1] -= grav; }
       for (let it = 0; it < 3; it++) {
-        for (let u = 0; u < ne; u++) {
-          const e = order[it & 1 ? ne - 1 - u : u], a = edges[e * 2] * 3, b = edges[e * 2 + 1] * 3; let dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, k = (l - L[e]) / l * (l > L[e] ? 0.48 : 0.3); dx *= k; dy *= k; dz *= k;
+        const w = it & 1 ? -1 : 1; // hin und zurück
+        for (let v = 0, u = w > 0 ? 0 : ne - 1; v < ne; v++, u += w) {
+          const a = ea[u], b = eb[u], L0 = el[u]; let dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2]; const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, k = (l - L0) / l * (l > L0 ? 0.48 : 0.3); dx *= k; dy *= k; dz *= k;
           P[a] += dx; P[a + 1] += dy; P[a + 2] += dz; P[b] -= dx; P[b + 1] -= dy; P[b + 2] -= dz;
-          const d = opp[e * 2 + 1]; if (d < 0) continue; const c = opp[e * 2] * 3, D = d * 3; dx = P[D] - P[c]; dy = P[D + 1] - P[c + 1]; dz = P[D + 2] - P[c + 2]; l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6; k = (l - Lb[e]) / l * 0.5 * bend; dx *= k; dy *= k; dz *= k;
+        }
+        if (it === 1) for (let u = 0; u < nb; u++) {
+          const c = ba[u], D = bb[u]; let dx = P[D] - P[c], dy = P[D + 1] - P[c + 1], dz = P[D + 2] - P[c + 2]; const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, k = (l - bl[u]) / l * stiff; dx *= k; dy *= k; dz *= k;
           P[c] += dx; P[c + 1] += dy; P[c + 2] += dz; P[D] -= dx; P[D + 1] -= dy; P[D + 2] -= dz;
         }
       }
       for (let i = 0; i < n; i++) {
         const q = i * 3; let w = o.inner[0](P[q], P[q + 1], P[q + 2]);
-        if (w[0] < o.inner[1]) { const d = o.inner[1] - w[0], l = Math.hypot(w[1], w[2], w[3]) || 1; P[q] += w[1] / l * d; P[q + 1] += w[2] / l * d; P[q + 2] += w[3] / l * d; const fr = 0.6; for (let c = 0; c < 3; c++) X[q + c] += (P[q + c] - X[q + c]) * fr; }
-        if (o.outer) { w = o.outer[0](P[q], P[q + 1], P[q + 2]); if (w[0] > o.outer[1]) { const d = (o.outer[1] - w[0]) * 0.5, l = Math.hypot(w[1], w[2], w[3]) || 1; P[q] += w[1] / l * d; P[q + 1] += w[2] / l * d; P[q + 2] += w[3] / l * d; } }
+        if (w[0] < o.inner[1]) { const d = o.inner[1] - w[0], l = len(w[1], w[2], w[3]) || 1; P[q] += w[1] / l * d; P[q + 1] += w[2] / l * d; P[q + 2] += w[3] / l * d; const fr = 0.6; for (let c = 0; c < 3; c++) X[q + c] += (P[q + c] - X[q + c]) * fr; }
+        if (o.outer) { w = o.outer[0](P[q], P[q + 1], P[q + 2]); if (w[0] > o.outer[1]) { const d = (o.outer[1] - w[0]) * 0.5, l = len(w[1], w[2], w[3]) || 1; P[q] += w[1] / l * d; P[q + 1] += w[2] / l * d; P[q + 2] += w[3] / l * d; } }
         if (H && H[i]) for (let c = 0; c < 3; c++) { const d = (R0[q + c] - P[q + c]) * H[i]; P[q + c] += d; X[q + c] += d; }
         if (o.floor != null && P[q + 1] < o.floor) P[q + 1] = o.floor;
       }
@@ -262,5 +285,5 @@
     return N;
   }
 
-  root.Form3D = { clamp, mix, sstep, smin, smax, rng, noise3, curve, loft, seg, body, TORSO, NECK, HEAD, ARM, LEG, ARMROWS, LEGROWS, surface, grad, nbrs, relax, cut, compact, largest, bake, drape, crease, fair, normals };
+  root.Form3D = { clamp, mix, sstep, smin, smax, rng, noise3, curve, loft, seg, body, TORSO, NECK, HEAD, HALS, ARM, LEG, ARMROWS, LEGROWS, surface, grad, nbrs, relax, cut, compact, largest, bake, drape, crease, fair, normals };
 })(typeof window !== 'undefined' ? window : globalThis);

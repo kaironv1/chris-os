@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser, WT = window.Weather;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.36.1';
+  const VERSION = '2.37';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -315,11 +315,11 @@
         t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error('Speichern abgebrochen'));
         (dels || []).forEach(k => st.delete(k)); (puts || []).forEach(([k, b]) => st.put(b, k));
       });
-      ui.photos = null;
+      ui.photos = null; if ((dels || []).some(k => k.startsWith('kf:')) || (puts || []).some(x => x[0].startsWith('kf:'))) await f3Forget();
       for (const k of (dels || []).concat((puts || []).map(x => x[0]))) { const o = this.urls.get(k); if (o) { URL.revokeObjectURL(o); this.urls.delete(k); } }
     },
     async get(id) { return this.run('readonly', s => s.get(id)); },
-    async clear() { await this.run('readwrite', s => s.clear()); ui.photos = null; for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); },
+    async clear() { await this.run('readwrite', s => s.clear()); ui.photos = null; for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); await f3Forget(); },
     url(id) { return this.urls.get(id) || null; }
   };
   async function shrink(file) {
@@ -1003,7 +1003,7 @@
       ${lockPanel()}
       ${more('set-look', 'Aussehen', { auto: 'automatisch', light: 'hell', dark: 'dunkel' }[s.theme] || '', () => seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' }))}
       ${more('set-about', 'Über diese App', '', () => `<p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p>`)}</div>
-      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Tägliche Erinnerungen hakst du direkt auf der Nachricht ab, und ein Tipp auf eine Nachricht führt zum passenden Punkt auf Heute.</p>
+      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Die große Figur lässt sich mit dem Finger drehen und vergrößern. Sie trägt dein Outfit mit deinen Fotos und entsteht nur auf deinem Gerät.</p>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1638,6 +1638,7 @@
     try { localStorage.removeItem(KEY); localStorage.removeItem(WXKEY); } catch (e) { /* storage blocked */ }
     try { if (Photos.db) { Photos.db.close(); Photos.db = null; } } catch (e) { /* already closed */ }
     await new Promise(res => { try { const r = indexedDB.deleteDatabase('haltung-fotos'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch (e) { res(); } });
+    await f3Forget();
   }
   // Web version in a browser tab: how to install it as an app (K40: also on the PC)
   function installHint() {
@@ -1701,6 +1702,6 @@
     start();
     if (ghBack) ghResume(ghBack);
   }
-  window.HaltungDebug = { get state() { return S; }, render, E, H: window.Health, migrate, Gym: window.Gym, Closet: window.Closet, get closet() { return KS; } };
+  window.HaltungDebug = { get state() { return S; }, render, E, H: window.Health, migrate, Gym: window.Gym, Closet: window.Closet, get closet() { return KS; }, get figur() { return f3; } };
   boot();
 })();

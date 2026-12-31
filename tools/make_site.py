@@ -15,7 +15,7 @@ for name in ('lock.js', 'pwa.js'):
         html = html.replace(tag, '<script>\n' + code + '</script>', 1)
 (out / 'index.html').write_text(html, encoding='utf-8')
 (out / 'sw.js').write_text((src / 'sw.js').read_text(encoding='utf-8').replace('@@VERSION@@', version), encoding='utf-8')
-for name in ('manifest.webmanifest', 'vercel.json'):
+for name in ('figur3d.js', 'manifest.webmanifest', 'vercel.json'):
     shutil.copy(src / name, out / name)
 for icon in sorted((src / 'icons').iterdir()):
     shutil.copy(icon, out / 'icons' / icon.name)

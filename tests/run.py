@@ -74,9 +74,13 @@ async def pick_plan(pg, k):
     if not await pg.locator(f'.plan-card[data-plan="{k}"]').count():
         if not await pg.locator('[data-a="plan.pick"]').count(): await pg.click('.hero-acts [data-k="pick"]')
         await pg.click(f'[data-a="plan.pick"][data-plan="{k}"]'); await pg.wait_for_selector(f'.plan-card[data-plan="{k}"]')
-async def setup(p, w=1440, h=900, dark=False, mobile=False, unfold=True):
-    b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
-    ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, color_scheme='dark' if dark else 'light', has_touch=mobile, is_mobile=mobile, accept_downloads=True)
+# Mit GL rechnet Chrome die Grafik der 3D-Figur selbst; ohne bleibt die flache Figur, wie in einem Browser ohne WebGL 2
+GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+
+
+async def setup(p, w=1440, h=900, dark=False, mobile=False, unfold=True, args=(), dpr=1):
+    b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=list(args) or ['--disable-3d-apis'])
+    ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=dpr, color_scheme='dark' if dark else 'light', has_touch=mobile, is_mobile=mobile, accept_downloads=True)
     if unfold:  # alle Zeilen aufgeklappt (Schlüssel „*“), damit die Tests an ihre Inhalte kommen (Standard in der App: zu)
         await ctx.add_init_script(UNFOLD)
     async def wx(route):

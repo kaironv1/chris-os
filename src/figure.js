@@ -253,6 +253,15 @@
   const fitAdj = fit => { fit = String(fit || ''); return /^oversized/i.test(fit) ? 2.0 : /leicht oversized/i.test(fit) ? 1.3 : /relaxed/i.test(fit) ? 0.8 : /slim/i.test(fit) ? -0.45 : 0; };
   const dropOf = (fit, r) => { fit = String(fit || ''); if (!['tee', 'knit', 'overshirt', 'jacket', 'cardigan'].includes(r)) return 0; return /^oversized/i.test(fit) ? 2.4 : /leicht oversized/i.test(fit) ? 1.4 : /relaxed/i.test(fit) ? 0.5 : 0; };
   const wsOf = fit => /slim/i.test(fit || '') ? -0.9 : /relaxed|oversized/i.test(fit || '') ? 0.4 : -0.25;
+  // Welche Art eines Teils gemeint ist, aus Name, Art und Notiz. Gilt für die flache Figur und für die in 3D
+  const TYPE = {
+    long: s => /longsleeve|langarm|long sleeve/.test(s), hood: s => /hoodie|kapuze/.test(s), roll: s => /rollkragen|turtleneck/.test(s), vneck: s => /v-ausschnitt|v-neck|v ausschnitt/.test(s), halfzip: s => /troyer|half-?zip|zipper/.test(s),
+    jacket: s => /jeans|denim/.test(s) ? 'denim' : /bomber|blouson|college/.test(s) ? 'bomber' : /field|feld|safari|m-?65/.test(s) ? 'field' : /stepp|quilt/.test(s) ? 'quilt' : 'zip',
+    trench: s => /trench/.test(s), puffer: s => /daunen|puffer|stepp/.test(s), jeans: (it, s) => it.cat === 'Jeans' || /jeans/.test(s), crease: (it, s) => (it.f || 0) >= 3 || /stoff|anzug|bundfalte/.test(s), shorts: s => /shorts|bermuda|kurze hose/.test(s),
+    shoes: (it, s) => { const c = it.cat || ''; return c === 'Sneaker' || /sneaker|turnschuh/.test(s) ? 'sneaker' : c === 'Loafer' || /loafer|mokassin/.test(s) ? 'loafer' : c === 'Stiefel' || /stiefel|boot/.test(s) ? 'boot' : 'derby'; }
+  };
+  const outerE = (it, eLast) => { const r = roleOf(it); return Math.max((BASE_E[r] || 3.1) + fitAdj(it.fit), eLast + (GAP[r] || 1)); };
+  const hintE = (w, eLast) => Math.max(w ? 4.2 : 3.1, eLast + 1);
   function layersOf(o) {
     const tops = (o.tops || []).filter(Boolean);
     let eIn = 0, dIn = 0;
@@ -271,7 +280,7 @@
   function tee(ctx, l) {
     const it = l.it, P = paint(ctx, it, 'tee'), s = txt(it);
     const g = geo(l.e, { drop: l.drop, ws: wsOf(it.fit) });
-    const long = /longsleeve|langarm|long sleeve/.test(s);
+    const long = TYPE.long(s);
     const nf = 43.4, ns = [56.7 + l.e * 0.12, 38.3], hy = 100.6 + (l.drop > 1 ? 1.8 : 0);
     let out = piece(ctx, path(closedRuns(g, nf, ns, hy, hy - 0.3, false)), P);
     out += line(path(symOpen(neckRun(nf + 1.0, [ns[0] + 0.8, ns[1] + 0.5])), true), P, { op: 0.8 });
@@ -345,8 +354,7 @@
   }
   function knit(ctx, l) {
     const it = l.it, P = paint(ctx, it, 'knit'), s = txt(it);
-    const hood = /hoodie|kapuze/.test(s), turtle = /rollkragen|turtleneck/.test(s), vneck = /v-ausschnitt|v-neck|v ausschnitt/.test(s);
-    const zip = !hood && /troyer|half-?zip|zipper/.test(s);
+    const hood = TYPE.hood(s), turtle = TYPE.roll(s), vneck = TYPE.vneck(s), zip = !hood && TYPE.halfzip(s);
     const g = geo(l.e, { drop: l.drop, ws: wsOf(it.fit) + 0.5 });
     const R = withTex(ctx, P, 'rib');
     const hb = 97.8, hy = 101.9;
@@ -416,7 +424,7 @@
   }
   function jacket(ctx, l) {
     const it = l.it, P = paint(ctx, it, 'jacket'), s = txt(it), e = l.e;
-    const type = /jeans|denim/.test(s) ? 'denim' : /bomber|blouson|college/.test(s) ? 'bomber' : /field|feld|safari|m-?65/.test(s) ? 'field' : /stepp|quilt/.test(s) ? 'quilt' : 'zip';
+    const type = TYPE.jacket(s);
     const hy = { denim: 97.4, bomber: 99.8, field: 106.4, quilt: 103.2, zip: 102.6 }[type];
     const hb = type === 'denim' ? 93.6 : type === 'bomber' ? 95.8 : 0;
     const g = geo(e, { drop: l.drop, ws: 0.4, fl: type === 'field' ? 0.8 : 0.3 });
@@ -455,7 +463,7 @@
   }
   function coat(ctx, it, e, hint) {
     const P = hint ? HINT : paint(ctx, it, 'coat'), s = txt(it);
-    const trench = /trench/.test(s);
+    const trench = TYPE.trench(s);
     const g = geo(e, { sb: 0.6, ws: 0.8, fl: 2.6 });
     const ns = [56.2 + e * 0.08, 36.2], hy = 138.6;
     const edge = [[54.2, 41.2], [54.9, 60], [56.3, 86], [58.0, 112], [59.6, hy]];
@@ -486,7 +494,7 @@
   }
   function winter(ctx, it, e, hint) {
     const P = hint ? HINT : paint(ctx, it, 'winter'), s = txt(it);
-    const puffer = /daunen|puffer|stepp/.test(s);
+    const puffer = TYPE.puffer(s);
     const hy = puffer ? 110.6 : 118.6;
     const g = geo(e, { drop: 0.8, ws: 1.2, fl: puffer ? 0.6 : 1.6 });
     const ns = [56.4 + e * 0.08, 36.4];
@@ -533,7 +541,7 @@
   };
   const pantsFit = it => { const x = String(it.fit || ''); return /slim/i.test(x) ? 'Slim' : /tapered/i.test(x) ? 'Tapered' : /relaxed|oversized|weit|wide/i.test(x) ? 'Relaxed' : 'Regular'; };
   function pants(ctx, it) {
-    const P = paint(ctx, it, 'bottom'), s = txt(it), jeans = it.cat === 'Jeans' || /jeans/.test(s);
+    const P = paint(ctx, it, 'bottom'), s = txt(it), jeans = TYPE.jeans(it, s);
     const F = PANTS[pantsFit(it)], wb = jeans ? 85.6 : 84.8;
     const o = F.o.map((p, i) => i === 0 ? [p[0], wb] : p), inn = F.i;
     const hO = o[o.length - 1], hI = inn[0], hem = S(hO, [(hO[0] + hI[0]) / 2, 190.6], hI);
@@ -553,7 +561,7 @@
       out += lines([S([53.8, 106.6], [56.2, 105.4], [58.8, 105.2])], P, { op: 0.35 }) + lines([S([54.2, 109.2], [56.4, 108.2], [58.6, 108.0])], P, { op: 0.3 });
     } else {
       out += lines([L([60.6, wb + 3.4], [66.6, 95.4])], P, { op: 0.75 });
-      if ((it.f || 0) >= 3 || /stoff|anzug|bundfalte/.test(s)) out += lines([S([59.8, 99.0], [60.1, 140], [60.2, 189.0])], P, { op: 0.5 });
+      if (TYPE.crease(it, s)) out += lines([S([59.8, 99.0], [60.1, 140], [60.2, 189.0])], P, { op: 0.5 });
     }
     out += lines([S([hI[0] + 0.8, 188.2], [(hO[0] + hI[0]) / 2, 189.0], [hO[0] - 0.8, 188.2])], P, { op: 0.4 });
     return { svg: out, hw: o[0][0] - CX };
@@ -561,8 +569,7 @@
 
   // ---------- Schuhe ----------
   function shoes(ctx, it) {
-    const P = paint(ctx, it, 'shoes', true), s = txt(it), c = it.cat || '';
-    const type = c === 'Sneaker' || /sneaker|turnschuh/.test(s) ? 'sneaker' : c === 'Loafer' || /loafer|mokassin/.test(s) ? 'loafer' : c === 'Stiefel' || /stiefel|boot/.test(s) ? 'boot' : 'derby';
+    const P = paint(ctx, it, 'shoes', true), type = TYPE.shoes(it, txt(it));
     const soleTop = type === 'sneaker' ? 191.4 : type === 'boot' ? 192.0 : 192.7;
     const soleC = type === 'sneaker' ? (lum(P.base) > 0.75 ? '#FBFAF7' : '#F1EEE8') : mix(P.base, '#000000', 0.55);
     let out = '';
@@ -639,10 +646,29 @@
     ctx.defs.push(`<clipPath id="${ctx.id}-bc">${r.join('')}</clipPath>`);
     return `<g clip-path="url(#${ctx.id}-bc)" style="--garment-line:transparent">${body()}</g>`;
   }
+  const labelOf = o => 'Figur mit ' + parts(o).map(p => p.it ? named(p.it) : capF(p.label) + ' (noch nicht erfasst)').join(', ');
+  // Cardigans und Jacken über einem anderen Teil zeigen das Foto, auf dem sie offen liegen
+  const picAs = (l, i) => ({ open: l.open || (i > 0 && (l.r === 'cardigan' || l.r === 'jacket')), i });
+  /* Dasselbe Outfit als Beschreibung für die Figur in 3D (2.37, src/3d/figur.js): je Teil Art, Weite, Farben und Foto, Lagen von innen
+     nach außen. Nur das, was man sieht: Zwei Teile mit gleichen Angaben ergeben dieselbe Figur */
+  function spec(o, opts) {
+    o = o || {}; const pic = (opts && opts.photo) || (() => null), L = layersOf(o), acc = (o.acc || []).filter(Boolean), find = r => acc.find(a => roleOf(a) === r), six = h => rgbToHex(hexToRgb(h)), ok = h => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(h || '');
+    const stoff = (it, r) => { const hex = six(ok(it.hex) ? it.hex : '#8C877F'), dark = lum(hex) < 0.32, pat = ['kariert', 'gestreift', 'gepunktet'].includes(it.pattern) ? it.pattern : ok(it.hex2) && /gerippt/i.test(it.texture || '') ? 'rippe' : null; return { hex, hex2: ok(it.hex2) ? six(it.hex2) : pat ? mix(hex, dark ? '#ffffff' : '#000000', dark ? 0.7 : 0.55) : null, pat, tex: texKey(it, r) || (/wildleder|velours|nubuk|suede/.test(txt(it)) ? 'wild' : r === 'jacket' && /leder(?!hose)/.test(txt(it)) ? 'leder' : null), print: !!it.print }; };
+    const mk = (slot, it, role, more) => Object.assign({ slot, id: it.id == null ? slot : String(it.id), role, stoff: stoff(it, role) }, more);
+    const typeOf = (it, r) => { const s = txt(it); return r === 'tee' ? (TYPE.long(s) ? 'lang' : '') : r === 'shirt' ? (it.cat === 'Business-Hemd' ? 'business' : '') : r === 'knit' ? (TYPE.hood(s) ? 'kapuze' : TYPE.vneck(s) ? 'v' : TYPE.roll(s) ? 'roll' : TYPE.halfzip(s) ? 'zip' : '') : r === 'jacket' ? TYPE.jacket(s) : r === 'coat' ? (TYPE.trench(s) ? 'trench' : '') : r === 'winter' ? (TYPE.puffer(s) ? 'daune' : 'parka') : ''; };
+    const WS = { overshirt: () => 0.3, knit: f => wsOf(f) + 0.5, cardigan: f => wsOf(f) + 0.4, blazer: f => (/slim/i.test(f || '') ? -0.7 : -0.3), jacket: () => 0.4, coat: () => 0.8, winter: () => 1.2 };
+    const out = { tops: L.map((l, i) => { const ph = pic(l.it, picAs(l, i)); return mk(l.slot, l.it, l.r, { type: typeOf(l.it, l.r), e: l.e, drop: l.r === 'shirt' ? l.drop * 0.5 : l.drop, ws: (WS[l.r] || wsOf)(l.it.fit), open: l.open, tucked: l.tucked, ph: ph ? { key: ph.key, kind: ph.kind } : null }); }) }, eLast = L.length ? L[L.length - 1].e : 0.6;
+    if (o.outer) { const r = roleOf(o.outer) === 'winter' ? 'winter' : 'coat'; out.outer = mk('outer', o.outer, r, { type: typeOf(o.outer, r), e: outerE(o.outer, eLast), ws: WS[r]() }); }
+    else if (o.outerHint) { const w = /winter/i.test(o.outerHint), it = { id: 'hint', label: o.outerHint }; out.outer = mk('outer', it, w ? 'winter' : 'coat', { type: typeOf(it, w ? 'winter' : 'coat'), e: hintE(w, eLast), ws: 0.8, ghost: true }); }
+    if (o.bottom) { const it = o.bottom, s = txt(it), ph = pic(it, {}), jeans = TYPE.jeans(it, s); out.bottom = mk('bottom', it, 'bottom', { type: jeans ? 'jeans' : it.cat === 'Stoffhose' && !/chino/.test(s) ? 'stoff' : 'chino', fit: pantsFit(it), falte: !jeans && TYPE.crease(it, s), kurz: TYPE.shorts(s), ph: ph ? { key: ph.key, kind: ph.kind } : null }); }
+    if (o.shoes) out.shoes = mk('shoes', o.shoes, 'shoes', { type: TYPE.shoes(o.shoes, txt(o.shoes)) });
+    for (const r of ['belt', 'watch', 'scarf', 'beanie', 'cap']) { const it = find(r); if (it && !(r === 'cap' && out.beanie) && !(r === 'belt' && !o.bottom)) out[r] = mk('acc', it, r); }
+    return out;
+  }
   function svg(o, opts) {
     o = o || {}; opts = opts || {};
     const ctx = newCtx(), layers = layersOf(o), pic = opts.photo || (() => null);
-    layers.forEach((l, i) => { l.ph = pic(l.it, { open: l.open || (i > 0 && (l.r === 'cardigan' || l.r === 'jacket')), i }); });
+    layers.forEach((l, i) => { l.ph = pic(l.it, picAs(l, i)); });
     const pb = o.bottom ? pic(o.bottom, {}) : null, pt = layers.filter(l => l.ph).map(l => l.ph.kind), anyPh = !!(pb || pt.length);
     const top = l => l.ph ? photoPart(l.ph) : drawTop(ctx, l);
     const acc = (o.acc || []).filter(Boolean), find = r => acc.find(a => roleOf(a) === r);
@@ -656,16 +682,16 @@
     layers.filter(l => !l.tucked).forEach(l => { s += wrap(l.slot, l.it, top(l)); });
     const eLast = layers.length ? layers[layers.length - 1].e : 0.6;
     if (o.outer) {
-      const r = roleOf(o.outer), e = Math.max((BASE_E[r] || 3.1) + fitAdj(o.outer.fit), eLast + (GAP[r] || 1));
+      const r = roleOf(o.outer), e = outerE(o.outer, eLast);
       s += wrap('outer', o.outer, r === 'winter' ? winter(ctx, o.outer, e) : coat(ctx, o.outer, e));
     } else if (o.outerHint) {
-      const w = /winter/i.test(o.outerHint), e = Math.max(w ? 4.2 : 3.1, eLast + 1);
+      const w = /winter/i.test(o.outerHint), e = hintE(w, eLast);
       s += `<g class="fig-part fig-hint" data-slot="outer"${opts.attr ? ' ' + opts.attr('outer', null) : ''}><title>${esc(capF(o.outerHint))}, noch nicht erfasst</title>${w ? winter(ctx, { label: o.outerHint }, e, true) : coat(ctx, { label: o.outerHint }, e, true)}</g>`;
     }
     const sc = find('scarf'); if (sc) s += wrap('acc', sc, scarf(ctx, sc));
     const hd = find('beanie') || find('cap'); if (hd) s += wrap('acc', hd, roleOf(hd) === 'beanie' ? beanie(ctx, hd) : cap(ctx, hd));
     const wt = find('watch'); if (wt) s += wrap('acc', wt, watch(ctx, wt));
-    const label = opts.label || 'Figur mit ' + parts(o).map(p => p.it ? named(p.it) : capF(p.label) + ' (noch nicht erfasst)').join(', ');
+    const label = opts.label || labelOf(o);
     return `<svg viewBox="${anyPh ? '13 4 74 193' : '0 0 100 200'}" class="fig${opts.cls ? ' ' + opts.cls : ''}" role="img" aria-label="${esc(label)}" focusable="false"><defs>${ctx.defs.join('')}</defs>${s}</svg>`;
   }
 
@@ -703,7 +729,7 @@
   }
   const MUSCLE_VIEWS = Object.fromEntries(Object.entries(MUS).map(([v, r]) => [v, r.map(x => x[0])]));
 
-  const api = { svg, parts, roleOf, named, mix, lum, muscles, MUSCLE_VIEWS };
+  const api = { svg, spec, parts, label: labelOf, roleOf, named, mix, lum, muscles, MUSCLE_VIEWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Figure = api;
 })(typeof window !== 'undefined' ? window : this);

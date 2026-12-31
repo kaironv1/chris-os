@@ -1665,6 +1665,15 @@ dialog .mob-strip { --po-g: var(--surface); }
 .figz-stage .fig { display: block; width: auto; max-width: 100%; height: 100%; overflow: visible; }
 .figz-stage .fig-part[data-a]:active { filter: brightness(1.15); }
 .figz-coat { position: absolute; right: -10px; bottom: 0; }
+.figz-3d { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; touch-action: none; cursor: grab; border-radius: 12px; }
+.figz-3d:active { cursor: grabbing; }
+.figz-stage.on .figz-3d { opacity: 1; pointer-events: auto; transition: opacity .35s; }
+.figz-stage.on .fig { visibility: hidden; }
+.figz-turn { position: absolute; left: -10px; bottom: 0; width: 44px; height: 44px; visibility: hidden; }
+.figz-turn svg { width: 24px; height: 24px; }
+.figz-stage.on .figz-turn { visibility: visible; }
+.figz-bar { position: absolute; left: 50%; bottom: 0; width: 120px; height: 3px; margin-left: -60px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.figz-bar i { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
 .figz-parts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .figz-parts .chip { min-height: 44px; border-radius: 22px; white-space: normal; text-align: left; line-height: 1.2; }
 .figz-foot { display: flex; flex-wrap: wrap; gap: 4px 8px; }

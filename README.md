@@ -4,6 +4,7 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 
 ## Stand
 
+- Version 2.37 (31.12.2026): Die große Figur zum Drehen: eine Schaufensterpuppe trägt das Outfit mit den eigenen Fotos, gerechnet auf dem Gerät. Siehe „Figur zum Drehen“ unten.
 - Version 2.36.1 (31.12.2026): Jede Erinnerung lässt sich auf der Nachricht abhaken („Eingenommen“ oder „Erledigt“), und Antippen führt zur passenden Zeile auf Heute. Siehe „Erinnerungen als Push“.
 - Version 2.36 (31.12.2026): Neue Startseite mit vollem Datum, ausführlichem Wetter für ein oder zwei Orte, kurzer Abfrage und den drei Trainings mit ihrem Programm; die Figur öffnet sich groß. Siehe „Startseite“ unten.
 - Version 2.35 (31.12.2026): Heute zeigt nur noch, was gerade dran ist, und alle Seiten sind ruhiger, siehe „Oberfläche“ unten. Medikamente und Arzttermine kommen als Nachricht, siehe „Erinnerungen als Push“.
@@ -29,7 +30,8 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 |---|---|
 | `src/parser.js` | Kleiderliste und Excel einlesen, Farben, Kategorien (`window.WardrobeParser`) |
 | `src/garments.js` | SVG-Silhouetten der Teile (`window.Garments`) |
-| `src/figure.js` | Ankleide-Figur: `Figure.svg(outfit, { attr, label, cls })`, `Figure.parts`, `Figure.named` |
+| `src/figure.js` | Ankleide-Figur: `Figure.svg(outfit, { attr, label, cls })`, `Figure.parts`, `Figure.named`; `Figure.spec` beschreibt dasselbe Outfit für die Figur in 3D |
+| `src/3d/` | Figur zum Drehen (siehe unten), wird zu einer eigenen Datei `figur3d.js`, die erst beim Öffnen der großen Figur lädt |
 | `src/engine.js` | Datum, Wetter, Outfit-Logik (Kombinationen, Bewertung, Teile-Tausch), Training, Pflege (`window.Engine`) |
 | `src/env.js` | Wetter, Pollen und Luft je Tag: Belastungsstufen (Pollen nach MeteoSchweiz, Europäischer Luftqualitätsindex), Tageswerte aus Stundenwerten, was abgefragt wird (`need`), Adressen, Einflüsse für die Muster (`tests`), Überblick (`summary`) (`window.Env`) |
 | `src/weather.js` | Wetter für Heute: Abfrage, jetzt gemessen oder aus der Stundenvorhersage, Tageswerte mit Regenzeiten, Wind, Sonne, Texte; Ortssuche (`search`) (`window.Weather`) |
@@ -60,7 +62,7 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 | `tools/` | `make_site.py` stellt die Web-Seite zusammen, `icons.js` erzeugt die Icons |
 | `tests/` | Playwright-Tests, Node-Tests, erfundene Testdaten in `tests/fixtures/`, `serve_web.py` liefert den Web-Build mit den Vercel-Headern aus |
 | `dev/figur-vorschau/` | Vorschau der Figur mit Beispiel-Teilen |
-| `dev/figur-3d/` | Muster der drehbaren 3D-Figur, noch nicht Teil der App (siehe unten) |
+| `dev/figur-3d/` | Werkbank für die Figur in 3D: erfundene Outfits und Fotos nebeneinander als Bild |
 
 ## Bauen
 
@@ -104,6 +106,8 @@ python3 tests/v215.py        # Alle Dialoge bei 360 px, eigene Lebensmittel bear
 python3 tests/v214.py        # Ein Jahr erfundener Daten: Datenmenge, Zeit je Seite, kein seitliches Herausragen bei 360 px, Training-Verlauf mit Dehnen; Speicherzeile, Hinweis ab 85 %, Hinweis bei Speicherfehler mit Backup
 python3 tests/v234.py        # Erinnerungen als Push: einschalten, Testnachricht, Text und Abhaken im Service Worker, ändern, Fehler, ausschalten
 python3 tests/v235.py        # Punkte zum Abhaken morgens und abends, Bereiche aus und ein, alle Seiten zu und offen bei 360 px, Wörter je Seite, PC; Medikamente und Termine als Nachricht im Web-Build (einzelne Teile mit Namen, z. B. `python3 tests/v235.py abends`)
+python3 tests/v237.py        # Figur zum Drehen: drehen, vergrößern, antippen, Speicher, Fotos, Web-Version ohne Netz, ohne WebGL, PC
+node tests/figur3d_test.js   # Figur in 3D ohne Browser: jede Art von Teil, Lagen übereinander, Fotos, mehrere Worker (rund 2 Minuten)
 python3 tests/v236.py        # Startseite: Datum, Wetter an ein und zwei Orten, Ortssuche, kurze Abfrage, Symptome, drei Trainings, große Figur mit Fotos und Details, abends, PC
 node tests/push_test.js      # Erinnerungen: Zeiten, Texte, Plan, Medikamente, Termine; Server mit nachgestellten Diensten (anmelden, pünktlich klingeln, fremde Geräte, Ausfälle)
 node tests/food_test.js      # Lebensmitteltabelle (Energie plausibel), Texterkennung, Summen, Faktoren, Verläufe, seit 2.14 kein Alkohol aus Tippfehlern oder Wortteilen, seit 2.15 auch nicht aus Adjektiven („helles Brötchen“) oder Alkoholfreiem
@@ -115,7 +119,6 @@ node tests/health_test.js    # Tageszeiten: Einträge, Tagessumme, schlichte For
 node tests/vault_test.js     # Verschlüsselter Raum: Schlüssel, Verpacken, Lesen und Schreiben, Import und Export, Matrix, Motive, Klang-Check
 python3 tests/dichte.py       # kein Test: misst Wörter, Tippflächen und Kästen auf dem ersten Bildschirm und die Höhe jeder Seite
 python3 dev/figur-vorschau/build_preview.py && python3 dev/figur-vorschau/tests/test_preview.py
-python3 dev/figur-3d/build.py && python3 dev/figur-3d/tests/test_seite.py   # Muster der 3D-Figur: laden, drehen, vergrößern, antippen, ohne Worker, ohne WebGL
 ```
 
 Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build über `tests/serve_web.py` mit den Headern aus `vercel.json` aus; Playwrights `wait_for_function` scheitert dort an der CSP (kein `unsafe-eval`), deshalb wartet der Test per `evaluate`. Zum Ausprobieren im Browser: `python3 tests/serve_web.py`, dann http://localhost:8766/ öffnen.
@@ -173,15 +176,19 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 - Große Figur (`figZoom` in `src/ui-figure.js`): `dialog.figz`. Ein Teil antippen öffnet seine Fotos und Details, bei Teilen aus der Liste eine Lese-Ansicht mit „Bearbeiten“.
 - Sperre: `#lock` ist ein `<dialog>` mit `showModal()`, damit sie auch über offenen Fenstern liegt und sich entsperren lässt.
 
-## Muster der 3D-Figur (`dev/figur-3d/`)
+## Figur zum Drehen (2.37, `src/3d/`)
 
-Ein erfundenes Outfit als drehbare Figur, ohne fremde Bibliothek und ohne Netz. `python3 dev/figur-3d/build.py` baut `dist/figur-3d.html` (eine Datei, nicht veröffentlicht). Maße wie in `src/figure.js`: 185 cm, eine Einheit ist ein Zentimeter.
+Ohne fremde Bibliothek, ohne Dienst, ohne Netz. Maße wie in `src/figure.js`: 185 cm, eine Einheit ist ein Zentimeter, Höhen über dem Boden (dort von oben: 194 − y).
 
 - `form.js` (`Form3D`): Körper und Schnitte als Felder (Abstand zur Oberfläche), daraus Netze (`surface`, `relax`), Schneiden entlang einer Kante oder Naht (`cut`), vorgezeichnete Falten (`crease`), kleine Stoffsimulation (`drape`: Fäden, Biegung, Schwerkraft, Anstoßen an Körper und Lage darunter).
-- `schnitt.js` (`Schnitt3D`): Oberkörper, Ärmel, Hose, Schuh, Hand; `cloth` macht aus einem Netz eine Stoffbahn mit Dicke und runder Kante, `sheet` die Nahtkarte (Abstand zur Steppnaht, Rillen), `follow` setzt Taschen und Knöpfe auf den gefalteten Stoff.
-- `bild.js` (`Bild3D`): Zeichner mit WebGL 2: Licht, weicher Schatten, Webstrukturen, Verdeckung je Punkt (`occlude`), `pick` für das Teil unter dem Finger. Gezeichnet wird nur bei Bewegung.
-- `muster.js` (`Muster3D`): das Outfit; `steps` baut in Schritten, damit eine Seite den Fortschritt zeigen kann, auch in einem Worker.
-- `seite.html`, `seite.js`: ziehen dreht mit Auslaufen, zwei Finger vergrößern und schieben, antippen nennt das Teil, drei Ansichten, Pfeiltasten.
+- `schnitt.js` (`Schnitt3D`): Stoffbahn mit Dicke und runder Kante (`cloth`), Nahtkarte (`sheet`), Taschen und Knöpfe auf gefaltetem Stoff (`follow`), Sohle, Hand.
+- `foto.js` (`Foto3D`): liest einen Freisteller (`read`: Kanten je Seite und Zeile), nimmt das Licht heraus (`light`), findet Rapport und ruhige Stelle (`weave`) und bemalt den Stoff (`paint`): vorn und Ärmel das Foto, Rücken, Seiten und Kragen derselbe Stoff. Ohne Foto Karo, Streifen, Punkte, Rippe (`pattern`).
+- `oben.js`, `unten.js`, `dazu.js`: Baukasten für alle Arten. `ART` nennt je Rolle Saum, Ärmel, Ausschnitt, Kragen, Taschen, Stoff. Der Halsausschnitt ist eine Linie (`rimOf`), auf der Loch, Bündchen und Kragen sitzen.
+- `figur.js` (`Figur3D`): macht aus `Figure.spec` Lagen (`plan`), unabhängige Aufträge (`jobs`) und das fertige Paket (`finish`). **`FASSUNG` hochzählen, sobald sich etwas Sichtbares ändert** (auch an den Stoffkacheln `tile`), sonst zeigt die App gemerkte Figuren im alten Schnitt.
+- `bild.js` (`Bild3D`): Zeichner mit WebGL 2: Licht, weicher Schatten, Webstrukturen, Verdeckung je Punkt, `pick` für das Teil unter dem Finger. Gezeichnet wird nur bei Bewegung.
+- `buehne.js` (`Buehne3D`): verteilt die Aufträge auf bis zu drei Worker (dieselbe Datei), merkt sich die letzten fünf Figuren (IndexedDB `chrisos-figur`, je 2 bis 7 MB, Stoffkacheln einmal für alle, nicht im Backup, gelöscht mit den Fotos) und bedient Finger, Maus und Tasten. Ohne Worker rechnet die Seite selbst, ohne WebGL 2 bleibt die flache Figur.
+- Einbau in `src/ui-figure.js` (`f3Show`, `f3End`, `f3Forget`). `figur3d.js` steht im Service Worker unter `SHELL` und ist damit offline da. Im Test-Build und in der PC-Datei steckt der Code als Text in der Seite (`#figur3d-js`).
+- Ansehen beim Ändern: `python3 dev/figur-3d/werkbank.py bild.png sakko foto-offen --winkel -25,155`. Outfits in `outfits.py`, erfundene Fotos in `foto.py`. Echte Fotos kommen nie ins Repository.
 
 ## Fotografierter Kleiderschrank (2.27)
 - Unter Outfit: Looks, Kleiderschrank, Einkauf. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Oberfläche in `src/ui-closet.js`.

@@ -1,21 +1,9 @@
-/* Chris OS, Figur in 3D: Schnitte (Schnitt3D). Macht aus einem Outfit fertige Netze für die Zeichnung (bild.js).
-   Jedes Teil: { slot, mat, pos, nrm, uv (cm im Stoff), at (Platz in der Nahtkarte), ex (Verdeckung, Falte, Abrieb, innen), idx }. */
+/* Chris OS, Figur in 3D: Werkzeuge der Schneiderei (Schnitt3D). Stoffbahnen mit Dicke und runder Kante, Nahtkarte, aufgesetzte Teile.
+   Jedes fertige Teil: { slot, mat, pos, nrm, uv (cm im Stoff), at (Platz in Naht- und Farbkarte), ex (Verdeckung, Falte, Abrieb, innen), idx }. */
 (function (root) {
   'use strict';
   const F = root.Form3D, { clamp, mix, sstep, smin, smax, loft, seg, noise3 } = F;
   const TAU = Math.PI * 2;
-
-  // ---------- Schnitte: [Höhe, Mitte x, Mitte z, halbe Breite, halbe Tiefe] ----------
-  const TEE = loft([[84, 0, -0.6, 17.7, 13.0], [93, 0, -0.6, 17.6, 12.9], [100, 0, -0.5, 17.4, 12.7], [113, 0, 0, 16.9, 12.2], [128, 0, 0.1, 17.1, 12.6], [135, 0, 0, 17.6, 12.9], [140, 0, -0.2, 18.0, 12.4], [145, 0, -0.8, 18.3, 11.3], [148.9, 0, -1.4, 17.6, 9.5], [151.2, 0, -1.7, 15.6, 8.1], [153.1, 0, -1.9, 12.8, 7.4], [154.9, 0, -1.9, 9.9, 7.1], [156.4, 0, -1.7, 8.2, 6.9], [157.6, 0, -1.5, 7.4, 6.8], [158.4, 0, -1.3, 7.1, 6.7]], 2.3);
-  const OVER = loft([[82, 0, -0.5, 20.0, 14.8], [88, 0, -0.5, 19.8, 14.7], [100, 0, -0.4, 19.2, 14.3], [113, 0, 0.1, 18.7, 13.9], [128, 0, 0.1, 18.8, 14.2], [135, 0, 0, 19.2, 14.3], [140, 0, -0.3, 19.7, 14.0], [145, 0, -0.9, 19.9, 12.9], [149, 0, -1.5, 19.2, 11.0], [151.6, 0, -1.8, 17.2, 9.6], [153.6, 0, -2.0, 14.2, 8.9], [155.5, 0, -2.0, 11.2, 8.6], [157.2, 0, -1.9, 9.4, 8.3], [158.6, 0, -1.7, 8.6, 8.1]], 2.3);
-  const OVERARM = loft([[84, 32.8, 5.7, 3.7, 4.3], [89, 31.9, 4.9, 3.85, 4.45], [94, 31.0, 4.1, 4.5, 5.0], [100, 29.7, 3.1, 5.0, 5.5], [108, 27.8, 1.6, 5.5, 6.0], [116, 25.9, 0.2, 5.7, 6.2], [124, 24.3, -0.5, 6.0, 6.7], [132, 22.7, -0.9, 6.4, 7.4], [139, 21.4, -1.1, 6.6, 7.8], [144, 20.4, -1.2, 6.6, 7.5], [147.5, 19.4, -1.4, 5.7, 6.6], [150, 18.4, -1.6, 3.9, 5.0], [151.4, 17.7, -1.7, 1.6, 2.6]]);
-  const HIPS = loft([[82, 0, -0.7, 16.6, 11.4], [88, 0, -0.9, 17.7, 12.7], [94, 0, -1.1, 17.8, 13.0], [100, 0, -0.8, 17.3, 12.3], [109, 0, 0, 15.9, 11.0]], 2.3);
-  const JLEG = loft([[-2, 10.3, -0.9, 5.2, 7.4], [5, 10.3, -0.9, 5.2, 7.3], [22, 10.2, -0.9, 5.4, 7.0], [38, 10.1, -0.7, 5.9, 7.1], [53, 10.0, 0.3, 5.9, 7.1], [66, 9.9, 0.4, 6.8, 8.1], [77, 9.7, 0.1, 7.8, 9.5], [84, 9.3, -0.3, 8.5, 10.7], [91, 8.8, -0.7, 8.8, 11.9]]);
-
-  const neckHole = (a, b, cz) => (x, y, z) => { const u = x / a, w = (z - cz) / b, k = Math.sqrt(u * u + w * w), g = Math.sqrt(u * u / (a * a) + w * w / (b * b)); return g < 1e-5 ? -a : k * (k - 1) / g; };
-  const teeF = (x, y, z) => TEE(x, y, z);
-  const overF = (x, y, z) => { const ax = Math.abs(x), a = OVER(x, y, z), b = OVERARM(ax, y, z); return y > 112 ? smin(a, b, 2.6 * sstep(112, 126, y) + 0.01) : Math.min(a, b); };
-  const jeansF = (x, y, z) => { const b = JLEG(Math.abs(x), y, z); return y > 78 ? smin(HIPS(x, y, z), b, 2.6) : Math.min(b, HIPS(x, y, z)); };
 
   // ---------- Schuh: eigene Achse von der Ferse (−8) zur Spitze (21,6) ----------
   const TOE = 9 * Math.PI / 180, CT = Math.cos(TOE), ST = Math.sin(TOE), FX = 10.4, FZ = 0.5;
@@ -59,36 +47,38 @@
 
   // ---------- Fertige Teile ----------
   const mesh = (slot, mat) => ({ slot, mat, pos: [], nrm: [], uv: [], at: [], ex: [], idx: [] });
-  const ident = () => [0, 0, 0, 0];
   // Stoffbahn: Außenseite, auf Wunsch Innenseite, Kanten mit Dicke. uvOf(tag, x, y, z) → [u, v, Karte x, Karte y]
   function cloth(out, m, rest, uvOf, o) {
     o = o || {};
-    const P = m.P, N = F.normals(m), n = P.length / 3, th = o.thick || 0.3, M = new Map(), cav = o.flat ? new Float64Array(n) : cavity(m, N, o.seams), IN = new Map();
-    const base = () => out.pos.length / 3;
+    const P = m.P, N = F.normals(m), n = P.length / 3, th = o.thick || 0.3, M = new Int32Array(n * 8).fill(-1), cav = o.flat ? new Float64Array(n) : cavity(m, N, o.seams), IN = o.inside ? new Int32Array(n * 8).fill(-1) : null, { pos, nrm, uv, at, ex, idx } = out;
     const vert = (v, tag, s, off) => {
-      const map = s > 0 ? M : IN, key = v * 64 + tag; let q = map.get(key); if (q != null) return q; q = base();
-      const k = v * 3, w = uvOf(tag, rest[k], rest[k + 1], rest[k + 2]), d = off || 0;
-      out.pos.push(P[k] + N[k] * d, P[k + 1] + N[k + 1] * d, P[k + 2] + N[k + 2] * d); out.nrm.push(s * N[k], s * N[k + 1], s * N[k + 2]); out.uv.push(w[0], w[1]); out.at.push(w[2], w[3]); out.ex.push(1, s * cav[v], o.wear ? o.wear(rest[k], rest[k + 1], rest[k + 2]) : 0, s > 0 ? 0 : 1); map.set(key, q); return q;
+      const map = s > 0 ? M : IN, key = v * 8 + tag; let q = map[key]; if (q >= 0) return q; q = pos.length / 3;
+      const k = v * 3, w = uvOf(tag, rest[k], rest[k + 1], rest[k + 2]);
+      pos.push(P[k] + N[k] * off, P[k + 1] + N[k + 1] * off, P[k + 2] + N[k + 2] * off); nrm.push(s * N[k], s * N[k + 1], s * N[k + 2]); uv.push(w[0], w[1]); at.push(w[2], w[3]); ex.push(1, s * cav[v], o.wear ? o.wear(rest[k], rest[k + 1], rest[k + 2]) : 0, s > 0 ? 0 : 1); return (map[key] = q);
     };
-    const E = new Map(), lift = o.lift || 0;
-    for (let i = 0; i < m.T.length; i += 3) {
-      const g = m.tag ? m.tag[i / 3] : 0, t = [m.T[i], m.T[i + 1], m.T[i + 2]];
-      out.idx.push(...t.map(v => vert(v, g, 1, lift)));
-      if (o.inside) { const r = t.map(v => vert(v, g, -1, lift - th)); out.idx.push(r[0], r[2], r[1]); }
-      for (let c = 0; c < 3; c++) { const a = t[c], b = t[(c + 1) % 3], k = a < b ? a * 4194304 + b : b * 4194304 + a; if (E.has(k)) E.set(k, null); else E.set(k, [a, b, g, t[(c + 2) % 3]]); }
+    const lift = o.lift || 0, T = m.T;
+    for (let i = 0; i < T.length; i += 3) {
+      const g = m.tag ? m.tag[i / 3] : 0; idx.push(vert(T[i], g, 1, lift), vert(T[i + 1], g, 1, lift), vert(T[i + 2], g, 1, lift));
+      if (IN) idx.push(vert(T[i], g, -1, lift - th), vert(T[i + 2], g, -1, lift - th), vert(T[i + 1], g, -1, lift - th));
     }
-    // Kante: außen, Rundung, innen
-    const edge = new Map(), O = new Float64Array(n * 3);
-    for (const e of E.values()) if (e) { const [a, b, , c] = e, ax = P[b * 3] - P[a * 3], ay = P[b * 3 + 1] - P[a * 3 + 1], az = P[b * 3 + 2] - P[a * 3 + 2]; let x = ay * N[a * 3 + 2] - az * N[a * 3 + 1], y = az * N[a * 3] - ax * N[a * 3 + 2], z = ax * N[a * 3 + 1] - ay * N[a * 3]; const cx = P[c * 3] - P[a * 3], cy = P[c * 3 + 1] - P[a * 3 + 1], cz = P[c * 3 + 2] - P[a * 3 + 2]; if (x * cx + y * cy + z * cz > 0) { x = -x; y = -y; z = -z; } for (const v of [a, b]) { O[v * 3] += x; O[v * 3 + 1] += y; O[v * 3 + 2] += z; } }
-    const ring = (v, tag) => {
-      const key = v * 64 + tag; let r = edge.get(key); if (r) return r; const k = v * 3, l = Math.hypot(O[k], O[k + 1], O[k + 2]) || 1, w = uvOf(tag, rest[k], rest[k + 1], rest[k + 2]), q = base(), ex = o.wear ? o.wear(rest[k], rest[k + 1], rest[k + 2]) : 0;
+    // Kante: außen, Rundung, innen. Randkanten haben nur ein Dreieck
+    const { edges, opp } = F.nbrs(m), O = new Float64Array(n * 3), rims = []; let own = null;
+    for (let e = 0; e < edges.length / 2; e++) if (opp[e * 2 + 1] < 0) rims.push(e);
+    if (m.tag && rims.length) { own = new Map(); const mark = new Uint8Array(n); for (const e of rims) mark[edges[e * 2]] = mark[edges[e * 2 + 1]] = 1; for (let i = 0; i < T.length; i += 3) for (let c = 0; c < 3; c++) { const a = T[i + c], b = T[i + (c + 1) % 3]; if (mark[a] && mark[b]) own.set(Math.min(a, b) * 4194304 + Math.max(a, b), m.tag[i / 3]); } }
+    const list = rims.map(e => { let a = edges[e * 2], b = edges[e * 2 + 1]; const c = opp[e * 2], g = own ? own.get(a * 4194304 + b) : 0; return [a, b, c, g]; });
+    for (const r of list) {
+      const [a, b, c] = r, ax = P[b * 3] - P[a * 3], ay = P[b * 3 + 1] - P[a * 3 + 1], az = P[b * 3 + 2] - P[a * 3 + 2]; let x = ay * N[a * 3 + 2] - az * N[a * 3 + 1], y = az * N[a * 3] - ax * N[a * 3 + 2], z = ax * N[a * 3 + 1] - ay * N[a * 3];
+      const cx = P[c * 3] - P[a * 3], cy = P[c * 3 + 1] - P[a * 3 + 1], cz = P[c * 3 + 2] - P[a * 3 + 2]; if (x * cx + y * cy + z * cz > 0) { x = -x; y = -y; z = -z; r[0] = b; r[1] = a; } for (const v of [a, b]) { O[v * 3] += x; O[v * 3 + 1] += y; O[v * 3 + 2] += z; }
+    }
+    const edge = new Map(), ring = (v, tag) => {
+      const key = v * 8 + tag; let q = edge.get(key); if (q != null) return q; const k = v * 3, l = Math.hypot(O[k], O[k + 1], O[k + 2]) || 1, w = uvOf(tag, rest[k], rest[k + 1], rest[k + 2]), e0 = o.wear ? o.wear(rest[k], rest[k + 1], rest[k + 2]) : 0; q = pos.length / 3;
       for (const [d, e, a, b] of [[0, 0, 1, 0], [-0.18, 0.36, 0.72, 0.69], [-0.5, 0.5, 0, 1], [-0.82, 0.36, -0.72, 0.69], [-1, 0, -1, 0]]) {
-        for (let c = 0; c < 3; c++) out.pos.push(P[k + c] + N[k + c] * (d * th + lift) + O[k + c] / l * e * th); for (let c = 0; c < 3; c++) out.nrm.push(N[k + c] * a + O[k + c] / l * b);
-        out.uv.push(w[0], w[1]); out.at.push(w[2], w[3]); out.ex.push(1, -0.2, ex + (o.edgeWear || 0), 0);
+        for (let c = 0; c < 3; c++) pos.push(P[k + c] + N[k + c] * (d * th + lift) + O[k + c] / l * e * th); for (let c = 0; c < 3; c++) nrm.push(N[k + c] * a + O[k + c] / l * b);
+        uv.push(w[0], w[1]); at.push(w[2], w[3]); ex.push(1, -0.2, e0 + (o.edgeWear || 0), 0);
       }
       edge.set(key, q); return q;
     };
-    for (const e of E.values()) if (e) { const a = ring(e[0], e[2]), b = ring(e[1], e[2]); for (let i = 0; i < 4; i++) out.idx.push(b + i, a + i, a + i + 1, b + i, a + i + 1, b + i + 1); }
+    for (const [a0, b0, , g] of list) { const a = ring(a0, g), b = ring(b0, g); for (let i = 0; i < 4; i++) idx.push(b + i, a + i, a + i + 1, b + i, a + i + 1, b + i + 1); }
     return out;
   }
   // Falten: positiv im Tal, negativ auf dem Kamm (Bogen gegen die Nachbarn), leicht geglättet
@@ -119,18 +109,17 @@
   // Bogenlänge um eine Ellipse, von der Mitte vorn (Winkel 0) aus
   function arc(a, b) { const n = 180, T = [0]; let px = 0, pz = b; for (let i = 1; i <= n; i++) { const w = Math.PI * i / n, x = a * Math.sin(w), z = b * Math.cos(w); T.push(T[i - 1] + Math.hypot(x - px, z - pz)); px = x; pz = z; } return w => { const s = w < 0 ? -1 : 1, q = Math.min(Math.abs(w) / Math.PI * n, n - 1e-6), i = q | 0; return s * (T[i] + (T[i + 1] - T[i]) * (q - i)); }; }
 
-  // Nahtkarte: vier Spalten zu 54 cm (vorn, hinten, Ärmel oder Beine), 9,48 Punkte je cm
-  const PX = 512 / 54, MW = 2048, MH = 1024;
-  const mapAt = (col, u, v, v0) => [(col * 512 + 256 + u * PX) / MW, (v - v0) * PX / MH];
-  function sheet() {
-    const D = new Uint8Array(MW * MH * 4); for (let i = 0; i < D.length; i += 4) { D[i] = 255; D[i + 1] = 0; D[i + 2] = 128; D[i + 3] = 128; }
-    const S = { D, v0: 0 };
-    // Punkte rund um eine Linie besuchen: fn(Index, Abstand in cm)
+  // Naht- und Farbkarte: vier Spalten zu 54 cm (vorn, hinten, Ärmel oder Beine), 9,48 Punkte je cm quer; hoch reicht sie über H cm ab v0
+  const MW = 2048, MH = 1024, CW = 512;
+  function sheet(v0, H, WU) {
+    WU = WU || 54; const PX = CW / WU, um = WU / 2 - 0.2, PY = MH / (H || 108), D = new Uint8Array(MW * MH * 4); for (let i = 0; i < D.length; i += 4) { D[i] = 255; D[i + 2] = 128; D[i + 3] = 128; }
+    const S = { D, v0, H: H || 108, PX, PY, MW, MH, CW, X: (u, col) => (col || 0) * CW + CW / 2 + u * PX }; S.at = (col, u, v) => [S.X(clamp(u, -um, um), col) / MW, (v - v0) * PY / MH];
+    // Punkte rund um eine Linie besuchen: fn(Index, Abstand in cm, eher quer)
     const along = (col, pts, reach, fn) => {
       for (let s = 0; s < pts.length - 1; s++) {
-        const a = pts[s], b = pts[s + 1], ax = col * 512 + 256 + a[0] * PX, ay = (a[1] - S.v0) * PX, bx = col * 512 + 256 + b[0] * PX, by = (b[1] - S.v0) * PX, R = reach * PX + 1, l = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
-        const x0 = Math.max(col * 512, Math.floor(Math.min(ax, bx) - R)), x1 = Math.min(col * 512 + 511, Math.ceil(Math.max(ax, bx) + R)), y0 = Math.max(0, Math.floor(Math.min(ay, by) - R)), y1 = Math.min(MH - 1, Math.ceil(Math.max(ay, by) + R));
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = clamp(((x + 0.5 - ax) * (bx - ax) + (y + 0.5 - ay) * (by - ay)) / l, 0, 1), d = Math.hypot(x + 0.5 - ax - (bx - ax) * t, y + 0.5 - ay - (by - ay) * t) / PX; if (d <= reach) fn((y * MW + x) * 4, d, Math.abs(bx - ax) > Math.abs(by - ay)); }
+        const a = pts[s], b = pts[s + 1], ax = S.X(a[0], col), ay = (a[1] - v0) * PY, bx = S.X(b[0], col), by = (b[1] - v0) * PY, ex = (bx - ax) / PX, ey = (by - ay) / PY, l = ex * ex + ey * ey || 1;
+        const x0 = Math.max(col * CW, Math.floor(Math.min(ax, bx) - reach * PX - 1)), x1 = Math.min(col * CW + CW - 1, Math.ceil(Math.max(ax, bx) + reach * PX + 1)), y0 = Math.max(0, Math.floor(Math.min(ay, by) - reach * PY - 1)), y1 = Math.min(MH - 1, Math.ceil(Math.max(ay, by) + reach * PY + 1)), flat = Math.abs(ex) > Math.abs(ey);
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = (x + 0.5 - ax) / PX, py = (y + 0.5 - ay) / PY, t = clamp((px * ex + py * ey) / l, 0, 1), d = Math.hypot(px - ex * t, py - ey * t); if (d <= reach) fn((y * MW + x) * 4, d, flat); }
       }
     };
     // Steppnaht: Abstand (0 bis 0,64 cm) in Rot, Laufrichtung in Grün
@@ -139,9 +128,11 @@
     S.groove = (col, pts, w, k) => along(col, pts, w * 2.2, (i, d) => { D[i + 2] = clamp(Math.min(D[i + 2], 128 - k * Math.exp(-(d / w) * (d / w)) * 127), 0, 255); });
     // Fläche anheben oder tönen
     S.fill = (col, poly, dh, dt) => {
-      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const Q = poly.map(p => [col * 512 + 256 + p[0] * PX, (p[1] - S.v0) * PX]); for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-      for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(MH - 1, y1); y++) for (let x = Math.max(col * 512, Math.floor(x0)); x <= Math.min(col * 512 + 511, x1); x++) { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y + 0.5) !== (Q[j][1] > y + 0.5) && x + 0.5 < (Q[j][0] - Q[i][0]) * (y + 0.5 - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; if (c) { const i = (y * MW + x) * 4; D[i + 2] = clamp(D[i + 2] + dh, 0, 255); D[i + 3] = clamp(D[i + 3] + dt, 0, 255); } }
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const Q = poly.map(p => [S.X(p[0], col), (p[1] - v0) * PY]); for (const p of Q) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(MH - 1, y1); y++) for (let x = Math.max(col * CW, Math.floor(x0)); x <= Math.min(col * CW + CW - 1, x1); x++) { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > y + 0.5) !== (Q[j][1] > y + 0.5) && x + 0.5 < (Q[j][0] - Q[i][0]) * (y + 0.5 - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; if (c) { const i = (y * MW + x) * 4; D[i + 2] = clamp(D[i + 2] + dh, 0, 255); D[i + 3] = clamp(D[i + 3] + dt, 0, 255); } }
     };
+    // Grenzen einer Bahn je Zeile, aus den Punkten des fertigen Netzes: put(v, |u|), dann [unten, oben]
+    S.bounds = () => { const lo = new Float32Array(MH).fill(NaN), hi = new Float32Array(MH).fill(NaN); return { lo, hi, put(v, u) { const j = Math.round((v - v0) * PY - 0.5), r = Math.ceil(PY * 0.7); for (let i = Math.max(0, j - r); i <= Math.min(MH - 1, j + r); i++) { if (!(lo[i] <= u)) lo[i] = u; if (!(hi[i] >= u)) hi[i] = u; } } }; };
     return S;
   }
 
@@ -185,5 +176,5 @@
     for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < K; j++) { const p = b + i * K + j, q = b + i * K + (j + 1) % K; out.idx.push(p, q, p + K, q, q + K, p + K); }
   }
 
-  root.Schnitt3D = { TAU, TEE, OVER, OVERARM, HIPS, JLEG, teeF, overF, jeansF, shoeF, shoeHit, soleF, upperF, sole, follow, soleW, soleC, upH, SOLE, toFoot, fromFoot, HAND, neckHole, mesh, ident, cloth, cavity, seam, trim, sub, grid, arc, mapAt, sheet, disc, tube, PX, MW, MH };
+  root.Schnitt3D = { TAU, shoeF, shoeHit, soleF, upperF, sole, follow, soleW, soleC, upH, SOLE, toFoot, fromFoot, HAND, mesh, cloth, cavity, seam, trim, sub, grid, arc, sheet, disc, tube, MW, MH };
 })(typeof window !== 'undefined' ? window : globalThis);

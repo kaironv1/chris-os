@@ -18,6 +18,8 @@ seed_file = pathlib.Path(argv[argv.index('--seed') + 1]) if '--seed' in argv els
 MARK = '/*@@UI_HEALTH@@*/'
 NAMES = ['parser.js', 'garments.js', 'figure.js', 'engine.js', 'closet.js', 'food.js', 'env.js', 'weather.js', 'health.js', 'exp.js', 'trip.js', 'gym.js', 'mob.js', 'pose.js', 'hr.js', 'ghealth.js', 'remind.js', 'vault.js', 'app.js']
 APP = (root / 'src' / 'app.js').read_text(encoding='utf-8')
+# Figur in 3D (2.37): eine eigene Datei, die erst beim Öffnen der großen Figur lädt und auch als Worker läuft
+FIGUR3D = ['form', 'schnitt', 'foto', 'bild', 'oben', 'unten', 'dazu', 'figur', 'buehne']
 VERSION = re.search(r"const VERSION = '([^']+)'", APP).group(1)
 FONT = base64.b64encode((root / 'fonts/package/files/archivo-latin-wdth-normal.woff2').read_bytes()).decode()
 CSS = (root / 'src' / 'styles.css').read_text(encoding='utf-8')
@@ -52,11 +54,17 @@ def minify(code, loader):
     return r.stdout.decode('utf-8').strip()
 
 
-def page(js, css, seed=None, head='', pre=''):
-    for s in js:
+def figur3d():
+    return '\n'.join((root / 'src' / '3d' / (n + '.js')).read_text(encoding='utf-8') for n in FIGUR3D)
+
+
+def page(js, css, seed=None, head='', pre='', figur=None):
+    for s in js + ([figur] if figur else []):
         assert '</script' not in s.lower()
     scripts = '\n'.join('<script>\n' + s + '\n</script>' for s in js)
     seed_tag = f'<script id="seed" type="application/json">{seed}</script>\n' if seed is not None else ''
+    if figur:  # nur Text, läuft erst auf Wunsch
+        seed_tag += '<script id="figur3d-js" type="text/plain">\n' + figur + '\n</script>\n'
     return f"""<!doctype html>
 <html lang="de">
 <head>
@@ -87,15 +95,15 @@ js = sources()
 seed_txt = seed_file.read_text(encoding='utf-8')
 import json
 seed_txt = json.dumps(json.loads(seed_txt), ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
-test_js, test_css = (js, CSS) if '--min' not in argv else ([minify(s, 'js') for s in js], minify(CSS, 'css'))
+test_js, test_css, test_3d = (js, CSS, figur3d()) if '--min' not in argv else ([minify(s, 'js') for s in js], minify(CSS, 'css'), minify(figur3d(), 'js'))
 fav = f'<link rel="icon" href="{FAVICON}">\n'
 out = dist / 'haltung.html'
-out.write_text(page(test_js, test_css, seed=seed_txt, head=fav), encoding='utf-8')
+out.write_text(page(test_js, test_css, seed=seed_txt, head=fav, figur=test_3d), encoding='utf-8')
 print(out, round(out.stat().st_size / 1024), 'KB', '(Test, Startdaten: ' + seed_file.name + (', bereinigt' if '--min' in argv else '') + ')')
 
 # 2. PC-Version ohne Startdaten
 pc = dist / 'chris-os.html'
-pc.write_text(page(js, CSS, head=fav), encoding='utf-8')
+pc.write_text(page(js, CSS, head=fav, figur=figur3d()), encoding='utf-8')
 print(pc, round(pc.stat().st_size / 1024), 'KB', '(PC, ohne Startdaten)')
 
 # 3. Web-Version (PWA)
@@ -111,6 +119,7 @@ if '--no-web' not in argv:
             assert code.count('/*@@REMIND@@*/') == 1, 'marker missing in sw.js'
             code = code.replace('/*@@REMIND@@*/', (root / 'src' / 'remind.js').read_text(encoding='utf-8'))
         f.write_text(minify(code, 'js') + '\n', encoding='utf-8')
+    (stage / 'pwa' / 'figur3d.js').write_text(minify(figur3d(), 'js') + '\n', encoding='utf-8')
     head = ('<meta name="robots" content="noindex, nofollow">\n'
             '<link rel="manifest" href="manifest.webmanifest">\n'
             '<link rel="icon" href="icons/icon.svg" type="image/svg+xml">\n'
