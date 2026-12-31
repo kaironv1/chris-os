@@ -1,11 +1,11 @@
-"""Version 2.34. Erinnerungen als Push im Web-Build bei 360 px: Karte auf Heute nur am Handy, Einschalten mit Schlüssel vom
+"""Version 2.34. Erinnerungen als Push im Web-Build bei 360 px: Zeile auf Heute nur am Handy, Einschalten mit Schlüssel vom
 Gerät, Anmeldung beim Server und Testnachricht; der Server erfährt nur Adresse, Zeitzone und Uhrzeiten. Der Service Worker setzt
 den Text zusammen, nennt fällige Pflege, „Erledigt“ hakt ab, auch wenn die App zu ist. Zeiten und Texte ändern, löschen,
 Rückgängig; die Pflege folgt der Uhrzeit. Fehler werden erklärt. Ausschalten, entzogene Erlaubnis und Zurücksetzen melden ab.
 Der Tipp auf das Pausenende führt weiter ins Training. Hell, dunkel, ohne Konsolenfehler. Server-Logik: tests/push_test.js."""
 import asyncio, datetime, functools, http.server, json, pathlib, sys, threading
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, fixture, env_routes
+from run import async_playwright, fixture, env_routes, UNFOLD
 from serve_web import Handler, rules
 from v225 import OVER
 
@@ -15,6 +15,7 @@ PORT, W = 8798, 360
 ORG = f'http://localhost:{PORT}'
 D = 'window.HaltungDebug'
 PHONE = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
+CARD = '[data-row="push"]'  # die Zeile auf Heute, bis 2.34 eine Karte
 CALLS, ANSWER = [], {'status': 200, 'body': {'ok': True, 'n': 2}}
 
 
@@ -53,7 +54,7 @@ class Phone:
         if perm:
             await self.ctx.grant_permissions(['notifications'], origin=ORG)
         async def wx(r): await r.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(fixture(4.5, 60)))
-        await self.ctx.route('https://api.open-meteo.com/**', wx); await env_routes(self.ctx); await self.ctx.add_init_script(STUB)
+        await self.ctx.route('https://api.open-meteo.com/**', wx); await env_routes(self.ctx); await self.ctx.add_init_script(STUB); await self.ctx.add_init_script(UNFOLD)
         self.errs, self.regs = [], {}
         self.pg = await self.page()
         await self.pg.goto(ORG + '/'); await self.pg.wait_for_selector('#welcome')
@@ -118,16 +119,16 @@ async def go(ph, h, sel):
 async def karte(b, dark):
     tag = '-dunkel' if dark else ''
     ph = await Phone(b).open(dark=dark); pg = ph.pg
-    card = await pg.inner_text('.rm-card'); assert '6:00\nVitamin D und Kreatin' in card and '21:00\nMagnesium' in card and 'Pflege, wenn etwas ansteht' in card, card
+    card = ' '.join((await pg.inner_text(CARD)).split()); assert all(x in card for x in ('Erinnerungen aufs Handy', '6:00 Vitamin D und Kreatin', '21:00 Magnesium', '6:00 Pflege, wenn etwas ansteht', '21:00 Arzttermine vom nächsten Tag', 'Medikamente zu ihrer Uhrzeit')), card
     await ph.fits('Heute mit Karte'); await ph.shot('heute' + tag)
     assert not CALLS, 'ohne Einschalten erfährt der Server nichts'
-    await ph.on('.rm-card [data-a="rm.on"]'); await pg.wait_for_selector('.rm-card', state='detached')
+    await ph.on(CARD + ' [data-a="rm.on"]'); await pg.wait_for_selector(CARD, state='detached')
     c = CALLS[0]; assert [x['a'] for x in CALLS] == ['set', 'test'] and set(c) == {'a', 'key', 'k', 'e', 'tz', 'times'} and c['times'] == ['06:00', '21:00'] and set(c['k']) == {'x', 'y', 'd'} and len(c['key']) >= 32, c
     allc = json.dumps(CALLS); assert not any(w in allc for w in ('Vitamin', 'Magnesium', 'Bart', 'Pflege', 'grooming')), 'nur Adresse, Zeitzone und Uhrzeiten'
     n = await ph.shown(); assert n[0][:2] == ['rm-test', 'Erinnerungen kommen an'] and n[0][2].startswith('Die nächste kommt '), n
     plan = await ph.kv('plan'); assert [x['text'] for x in plan['list']] == ['Vitamin D und Kreatin', 'Magnesium'] and plan['care']['tasks'] and set(plan['care']['tasks'][0]) == {'id', 'n', 'd', 'e', 'w'}, plan
     assert await pg.evaluate(f"{D}.state.remind.key") == c['key'], 'der Schlüssel wandert mit dem Backup, damit ein zweites Gerät dazu darf'
-    await go(ph, '#/einstellungen', '#rm-panel'); t = await pg.inner_text('#rm-panel'); assert 'An. Die nächste kommt' in t and 'Test senden' in t, t
+    await go(ph, '#/einstellungen', '#rm-panel'); t = await pg.inner_text('#rm-panel'); assert t.startswith('Die nächste kommt') and 'Test senden' in t and await pg.inner_text('[data-fold="set-remind"] .fold-state') == 'an', t
     await ph.fits('Einstellungen'); await pg.locator('#rm-panel').screenshot(path=str(SHOTS / ('panel' + tag + '.png')))
     await pg.click('#rm-panel [data-a="rm.edit"]'); await ph.fits('Dialog'); assert await pg.evaluate("new Set([...document.querySelectorAll('#dlg .sheet-foot .btn')].map(e => e.offsetTop)).size") == 1, 'Knöpfe in einer Zeile'; await ph.shot('dialog' + tag); await pg.keyboard.press('Escape')
     about = await pg.inner_text('[data-a="about.tap"]'); assert 'Version 2.' in about and 'Zuletzt neu: ' in about and 'Davor' not in about and len(about) < 420, 'nur noch die letzte Neuerung'
@@ -149,15 +150,15 @@ async def zustellen(b):
     ph = await Phone(b).open(prep="S.grooming.tasks.forEach(x => { S.grooming.last[x.id] = t; }); S.grooming.last.bart = E.addDays(t, -3); S.grooming.last.naegel = E.addDays(t, -9)"); pg = ph.pg
     await go(ph, '#/einstellungen', '#rm-panel'); await ph.on()
     await ph.state(NOW + "S.remind.list[0].t = hm; S.remind.care.t = hm; S.remind.list[1].t = hm === '00:00' ? '00:01' : '00:00'")
-    await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await go(ph, '#/pflege', '.care-cols'); await pg.click('[data-a="care.done"][data-id="peeling"]')
+    await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await go(ph, '#/pflege', '[data-a="care.done"]'); await pg.click('[data-a="care.done"][data-id="peeling"]')
     async def ready(): p = await ph.kv('plan'); return p['care']['t'] != '06:00' and p
     await until(ready, 'Plan gespeichert')
     L = await ph.push(2); care = next(x for x in L if x[0] == 'rm-care'); assert care[1] == 'Heute pflegen' and care[2] == 'Fingernägel kürzen und feilen und Bart auf 3-Tage-Länge trimmen' and care[3] == ['Alles erledigt'], L
     assert next(x for x in L if x[0] == 'rm-morgens')[1:] == ['Vitamin D und Kreatin', '', []], L
     assert await ph.push(0, neu=False) == [], 'jede Zeit klingelt einmal, auch wenn die Nachricht doppelt kommt oder die Erinnerung eben verschoben wurde'
     # Tipp auf die Nachricht öffnet Pflege; „Erledigt“ hakt ab, ohne die Seite zu wechseln
-    await ph.push(2); await go(ph, '#/heute', '.today-grid'); await ph.click('rm-care'); await until(lambda: pg.evaluate("location.hash === '#/pflege'"), 'Pflege geöffnet')
-    await ph.push(2); await go(ph, '#/heute', '.today-grid'); await ph.click('rm-care', 'done')
+    await ph.push(2); await go(ph, '#/heute', '.day-list'); await ph.click('rm-care'); await until(lambda: pg.evaluate("location.hash === '#/pflege'"), 'Pflege geöffnet')
+    await ph.push(2); await go(ph, '#/heute', '.day-list'); await ph.click('rm-care', 'done')
     await until(lambda: pg.evaluate(f"(() => {{ const S = {D}.state, t = {D}.E.today(); return S.grooming.last.bart === t && S.grooming.last.naegel === t; }})()"), 'abgehakt')
     assert '2 Pflege-Punkte erledigt' in await pg.inner_text('#toast') and await pg.evaluate('location.hash') == '#/heute' and await ph.kv('inbox') is None
     assert [x[0] for x in await ph.push(1)] == ['rm-morgens'], 'nichts mehr fällig'
@@ -207,21 +208,21 @@ async def fehler(b):
     await pg.evaluate('window.__noPush = 1; localStorage.removeItem("__sub")'); await pg.click('#rm-panel [data-a="rm.on"]'); await until(lambda: pg.evaluate("/keine Zustelladresse/.test((document.querySelector('#rm-panel .rm-err') || {}).textContent || '')"), 'keine Adresse')
     await pg.evaluate('window.__noPush = 0'); ANSWER.update(status=200, body={'ok': True}); await ph.on(); assert await pg.locator('#rm-panel .rm-err').count() == 0
     # Testnachricht bleibt aus: angemeldet, aber mit Hinweis; auf Heute als Meldung, weil die Karte dann schon weg ist
-    await pg.evaluate("localStorage.removeItem('chrisos.push')"); await go(ph, '#/heute', '.rm-card'); await pg.evaluate("(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => o(f, ms === 20000 ? 300 : ms, ...a); })()")
-    await pg.click('.rm-card [data-a="rm.on"]'); await until(lambda: pg.evaluate("/Testnachricht ist noch nicht da/.test(document.getElementById('toast').textContent)"), 'Hinweis auf fehlende Testnachricht'); assert await pg.locator('.rm-card').count() == 0
+    await pg.evaluate("localStorage.removeItem('chrisos.push')"); await go(ph, '#/heute', CARD); await pg.evaluate("(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => o(f, ms === 20000 ? 300 : ms, ...a); })()")
+    await pg.click(CARD + ' [data-a="rm.on"]'); await until(lambda: pg.evaluate("/Testnachricht ist noch nicht da/.test(document.getElementById('toast').textContent)"), 'Hinweis auf fehlende Testnachricht'); assert await pg.locator(CARD).count() == 0
     await go(ph, '#/einstellungen', '#rm-panel'); assert 'Testnachricht ist noch nicht da' in await err(); await ph.fits('Hinweis')
     # Ausschalten meldet ab und fragt auf Heute nicht wieder
     CALLS.clear(); await pg.click('#rm-panel [data-a="rm.off"]'); await until(lambda: pg.evaluate("/sind aus/.test(document.getElementById('toast').textContent)"), 'aus'); assert [c['a'] for c in CALLS] == ['off'] and await pg.evaluate("localStorage.getItem('__sub')") is None
-    await go(ph, '#/heute', '.today-grid'); assert await pg.locator('.rm-card').count() == 0
+    await go(ph, '#/heute', '.day-list'); assert await pg.locator(CARD).count() == 0
     # Erlaubnis entzogen: Die App merkt es beim nächsten Start und bietet es wieder an
-    await ph.state("delete S.meta.dismissed.push"); await go(ph, '#/einstellungen', '#rm-panel'); await ph.on(); await ph.ctx.clear_permissions(); await pg.evaluate("location.hash = '#/heute'"); await pg.reload(); await pg.wait_for_selector('.rm-card')
+    await ph.state("delete S.meta.dismissed.push"); await go(ph, '#/einstellungen', '#rm-panel'); await ph.on(); await ph.ctx.clear_permissions(); await pg.evaluate("location.hash = '#/heute'"); await pg.reload(); await pg.wait_for_selector(CARD)
     await ph.ctx.grant_permissions(['notifications'], origin=ORG); await go(ph, '#/einstellungen', '#rm-panel'); await ph.on()
     # Alles zurücksetzen: abgemeldet, nichts bleibt liegen
     CALLS.clear(); await pg.click('[data-a="reset"]'); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('#welcome'); assert CALLS[0]['a'] == 'off' and await pg.evaluate("localStorage.getItem('chrisos.push')") is None and not await ph.kv('plan')
     await ph.done()
     # Gesperrt am Handy: Hilfe statt stummem Knopf. Am PC fragt Heute nicht
-    ph = await Phone(b).open(perm=False); pg = ph.pg; await pg.click('.rm-card [data-a="rm.on"]'); await until(lambda: pg.evaluate("/sind für Chris OS gesperrt/.test((document.querySelector('.rm-card') || {}).textContent || '')"), 'gesperrt'); assert not CALLS; await ph.fits('gesperrt'); await ph.done()
-    ph = await Phone(b).open(ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', phone=False); assert await ph.pg.locator('.rm-card').count() == 0; await go(ph, '#/einstellungen', '#rm-panel [data-a="rm.on"]'); await ph.done()
+    ph = await Phone(b).open(perm=False); pg = ph.pg; await pg.click(CARD + ' [data-a="rm.on"]'); await until(lambda: pg.evaluate("/sind für Chris OS gesperrt/.test((document.querySelector('[data-row=push]') || {}).textContent || '')"), 'gesperrt'); assert not CALLS; await ph.fits('gesperrt'); await ph.done()
+    ph = await Phone(b).open(ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', phone=False); assert await ph.pg.locator(CARD).count() == 0; await go(ph, '#/einstellungen', '#rm-panel [data-a="rm.on"]'); await ph.done()
 
 
 async def main():

@@ -54,7 +54,7 @@ OVER = r"""((W) => {
 })"""
 
 STEPS = [
-    ('#/training', 'ex.edit'), ('#/training', 'run.open'), ('#/training', 'routine.open'), ('#/training/fortschritt', 'weight.open'),
+    ('#/training', 'ex.edit'), ('#/training', 'run.open'), ('#/training/zuhause', 'routine.open'), ('#/training/fortschritt', 'weight.open'),
     ('#/training/ernaehrung', 'nf.edit'), ('#/training/ernaehrung', 'nf.newFood'), ('#/training/ernaehrung', 'nf.editFood'),
     ('#/training/ernaehrung', 'nf.mealSave'), ('#/training/ernaehrung', 'protein.edit'),
     ('#/outfit', 'o.choose'), ('#/outfit/reisen', 'trip.new'), ('#/outfit/reisen', 'trip.edit'),
@@ -113,7 +113,7 @@ async def dialogs(p):
     sub = [('Reise-Detail', await pg.evaluate(OVER, W))]
     add = await pg.locator('#trip-add').bounding_box()
     assert add and add['width'] > 120, add
-    await pg.evaluate("location.hash = '#/training'"); await pg.wait_for_timeout(300)
+    await pg.evaluate("location.hash = '#/training/zuhause'"); await pg.wait_for_timeout(300)
     await pg.locator('[data-a="pl.preset"]').first.click(); await pg.wait_for_timeout(400)
     sub.append(('Dehnen-Player', await pg.evaluate(OVER, W)))
     await pg.locator('[data-a="pl.stop"]').first.click(); await pg.wait_for_timeout(300)

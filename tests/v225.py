@@ -93,8 +93,8 @@ ANSWER = ('Gern. **Drei Ideen** für deinen Plan, dazu ein Wochenplan. Ein Wort 
 
 async def outfit_part(p, dark=False):
     b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True, dark=dark)
-    await pg.goto(URL + '#/outfit'); await pg.wait_for_selector('.fig-wrap')
-    await pg.evaluate(BRANDS); await pg.reload(); await pg.wait_for_selector('.fig-wrap')
+    await pg.goto(URL + '#/outfit'); await pg.wait_for_selector('.fig-stage')
+    await pg.evaluate(BRANDS); await pg.reload(); await pg.wait_for_selector('.fig-stage')
     metas = await pg.eval_on_selector_all('.fig-meta', 'els => els.map(e => e.textContent)')
     assert any('Abercrombieundfitchoriginalsherren' in m for m in metas) or any('Maison Margiela' in m for m in metas), metas
     await fits(pg, 'Figur mit langen Marken' + (' dunkel' if dark else ''))
@@ -105,7 +105,7 @@ async def outfit_part(p, dark=False):
         await pg.click('[data-a="o.view"][data-v="figur"]'); await pg.wait_for_timeout(150)
         await pg.goto(URL + '#/outfit/schrank'); await pg.wait_for_timeout(300)
         await fits(pg, 'Kleiderschrank mit langen Marken')
-        await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.fold-head'); await pg.wait_for_timeout(200)
+        await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.day-list'); await pg.wait_for_timeout(200)
         await fits(pg, 'Heute mit langen Marken')
     assert not real_errors(errs), errs
     await b.close()

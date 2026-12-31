@@ -91,7 +91,7 @@ async def run_all(HTTP_URL):
         for w, h, mobile, dark in ((390, 844, True, False), (1440, 900, False, True)):
             b, ctx, pg, errs = await setup(p, w, h, mobile=mobile, dark=dark)
             await pg.clock.install(time=AT)
-            await pg.goto(URL if mobile else HTTP_URL); await pg.wait_for_selector('.fold-head')
+            await pg.goto(URL if mobile else HTTP_URL); await pg.wait_for_selector('.day-list')
             # 1. Nichts zu sehen: kein Reiter, kein Wort
             for hsh in ('#/heute', '#/einstellungen', '#/gesundheit', '#/outfit'):
                 await pg.evaluate(f"location.hash = '{hsh}'"); await pg.wait_for_timeout(250)
@@ -207,7 +207,7 @@ async def run_all(HTTP_URL):
             # 9. Schließen, Seitenwechsel, falsche Passphrase, wieder öffnen
             await pg.click('button[data-a="vt.lock"]'); await pg.wait_for_timeout(250)
             assert 'Resonanzraum' not in await pg.evaluate("document.body.innerText") and 'Über diese App' in await pg.evaluate("document.body.innerText"), 'Schließen führt zurück zu den Einstellungen, ohne Spur'
-            await pg.evaluate("location.hash = '#/heute'"); await pg.wait_for_selector('.fold-head')
+            await pg.evaluate("location.hash = '#/heute'"); await pg.wait_for_selector('.day-list')
             assert 'Resonanzraum' not in await pg.evaluate("document.body.innerText")
             await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_timeout(250)
             assert await pg.locator('#vt-unlock').count() == 0 and 'Über diese App' in await pg.evaluate("document.body.innerText")

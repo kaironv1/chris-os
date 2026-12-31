@@ -8,7 +8,7 @@ Verspannung. Web-Build: Aufwärmen im Training öffnet ohne Fingerabdruck, der C
 Konsolenfehler."""
 import asyncio, datetime, json, pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup
+from run import async_playwright, setup, pick_plan
 from serve_web import serve
 from v232 import D, H, W, at, change, clock, fits, fresh, go, run, said, st
 import v232
@@ -17,6 +17,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path('/tmp/v233'); v232.SHOTS = SHOTS
 shot = v232.shot
 CLEAR = "S.health.exps = []; S.training.routineLog = []; S.training.sessions = []"
+
+
+DEHN = '[data-row="stretch"]'  # die Zeile „Dehnen“ auf Heute, bis 2.34 eine Karte
 
 
 async def tap(pg, sel, wait=50):
@@ -32,11 +35,11 @@ async def answer(pg, vals):
 async def karte(p):
     """Die Abendkarte fragt nach dem Check; „Später“ gilt zwei Wochen, auch rückgängig; nicht bei Schonung."""
     b, pg, errs = await fresh(p, at(21), prep=CLEAR)
-    t = await pg.inner_text('.mob-card .mob-ask'); assert 'Wo bist du wirklich eng?' in t and 'Check, 4 Minuten' in t, t; await fits(pg, 'Karte mit Frage'); await pg.locator('.mob-card').screenshot(path=str(SHOTS / 'karte.png'))
-    await tap(pg, '.mob-ask [data-a="chk.later"]'); assert await pg.locator('.mob-ask').count() == 0 and await pg.locator('.mob-card').count() == 1 and 'In zwei Wochen' in await pg.inner_text('#toast')
+    t = await pg.inner_text('.mob-ask'); assert 'Wo bist du wirklich eng?' in t and 'Check, 4 Minuten' in t, t; await fits(pg, 'Karte mit Frage'); await pg.locator(DEHN).screenshot(path=str(SHOTS / 'karte.png'))
+    await tap(pg, '.mob-ask [data-a="chk.later"]'); assert await pg.locator('.mob-ask').count() == 0 and await pg.locator(DEHN).count() == 1 and 'In zwei Wochen' in await pg.inner_text('#toast')
     await tap(pg, '#toast [data-a="toast.undo"]'); assert await pg.locator('.mob-ask').count() == 1; await tap(pg, '.mob-ask [data-a="chk.later"]')
     for tag, da in ((12, 0), (13, 1)):
-        await pg.clock.set_system_time(at(21, 0, 30) if tag == 0 else at(21, 0, 30).replace(year=2027, month=1, day=tag)); await pg.evaluate(f'{D}.render()'); assert await pg.locator('.mob-card').count() == 1 and await pg.locator('.mob-ask').count() == da, tag
+        await pg.clock.set_system_time(at(21, 0, 30) if tag == 0 else at(21, 0, 30).replace(year=2027, month=1, day=tag)); await pg.evaluate(f'{D}.render()'); assert await pg.locator(DEHN).count() == 1 and await pg.locator('.mob-ask').count() == da, tag
     await change(pg, "S.health.days[t] = { sym: { fieber: 2, glieder: 2, husten: 2 } }"); assert await pg.locator('.mob-ask').count() == 0, 'bei Schonung keine Frage'
     await change(pg, 'delete S.health.days[t]'); await tap(pg, '.mob-ask a'); await pg.wait_for_selector('.chk-intro')
     assert not errs, errs; await b.close()
@@ -78,13 +81,13 @@ async def check(p, dark):
     t = await pg.inner_text('.chk-res'); assert 'links eng' in t and 'Brustwirbelsäule und Hüftbeuger' in t and 'bis zum 10.2.' in t and 'nicht geprüft' in t and '..' not in t and '%' not in t and 'Punkte' not in t, t
     await fits(pg, 'Ergebnis'); await shot(pg, 'ergebnis' + tag, True)
     # Danach überall: Kasten, Zonen mit Tabelle, Schwerpunkte, Abendkarte mit Begründung und ohne Frage
-    await tap(pg, '[data-a="chk.done"]'); await pg.wait_for_selector('#mob-check'); t = await pg.inner_text('#mob-check'); assert 'Eng: Brustwirbelsäule links und Gesäß rechts.' in t and 'Frei: Beinrückseite.' in t and 'zuletzt 30.12.' in t and 'Der nächste lohnt sich ab dem 10.2.' in t, t
+    await tap(pg, '[data-a="chk.done"]'); await pg.wait_for_selector('#mob-check'); t = await pg.inner_text('#mob-check'); assert 'Eng: Brustwirbelsäule links und Gesäß rechts.' in t and 'Frei: Beinrückseite.' in t and await pg.inner_text('[data-fold="mob-check"] .fold-state') == 'zuletzt 30.12.' and 'Der nächste lohnt sich ab dem 10.2.' in t, t
     t = await pg.inner_text('#mob-zones'); assert 'Beim Check links eng, rechts etwas eng' in t and 'Beim Check deine engsten Stellen, die dein Krafttraining noch nicht versorgt.' in t, t
     await tap(pg, '#mob-zones .table-view summary'); assert await pg.locator('#mob-zones thead th').all_inner_texts() == ['Zone', 'Links', 'Rechts', 'Kraftsätze', 'Check'] and 'eng' in await pg.inner_text('#mob-zones tbody tr >> nth=0'); await fits(pg, 'Zonen mit Check'); await pg.locator('#mob-zones').screenshot(path=str(SHOTS / f'zonen{tag}.png'))
     await tap(pg, '[data-a="mob.focus"]'); assert 'Beim Check links eng, rechts etwas eng' in await pg.inner_text('.zn-pick'); await fits(pg, 'Schwerpunkte mit Check'); await pg.keyboard.press('Escape')
-    await go(pg, '#/heute', '.mob-card'); t = await pg.inner_text('.mob-card'); assert 'Brustwirbelsäule und Hüftbeuger' in t and 'Beim Check am 30.12. waren beide nicht ganz frei, und dein Krafttraining bringt sie kaum in die Länge.' in t and 'Wo bist du' not in t, t; await fits(pg, 'Karte nach dem Check'); await shot(pg, 'heute' + tag)
+    await go(pg, '#/heute', DEHN); t = await pg.inner_text(DEHN); assert 'Brustwirbelsäule und Hüftbeuger' in t and 'Beim Check am 30.12. waren beide nicht ganz frei, und dein Krafttraining bringt sie kaum in die Länge.' in t and 'Wo bist du' not in t, t; await fits(pg, 'Karte nach dem Check'); await shot(pg, 'heute' + tag)
     # „Ergebnis ansehen“ zeigt es wieder; Weggehen schließt es; „Jetzt dehnen“ startet
-    await go(pg, '#/training/zuhause', '#mob-check'); await tap(pg, '[data-a="chk.show"]'); await pg.wait_for_selector('.chk-res'); await go(pg, '#/heute', '.mob-card'); await go(pg, '#/training/check', '.chk-intro'); assert await pg.locator('[data-a="chk.show"]').count() == 1
+    await go(pg, '#/training/zuhause', '#mob-check'); await tap(pg, '[data-a="chk.show"]'); await pg.wait_for_selector('.chk-res'); await go(pg, '#/heute', DEHN); await go(pg, '#/training/check', '.chk-intro'); assert await pg.locator('[data-a="chk.show"]').count() == 1
     await tap(pg, '[data-a="chk.show"]'); await tap(pg, '.chk-res [data-a="mob.quick"]'); await pg.wait_for_selector('.pl-time'); assert (await st(pg, '.mob.active'))['zones'][:2] in (['bws', 'hueft'], ['hueft', 'bws'])
     assert not errs, errs; await b.close()
 
@@ -121,11 +124,10 @@ async def wieder(p):
 async def aufwaermen(p, dark):
     """Passend zum Plan, mit Figur und Timer, im Gym stumm; zurück im Training ist abgehakt, was gemacht wurde; der leichte Satz."""
     b, pg, errs = await fresh(p, at(17), dark=dark, hash='#/training', prep=CLEAR); tag = '-dunkel' if dark else ''
-    A = await pg.locator('.warm-plan').count(); assert A >= 2 and await pg.locator('.warm-plan[open]').count() == 1; await fits(pg, 'Aufwärmen auf der Plan-Seite')
-    for i in range(A):
-        if not await pg.locator('.warm-plan').nth(i).get_attribute('open') is not None:
-            await pg.locator('.warm-plan summary').nth(i).click()
-    await pg.wait_for_timeout(50); L = [x.replace('\u00ad', '') for x in await pg.locator('.warm-plan .mob-strip').all_inner_texts()]; assert len(set(L)) == len(L), 'jeder Plan sein eigenes'; await fits(pg, 'alle Pläne offen'); await pg.locator('.warm-plans').screenshot(path=str(SHOTS / f'plaene{tag}.png'))
+    L = []
+    for k in ('B', 'A'):  # jeder Plan bekommt sein eigenes Aufwärmen
+        await pick_plan(pg, k); await tap(pg, f'[data-a="session.start"][data-plan="{k}"]'); await pg.wait_for_selector('.warm-box'); L.append((await pg.inner_text('.warm-list')).replace('\u00ad', '')); await change(pg, 'S.training.active = null'); await go(pg, '#/training', '.plan-card')
+    assert L[0] != L[1], 'jeder Plan sein eigenes'
     await tap(pg, '[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.warm-box'); a = await st(pg, '.training.active'); n = len(a['wu']); assert 4 <= n <= 7 and a['wuFor'] and await pg.locator('.warm-list li').count() == n
     t = await pg.inner_text('.warm-box'); assert '4 Minuten' in t and 'Passend zu heute: ' in t and 'Kniebeuge ohne Gewicht' in t, t; await fits(pg, 'Aufwärmen im Training'); await shot(pg, 'training' + tag)
     # Bild antippen zeigt die Bewegung, ohne „Nur diese“
@@ -134,7 +136,7 @@ async def aufwaermen(p, dark):
     await tap(pg, '.warm-list .check >> nth=0'); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); m = await st(pg, '.mob.active'); assert m['art'] == 'warm' and [i['wi'] for i in m['items']] == list(range(1, n)); assert await pg.get_attribute('[data-a="mob.voice"]', 'aria-pressed') == 'false'
     await run(pg, 14); assert await pg.inner_text('[data-pl-word]') == 'Langsam wiederholen' and not await said(pg) and await pg.locator('[data-a="pl.log"]').count() == 0; await fits(pg, 'Aufwärmen mit Timer'); await shot(pg, 'timer' + tag)
     # Weggehen und fortsetzen; beenden hakt nur ab, was lief
-    await go(pg, '#/training/session', '.warm-box'); assert 'Aufwärmen fortsetzen' in await pg.inner_text('.warm-box') and await pg.locator('.mob-card').count() == 0; await tap(pg, '.warm-box a.btn'); await pg.wait_for_selector('.pl-time'); await tap(pg, '.pl-main'); await run(pg, 20); await tap(pg, '[data-a="pl.stop"]'); await pg.wait_for_selector('.warm-box')
+    await go(pg, '#/training/session', '.warm-box'); assert 'Aufwärmen fortsetzen' in await pg.inner_text('.warm-box') and await pg.locator(DEHN).count() == 0; await tap(pg, '.warm-box a.btn'); await pg.wait_for_selector('.pl-time'); await tap(pg, '.pl-main'); await run(pg, 20); await tap(pg, '[data-a="pl.stop"]'); await pg.wait_for_selector('.warm-box')
     a = await st(pg, '.training.active'); assert a['warm'] == {'0': 1, '1': 1} and await st(pg, '.mob.active') is None and not await st(pg, '.training.routineLog'), a['warm']; assert f'2 von {n}' in await pg.inner_text('.warm-box')
     await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time')
     for _ in range(400):
@@ -153,6 +155,7 @@ async def randfaelle(p):
     """Wenig Zeit, ohne Plan, zu Hause mit Ansage, altes Training ohne Liste, Zwickt, Verwerfen, angefangenes Dehnen, enge Wade."""
     b, pg, errs = await fresh(p, at(17), hash='#/training', prep=CLEAR)
     keep = json.dumps(await st(pg)); back = f"Object.keys(S).forEach(k => delete S[k]); Object.assign(S, {keep})"
+    await pick_plan(pg, 'A')
     if await pg.locator('[data-a="time.set"][data-v="45"]').count():
         await tap(pg, '[data-a="time.set"][data-v="45"]')
     await tap(pg, '[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.warm-box'); a = await st(pg, '.training.active')
@@ -161,21 +164,23 @@ async def randfaelle(p):
     # Zwickt: Übung raus, die anderen bleiben richtig zugeordnet
     await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); await run(pg, 13); await tap(pg, '[data-a="mob.ouch"]'); await run(pg, 45); await tap(pg, '[data-a="pl.stop"]'); await pg.wait_for_selector('.warm-box'); w = (await st(pg, '.training.active'))['warm']; assert '0' not in w and '1' in w, w
     # Verwerfen mitten im Aufwärmen räumt den Timer weg
-    await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); await go(pg, '#/training/session', '.warm-box'); await change(pg, back); await go(pg, '#/training', '.warm-plans')
-    await tap(pg, '[data-a="session.start"][data-plan="A"]'); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); await go(pg, '#/training/session', '.warm-box'); await tap(pg, '.session-head button[data-a="session.finish"]'); await pg.click('#dlg .btn:has-text("Verwerfen")'); await pg.wait_for_timeout(80); assert await st(pg, '.mob.active') is None and await st(pg, '.training.active') is None
+    await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); await go(pg, '#/training/session', '.warm-box'); await change(pg, back); await go(pg, '#/training', '.plan-card')
+    await pick_plan(pg, 'A'); await tap(pg, '[data-a="session.start"][data-plan="A"]'); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); await go(pg, '#/training/session', '.warm-box'); await tap(pg, '.session-head button[data-a="session.finish"]'); await pg.click('#dlg .btn:has-text("Verwerfen")'); await pg.wait_for_timeout(80); assert await st(pg, '.mob.active') is None and await st(pg, '.training.active') is None
     # Ohne Plan: von allem etwas
-    await go(pg, '#/training', '[data-a="free.start"]'); await tap(pg, '[data-a="free.start"]'); await pg.wait_for_timeout(150); await pg.keyboard.press('Escape'); await go(pg, '#/training/session', '.warm-box'); assert 'Für den ganzen Körper' in await pg.inner_text('.warm-box'); await fits(pg, 'ohne Plan'); await change(pg, back)
+    await go(pg, '#/training', '.plan-card')
+    if not await pg.locator('[data-a="free.start"]').count(): await tap(pg, '.hero-acts [data-k="pick"]')
+    await tap(pg, '[data-a="free.start"]'); await pg.wait_for_timeout(150); await pg.keyboard.press('Escape'); await go(pg, '#/training/session', '.warm-box'); assert 'Für den ganzen Körper' in await pg.inner_text('.warm-box'); await fits(pg, 'ohne Plan'); await change(pg, back)
     # Zu Hause spricht die Ansage
-    await go(pg, '#/training/zuhause', '#mob-build'); await tap(pg, 'button:has-text("Heimtraining starten")'); await pg.wait_for_selector('.warm-box'); await said(pg); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); assert await pg.get_attribute('[data-a="mob.voice"]', 'aria-pressed') == 'true' and await said(pg); await change(pg, back)
+    await go(pg, '#/training/zuhause', '#mob-build'); await tap(pg, '[data-a="home.start"]'); await pg.wait_for_selector('.warm-box'); await said(pg); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); assert await pg.get_attribute('[data-a="mob.voice"]', 'aria-pressed') == 'true' and await said(pg); await change(pg, back)
     # Ein Training von vor 2.33 bekommt die neue Liste, alte Haken gelten nicht dafür
     await change(pg, "S.training.active = { id: 'alt', plan: 'A', name: 'Ganzkörper A', date: t, start: Date.now() - 60000, warm: { 0: 1, 3: 1 }, entries: S.training.plans[0].items.map(i => ({ ex: i.ex, orig: i.ex, ss: null, sets: [{ kg: 40, reps: null, done: false }] })) }")
     await go(pg, '#/training/session', '.warm-box'); a = await st(pg, '.training.active'); assert a['wu'] and a['warm'] == {}; await change(pg, back)
     # Angefangenes Dehnen steht im Verlauf, wenn das Aufwärmen startet
     await change(pg, "S.mob.active = { art: 'halten', kind: 'tag', title: 'Brust', date: t, start: Date.now() - 6e5, upd: Date.now() - 5e5, items: [{ ex: 'tuer', n: 2, sec: 45, side: true }], zones: ['brust'], k: 2, ph: 'vor', left: 5, held: { brust: [45, 45] }, did: { tuer: 90 }, work: 90, kraft: 0, act: 110 }")
-    await go(pg, '#/training', '[data-a="session.start"]'); await tap(pg, '[data-a="session.start"][data-plan="A"]'); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); L = await st(pg, '.training.routineLog'); assert len(L) == 1 and L[0]['z'] == {'brust': [45, 45]}, L; await change(pg, back)
+    await go(pg, '#/training', '[data-a="session.start"]'); await pick_plan(pg, 'A'); await tap(pg, '[data-a="session.start"][data-plan="A"]'); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); L = await st(pg, '.training.routineLog'); assert len(L) == 1 and L[0]['z'] == {'brust': [45, 45]}, L; await change(pg, back)
     # Enges Sprunggelenk im Check: das Aufwärmen für die Beine nimmt es mit; Schulter tut weh: nichts für die Schulter
-    await change(pg, "S.mob.checks = [{ date: t, a: { wade: [2, 2] } }]"); await go(pg, '#/training', '.warm-plans'); await tap(pg, '[data-a="session.start"][data-plan="A"]'); assert 'Knie zur Wand' in await pg.inner_text('.warm-box'); await change(pg, back)
-    await change(pg, "S.health.days[t] = { sym: { 'bm:schulter_r': 2 } }"); await go(pg, '#/training', '.warm-plans'); await tap(pg, '[data-a="session.start"][data-plan="A"]'); t = await pg.inner_text('.warm-box'); assert 'Armkreisen' not in t and 'Arme öffnen' not in t and await pg.locator('.warm-list li').count() >= 3, t
+    await change(pg, "S.mob.checks = [{ date: t, a: { wade: [2, 2] } }]"); await go(pg, '#/training', '.plan-card'); await pick_plan(pg, 'A'); await tap(pg, '[data-a="session.start"][data-plan="A"]'); assert 'Knie zur Wand' in await pg.inner_text('.warm-box'); await change(pg, back)
+    await change(pg, "S.health.days[t] = { sym: { 'bm:schulter_r': 2 } }"); await go(pg, '#/training', '.plan-card'); await pick_plan(pg, 'A'); await tap(pg, '[data-a="session.start"][data-plan="A"]'); t = await pg.inner_text('.warm-box'); assert 'Armkreisen' not in t and 'Arme öffnen' not in t and await pg.locator('.warm-list li').count() >= 3, t
     assert not errs, errs; await b.close()
 
 
@@ -198,9 +203,9 @@ async def rueckblick(p):
       S.training.routineLog = [{ date: ws, id: 'dehnen', min: 10, z: { hueft: [180, 180], brust: [90, 90] } }, { date: E.addDays(ws, -3), id: 'dehnen', min: 10, z: { hueft: [60, 60] } }];
       S.mob.checks = [{ date: E.addDays(ws, -42), a: { hueft: [2, 1] } }, { date: ws, a: { hueft: [1, 1] } }]; S.mob.focus = { zones: ['hueft', 'brust'], from: ws, own: true }"""
     when = at(12).replace(year=2027, month=1, day=4); b, pg, errs = await fresh(p, when, prep=prep)
-    for name, want in (('Wochenrückblick', ['Hüftbeuger 3 und Brust 1,5 Minuten je Seite, Ziel sind 4; in der Vorwoche Hüftbeuger 1 und Brust 0.', 'Beweglichkeits-Check am 28.12., besser: Hüftbeuger links etwas eng statt eng.', '„Verspannt“ an 2 von 7 Tagen']),
-                       ('Monatsrückblick', ['Im Schnitt je Woche Hüftbeuger 1 und Brust 0,5 Minuten je Seite, Ziel sind 4', 'Beweglichkeits-Check am 28.12.'])):
-        sec = pg.locator(f'section.review[aria-label="{name}"]'); assert await sec.count() == 1, name; await sec.locator('.fold-head').click(); await pg.wait_for_timeout(120)
+    for name, sel, want in (('Wochenrückblick', '[data-row="review"]', ['Hüftbeuger 3 und Brust 1,5 Minuten je Seite, Ziel sind 4; in der Vorwoche Hüftbeuger 1 und Brust 0.', 'Beweglichkeits-Check am 28.12., besser: Hüftbeuger links etwas eng statt eng.', '„Verspannt“ an 2 von 7 Tagen']),
+                       ('Monatsrückblick', '[data-row="review-m"]', ['Im Schnitt je Woche Hüftbeuger 1 und Brust 0,5 Minuten je Seite, Ziel sind 4', 'Beweglichkeits-Check am 28.12.'])):
+        sec = pg.locator(sel); assert await sec.count() == 1 and await sec.locator('.rv-list').count() == 1, name
         t = await sec.locator('.rv-list li:has(.rv-k:text-is("Dehnen")) .rv-t').inner_text(); assert all(x in t for x in want), (name, t); await fits(pg, name); await sec.screenshot(path=str(SHOTS / (name.lower().replace('ü', 'ue') + '.png')))
     await change(pg, "S.training.routineLog = []; S.mob.checks = []"); assert await pg.locator('.rv-k:text-is("Dehnen")').count() == 0, 'ohne Angaben keine Zeile'
     await go(pg, '#/training/zuhause', '.mob-tense'); t = await pg.inner_text('.mob-tense'); assert t.startswith('„Verspannt“ steht in den letzten 4 Wochen an ') and 'kein Beweis' in t, t; assert 'Schmerz an 1 Tag in 4 Wochen' in await pg.inner_text('.zn-row:has-text("Nacken")'); await fits(pg, 'Verspannung')
@@ -212,7 +217,7 @@ async def laptop(p):
         b, pg, errs = await fresh(p, at(20), dark=dark, w=1440, h=900, mobile=False, hash='#/training/check', prep=CLEAR); t = '-dunkel' if dark else ''
         await pg.wait_for_selector('.chk-intro'); await fits(pg, 'Einführung am Laptop', 1440); await tap(pg, '[data-a="chk.start"]'); await answer(pg, [1, 0]); await pg.clock.run_for(1500); await fits(pg, 'Test am Laptop', 1440); await shot(pg, 'laptop-test' + t)
         await answer(pg, [1, 0, 2, 2, 0, 0, 1, 1, 0, 1]); await pg.wait_for_selector('.chk-res'); await fits(pg, 'Ergebnis am Laptop', 1440); await shot(pg, 'laptop-ergebnis' + t, True)
-        await go(pg, '#/training', '.warm-plans'); await fits(pg, 'Pläne am Laptop', 1440); await tap(pg, '[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.warm-box'); await fits(pg, 'Training am Laptop', 1440); await shot(pg, 'laptop-training' + t)
+        await go(pg, '#/training', '.plan-card'); await fits(pg, 'Plan am Laptop', 1440); await pick_plan(pg, 'B'); await tap(pg, '[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.warm-box'); await fits(pg, 'Training am Laptop', 1440); await shot(pg, 'laptop-training' + t)
         # Wer Bewegung im System reduziert hat, sieht im Check die Endstellung
         await go(pg, '#/training/zuhause', '#mob-check'); await pg.emulate_media(reduced_motion='reduce'); await tap(pg, '#mob-check [data-a="chk.open"]'); await tap(pg, '[data-a="chk.start"]'); a = await pg.inner_html('.mob-stage svg'); await pg.clock.run_for(1500); assert a == await pg.inner_html('.mob-stage svg')
         assert not errs, errs; await b.close()

@@ -23,12 +23,12 @@
     const f = L.find(e => XP.status(e, t) === 'fertig' && !e.verdict && E.diffDays(XP.lastDay(e), t) <= 3);
     return f ? { e: f, ask: null, done: true } : null;
   }
-  function expSum() { const c = expForCheckin(); return c && c.ask ? 'Experiment: ' + xDay(c.ask).toLowerCase() + ' offen' : ''; }
   function expYesNo(e, d, cur, label) {
     return `<div class="seg exp-yn" role="group" aria-label="${esc(label)}"><button data-a="exp.set" data-id="${e.id}" data-d="${d}" data-v="1" aria-pressed="${cur === true}">Ja</button><button data-a="exp.set" data-id="${e.id}" data-d="${d}" data-v="0" aria-pressed="${cur === false}">Nein</button></div>`;
   }
   // Row in „Wie geht’s dir?“ on Heute
   function expRow() {
+    if (!areaOn('exp')) return '';
     const c = expForCheckin();
     if (!c) return '';
     const { e } = c, t = E.today(), st = XP.status(e, t), more = '<a class="link-btn small" href="#/gesundheit/experimente">';
@@ -48,6 +48,7 @@
   }
   // Row in the full check-in under Gesundheit, for the chosen day
   function expDayRow(d) {
+    if (!areaOn('exp')) return '';
     const t = E.today(), e = exps().slice().sort((a, b) => (a.start < b.start ? 1 : -1)).find(x => XP.inRange(x, d) && d <= t);
     if (!e) return '';
     const k = XP.kept(S, e, d), q = XP.ask(e, xDay(d));
@@ -70,7 +71,7 @@
     const list = XP.TPL.filter(T => T.id !== 'eigen').map((T, i) => ({ T, i, fit: hs[T.id] })).sort((a, b) => (!!b.fit - !!a.fit) || a.i - b.i);
     const cards = list.map(({ T, fit }) => `<li class="exp-tpl"><div class="check-body"><div class="check-name">${esc(T.rule(P))}</div><div class="check-meta">Vergleicht ${esc(listDe(T.m.map(k => XP.measure(k).l)))}${T.when === 'abend' ? ', jeweils am Morgen danach' : ''}.</div>${fit ? `<div class="exp-fit small">${ic('info')}<span>${esc(fit)}</span></div>` : ''}</div><button class="btn sm quiet" data-a="exp.new" data-k="${T.id}">Starten</button></li>`).join('');
     return `<div class="panel exp-start"><div class="sec-head"><h2 class="sec-title">Ein Experiment starten</h2><button class="btn sm" data-a="exp.new" data-k="eigen">${ic('plus')}Eigene Regel</button></div>
-      <p class="small ink2 exp-intro">Prüf eine Vermutung an dir selbst: Halte dich ein paar Tage an eine Regel. Danach vergleicht die App Schlaf, Befinden und Beschwerden aus deinem Check-in mit den Tagen davor. Du hakst nur ab, ob du die Regel eingehalten hast; manches erkennt die App selbst, etwa Kaffee nach 14 Uhr im Ernährungsprotokoll.</p>
+      <p class="small muted exp-intro">Halte dich ein paar Tage an eine Regel, danach vergleicht die App deine Check-ins mit den Tagen davor.</p>
       <ul class="checklist exp-tpls">${cards}</ul></div>`;
   }
   // Day by day: ticked, not kept, open; tap to change
@@ -183,7 +184,7 @@
 
   // ---------- Report for the doctor ----------
   function expReport(D) {
-    if (!['alle', 'allg', 'neuro'].includes(D.fach)) return '';
+    if (!areaOn('exp') || !['alle', 'allg', 'neuro'].includes(D.fach)) return '';
     const t = E.today(), L = exps().filter(e => XP.status(e, t) !== 'geplant' && XP.lastDay(e) >= D.from).sort((a, b) => (a.start < b.start ? -1 : 1));
     if (!L.length) return '';
     const day = d => E.fmtShort(d) + d.slice(0, 4);

@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.34';
+  const VERSION = '2.35';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -256,6 +256,10 @@
     return (n === 0 ? 'heute' : n === 1 ? 'gestern' : E.fmtShort(E.iso(d))) + ', ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
   const backupLabel = (from, at) => 'Backup' + (devOf(from) ? ' vom ' + DEV_NAME[from] : '') + (at ? ' (' + stamp(at) + ')' : '');
+  // Areas that can be switched off (2.35, K90): off means they show up nowhere, the entries stay. S.settings.areas holds only what was changed
+  const AREAS = [['reisen', 'Reisen'], ['rueckblick', 'Wochenrückblick'], ['erholung', 'Erholungskarte'], ['ki', 'KI-Trainer'], ['puls', 'Live-Puls'], ['google', 'Google Health'], ['exp', 'Experimente'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse'], ['einkauf', 'Einkaufslisten']];
+  const AREA_OFF = ['exp', 'inspiration', 'einkauf'];
+  const areaOn = k => { const v = ((S && S.settings.areas) || {})[k]; return v == null ? !AREA_OFF.includes(k) : !!v; };
   const mainDevice = () => devOf(S && S.settings.mainDevice) || 'handy';
   const isMain = () => DEVICE === mainDevice();
   // Changes on this device that are in no backup yet
@@ -391,15 +395,6 @@
       if (got && (r.top === 'heute' || (r.top === 'gesundheit' && r.sub === 'verlauf'))) render();
     } finally { envBusy = false; }
   }
-  // Pollen from moderate on and poor air for the header on Heute; only the own pollen types, if chosen (2.9, K48)
-  function envLine(d) {
-    const x = S.env && S.env.days[d];
-    if (!x || !EV) return '';
-    const sel = EV.sel(S), parts = [], P = EV.pollen(x, sel), b = EV.aqiBand(x.aq);
-    if (P && P.max >= 2) parts.push('Pollen: ' + EV.polText(x, 2, sel));
-    if (b && b.i >= 3) parts.push('Luft ' + b.l);
-    return parts.length ? `<span class="wx env-line">${ic('free')}<span class="small ink2">${esc(parts.join(', '))}</span></span>` : '';
-  }
 
   // ---------- Outfit helpers ----------
   const occFor = d => ui.occ[d] || E.defaultOccasion(S, d);
@@ -480,65 +475,58 @@
   function wxIcon(code) { return ic(E.WMO(code).k); }
   function round(t) { return Math.round(t) + '°'; }
 
-  // ---------- Heute: tiles that fold (closed by default, remembered for the session) ----------
+  // ---------- Rows that fold (closed by default, remembered for the session; the key '*' opens all, for the tests) ----------
   const FOLD_KEY = 'chrisos.open';
   function foldOpen(k) {
     if (!ui.open) { try { ui.open = JSON.parse(sessionStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (e) { ui.open = {}; } }
-    return !!ui.open[k];
+    return !!(ui.open[k] != null ? ui.open[k] : ui.open['*']);
   }
-  // sum and meta are HTML (already escaped); body is only built when the tile is open
-  function fold(k, title, sum, meta, body) {
+  // Title, state in a few words, everything else behind it; body is only built when the row is open
+  function more(k, title, state, body) {
     const open = foldOpen(k);
-    return `<div class="fold${open ? ' open' : ''}" data-fold="${k}"><h2 class="fold-h"><button class="fold-head" data-a="fold" data-k="${k}" aria-expanded="${open}" aria-controls="fold-${k}"><span class="fold-main"><span class="fold-title">${esc(title)}</span><span class="fold-sum">${sum}</span></span>${meta ? `<span class="fold-meta">${meta}</span>` : ''}<span class="fold-chev" aria-hidden="true">${ic('chev')}</span></button></h2><div class="fold-body" id="fold-${k}"${open ? '' : ' hidden'}>${open ? body() : ''}</div></div>`;
+    return `<div class="fold${open ? ' open' : ''}" data-fold="${k}"><h2 class="fold-h"><button class="fold-head" data-a="fold" data-k="${k}" aria-expanded="${open}" aria-controls="fold-${k}"><span class="fold-main"><span class="fold-title">${esc(title)}</span></span>${state ? `<span class="fold-state">${esc(state)}</span>` : ''}<span class="fold-chev" aria-hidden="true">${ic('chev')}</span></button></h2><div class="fold-body" id="fold-${k}"${open ? '' : ' hidden'}>${open ? body() : ''}</div></div>`;
   }
+  // One switch per line, in the settings
+  const swRow = (id, label, on, attr, hint) => `<div class="sw-row"><span class="lbl grow" id="${id}">${label}${hint ? `<span class="hint">${hint}</span>` : ''}</span><button class="switch" role="switch" ${attr} aria-checked="${!!on}" aria-labelledby="${id}"><i></i></button></div>`;
+  // Tabs of a page; those of a switched-off area are left out, a single one needs no bar
+  function tabs(label, top, L, sub) {
+    const on = L.filter(([k]) => !AREA_OF[top + '/' + k] || areaOn(AREA_OF[top + '/' + k])); if (on.length < 2) return '';
+    return `<nav class="tabs" aria-label="${label}">${on.map(([k, l]) => `<a href="#/${top}${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
+  }
+  const pageHead = (t, side) => `<header class="page-head"><h1 class="page-title">${t}</h1>${side || ''}</header>`;
+  // Long lists show their first entries, one tap shows all
+  const listAll = (k, n, what) => foldOpen(k) ? '' : `<button class="btn quiet list-all" data-a="fold" data-k="${k}" aria-expanded="false">Alle ${n} ${what}</button>`;
 
   // ---------- Outfit board ----------
-  function board(d, opts) {
-    opts = opts || {};
-    const occ = occFor(d);
-    const { ctx, res } = suggestionFor(d, occ);
-    const worn = wornOn(d);
-    const isToday = d === E.today();
-    const title = opts.title || (isToday ? 'Outfit für heute' : 'Outfit für ' + (E.diffDays(E.today(), d) === 1 ? 'morgen' : E.fmtLong(d)));
-    const occs = Object.entries(E.OCC).map(([k, v]) => [k, v.label]);
-    if (opts.fold) {
-      const o = worn ? E.fromIds(S, worn.items, ctx) : res.fav;
-      const pieces = o ? [o.outer, ...o.tops.slice().reverse(), o.bottom, o.shoes].filter(Boolean) : [];
-      const sum = !o ? 'Gerade keine passende Kombination' : (worn ? 'Getragen: ' : esc(E.OCC[occ].label) + ': ') + esc(pieces.map(i => capF(i.label)).join(', '));
-      const meta = pieces.length ? `<span class="fold-sw" aria-hidden="true">${pieces.map(i => `<i${i.unknownColor ? ' class="open"' : ''} style="background:${esc(i.hex || '#8C877F')}"></i>`).join('')}</span>` : '';
-      return `<section class="board board-fold" aria-label="${esc(title)}">${fold('outfit', title, sum, meta, () => `${worn ? '' : `<div class="board-head board-occ">${seg('Anlass', occs, occ, { a: 'occ', d })}</div>`}${boardBody(d, opts, occ, ctx, res, worn, isToday)}`)}</section>`;
-    }
-    return `<section class="board" aria-label="${esc(title)}">
-      <div class="board-head"><h2 class="board-title">${esc(title)}</h2>${worn ? '' : seg('Anlass', occs, occ, { a: 'occ', d })}</div>
-      ${boardBody(d, opts, occ, ctx, res, worn, isToday)}
-    </section>`;
-  }
-  function boardBody(d, opts, occ, ctx, res, worn, isToday) {
-    let body = '';
-    if (worn) {
-      const o = E.fromIds(S, worn.items, ctx);
-      body = `${layout(o, { big: opts.big, wash: true })}
-        <p class="small ink2" style="margin-top:12px">Was davon kommt in die Wäsche? Tippe auf den Korb am Teil. Wäsche-Teile schlägt die App erst wieder vor, wenn du sie zurücksetzt.</p>
-        <div class="board-actions"><span class="worn-note">${ic('check')}Heute getragen</span><span class="grow"></span><button class="btn ghost sm" data-a="wear.undo" data-d="${d}">Rückgängig</button></div>`;
-    } else if (!res.fav) {
-      body = `<div class="empty">Für diesen Anlass findet die App gerade keine Kombination. Prüfe im Kleiderschrank, ob zu viele Teile in der Wäsche sind.</div>`;
-    } else {
-      const o = res.fav;
-      const rated = S.wardrobe.ratings[o.key];
-      const swapped = !!(S.wardrobe.choice || {})[d + ':' + occ];
-      body = `${outfitView(o, d, opts)}
-        <ul class="why">${o.reasons.concat(healthOutfitHint(d, ctx, o)).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-        ${swapped ? '' : `<p class="swap-hint">${ic('refresh')}<span>Gefällt dir ein Teil nicht? Tausche nur dieses mit dem Pfeil, oder tippe es an und wähle selbst.</span></p>`}
-        <div class="board-actions">
-          ${isToday ? `<button class="btn olive" data-a="wear" data-d="${d}" data-k="${esc(o.key)}">${ic('check')}Heute getragen</button>` : ''}
-          <button class="btn quiet" data-a="reroll" data-d="${d}">${ic('refresh')}Anderer Vorschlag</button>
-          <span class="grow"></span>
-          <button class="icon-btn" data-a="rate" data-d="${d}" data-k="${esc(o.key)}" data-v="1" aria-pressed="${rated === 1}" aria-label="Gefällt mir" title="Gefällt mir">${ic('up')}</button>
-          <button class="icon-btn" data-a="rate" data-d="${d}" data-k="${esc(o.key)}" data-v="-1" aria-pressed="${rated === -1}" aria-label="Passt nicht, nicht mehr vorschlagen" title="Passt nicht">${ic('down')}</button>
-        </div>
-        ${res.alts.length ? `<div class="alts">${res.alts.map((a, i) => `<button class="alt" data-a="pick" data-d="${d}" data-k="${esc(a.key)}" aria-label="Alternative ${i + 1} übernehmen"><div class="alt-label"><span>Alternative ${i + 1}</span><span>übernehmen</span></div>${layout(a, { small: true })}<p class="alt-items">${itemsLine(a)}</p></button>`).join('')}</div>` : ''}`;
-    }
-    return body;
+  // The figure first, one sentence, two buttons (2.35). Swapping, day, occasion, alternatives and the reasons wait behind rows
+  function board(d) {
+    const occ = occFor(d), { ctx, res } = suggestionFor(d, occ), worn = wornOn(d), today = d === E.today(), o = worn ? E.fromIds(S, worn.items, ctx) : res.fav;
+    const title = 'Outfit für ' + (today ? 'heute' : E.diffDays(E.today(), d) === 1 ? 'morgen' : E.fmtLong(d)), ov = S.wardrobe.tempOverride[d];
+    const temp = ctx.src === 'wetter' ? degs(ctx.home.tMin, ctx.home.tMax) : tdNum(Math.round(ctx.tOut)) + ' Grad' + (ctx.src === 'manuell' ? ', selbst gesetzt' : ' wie üblich');
+    const line = `<p class="page-sub fit-s">${esc((today ? '' : 'Morgen, ') + E.OCC[occ].label + ', ' + temp)}</p>`;
+    const when = more('fit-when', 'Tag, Anlass, Temperatur', '', () => `<div class="hrow"><span class="hlbl">Tag</span>${seg('Tag', [['heute', 'Heute'], ['morgen', 'Morgen']], ui.oday, { a: 'oday' })}</div>
+        ${worn ? '' : `<div class="hrow"><span class="hlbl">Anlass</span>${seg('Anlass', Object.entries(E.OCC).map(([k, v]) => [k, v.label]), occ, { a: 'occ', d })}</div>`}
+        <div class="hrow"><span class="hlbl">Temperatur</span><span class="row wrap"><input type="number" class="inline-num" value="${ov == null ? '' : ov}" placeholder="°C" data-c="temp.set" data-d="${d}" aria-label="Temperatur in Grad selbst setzen">${ov != null ? `<button class="link-btn small" data-a="temp.clear" data-d="${d}">Wetter verwenden</button>` : `<span class="small muted">${ctx.src === 'wetter' ? 'gefühlt ' + round(ctx.tOut) + ' unterwegs, ' + round(ctx.tDay) + ' tagsüber' : ''}</span>`}</span></div>`);
+    if (!o) return `<section class="board" aria-label="${esc(title)}">${line}<div class="empty">Für diesen Anlass findet die App gerade keine Kombination. Vielleicht sind zu viele Teile in der Wäsche.</div></section><div class="rows">${when}${ksUseNote()}</div>`;
+    const names = `<p class="fit-n">${esc(fitNames(o))}</p>`;
+    if (worn) return `<section class="board" aria-label="${esc(title)}">${line}${names}
+        <h2 class="mini-h">Was davon kommt in die Wäsche?</h2>${layout(o, { big: true, wash: true })}
+        <div class="board-actions"><span class="worn-note">${ic('check')}Heute getragen</span><span class="grow"></span><button class="btn quiet" data-a="wear.undo" data-d="${d}">Rückgängig</button></div></section><div class="rows">${when}</div>`;
+    const rated = S.wardrobe.ratings[o.key], hints = healthOutfitHint(d, ctx, o);
+    return `<section class="board" aria-label="${esc(title)}">${line}${outfitPic(o, d)}${names}
+        ${hints.map(h => `<p class="small fit-hint">${ic('alert')}<span>${esc(h)}</span></p>`).join('')}
+        <div class="board-actions">${today ? `<button class="btn big" data-a="wear" data-d="${d}" data-k="${esc(o.key)}">Ziehe ich an</button>` : ''}<button class="btn quiet" data-a="reroll" data-d="${d}">Anderes</button></div></section>
+      <div class="rows">${more('fit-parts', 'Teile tauschen', '', () => fitParts(o, d))}
+      ${when}
+      ${res.alts.length ? more('fit-alts', 'Alternativen', String(res.alts.length), () => `<div class="alts">${res.alts.map((a, i) => `<button class="alt" data-a="pick" data-d="${d}" data-k="${esc(a.key)}" aria-label="Alternative ${i + 1} übernehmen">${layout(a, { small: true })}<p class="alt-items">${itemsLine(a)}</p></button>`).join('')}</div>`) : ''}
+      ${more('fit-why', 'Warum dieses Outfit?', rated === 1 ? 'gefällt dir' : '', () => `<ul class="why">${o.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+        <div class="row wrap"><button class="btn sm quiet" data-a="rate" data-d="${d}" data-k="${esc(o.key)}" data-v="1" aria-pressed="${rated === 1}">${ic('up')}Gefällt mir</button><button class="btn sm quiet" data-a="rate" data-d="${d}" data-k="${esc(o.key)}" data-v="-1" aria-pressed="${rated === -1}">${ic('down')}Nicht mehr vorschlagen</button></div>
+        <details class="how"><summary>So entstehen die Vorschläge</summary><ul class="how-text">
+          <li>Bewertet werden alle sinnvollen Kombinationen: Anlass, gefühlte Temperatur, Farben, Muster und Material.</li>
+          <li>Pluspunkte gibt es für Lagen, Struktur und Hosen, die die Beine voller wirken lassen, dazu für deine Outfit-Liste und alles, was dir gefällt.</li>
+          <li>Was du zuletzt getragen hast oder was in der Wäsche ist, rückt nach hinten.</li>
+          <li>Unter ${S.settings.winterBelow}° gefühlt Winterjacke, unter ${S.settings.coatBelow}° Mantel${S.settings.coldSensitive ? '; weil du schnell frierst, für die Lagen 2° kälter' : ''}. Ändern kannst du das in den Einstellungen.</li></ul></details>`)}
+      ${ksUseNote()}</div>`;
   }
 
   function healthOutfitHint(d, ctx, o) {
@@ -552,198 +540,65 @@
     return [throat ? 'Halskratzen gemeldet: Schal einpacken und den Hals warm halten.' : 'Erkältungsanzeichen gemeldet: Schal einpacken.'];
   }
 
-  // ---------- Header bits ----------
-  function dayPill(d) {
-    const t = S.settings.week[E.weekday(d)] || 'frei';
-    const m = { buero: ['office', 'Bürotag'], ho: ['home', 'Homeoffice'], frei: ['free', 'Frei'] }[t];
-    return `<span class="day-pill">${ic(m[0])}${m[1]}</span>`;
-  }
-  function wxLine(d) {
-    const ctx = ctxFor(d);
-    if (ctx.src === 'wetter' && ctx.home) {
-      const w = ctx.home;
-      const r = ctx.rain >= 40 ? `<span class="small">Regen bis ${Math.round(ctx.rain / 10) * 10} %</span>` : '';
-      return `<span class="wx">${wxIcon(w.code)}<span class="wx-temp num">${round(w.tMin)} bis ${round(w.tMax)}</span><span class="small ink2">gefühlt ${round(ctx.tOut)} am Morgen${ctx.office ? ', ' + round(ctx.office.aDay) + ' am Büro' : ''}</span>${r}</span>`;
-    }
-    if (ctx.src === 'manuell') return `<span class="wx">${ic('timer')}<span class="small">Temperatur manuell: ${round(ctx.tOut)}</span></span>`;
-    return `<span class="wx small ink2">${ic('cloud')}${ui.wxError ? 'Wetter gerade nicht erreichbar' : 'Wetter wird geladen'}, gerechnet mit ${round(ctx.tOut)}</span>`;
-  }
-  function weekStrip(d) {
-    const ws = E.weekStart(d);
-    const cells = [];
-    for (let i = 0; i < 7; i++) {
-      const x = E.addDays(ws, i);
-      const gym = S.training.sessions.some(s => !s.imported && s.date === x);
-      const run = S.training.runs.some(r => r.date === x);
-      const rt = S.training.routineLog.some(r => r.date === x && (r.id === 'haltung' || r.id === 'dehnen'));
-      const lbl = [gym && 'Krafttraining', run && 'Laufen', rt && 'Dehnen'].filter(Boolean).join(', ');
-      cells.push(`<div class="wd${x === d ? ' today' : ''}${x < d ? ' past' : ''}" title="${E.fmtLong(x)}${lbl ? ': ' + lbl : ''}" aria-label="${E.fmtLong(x)}${lbl ? ': ' + lbl : ''}"><span>${E.WD[E.weekday(x)]}</span><b class="num">${E.parse(x).getDate()}</b><span class="marks">${gym ? ic('training', 'mk-gym') : ''}${run ? ic('run', 'mk-run') : ''}${rt ? ic('check', 'mk-routine') : ''}</span></div>`);
-    }
-    return `<div class="week" aria-label="Diese Woche">${cells.join('')}</div>`;
-  }
-  function backupNote() {
-    const m = S.meta, lb = m.lastBackup, r = m.restored;
-    // Storage nearly full (2.14): goes before every other note
-    const full = Math.round(lsUsed() / LS_MAX * 100);
-    if (full >= 85) return `<div class="note" style="margin-bottom:20px" data-note="storage">${ic('alert')}<div class="grow">Der Speicher für deine Einträge auf diesem Gerät ist zu ${full} % voll. Speichere ein Backup, damit nichts verloren geht.</div><button class="btn sm quiet" data-a="backup.export">Backup speichern</button></div>`;
-    const age = lb ? E.diffDays(lb, E.today()) : E.diffDays(m.setup || E.today(), E.today());
-    if (!lb && m.dismissed.welcome !== true) {
-      return `<div class="note info" style="margin-bottom:20px">${ic('info')}<div class="grow"><b>Deine Daten bleiben ${WEB ? 'auf diesem Gerät' : 'in diesem Browser auf deinem PC'}.</b> Speichere ab und zu ein Backup (Einstellungen), dann ist nichts verloren, falls Browserdaten gelöscht werden.</div><button class="btn sm quiet" data-a="backup.export">Backup speichern</button><button class="icon-btn" data-a="dismiss" data-k="welcome" aria-label="Hinweis schließen">${ic('x')}</button></div>`;
-    }
-    // Second device (K39): its data came per backup from the main device
-    if (r && !isMain()) {
-      const main = DEV_NAME[mainDevice()];
-      if (unsaved()) return `<div class="note" style="margin-bottom:20px" data-note="device">${ic('alert')}<div class="grow">Du hast hier etwas geändert, das am ${main} noch fehlt (zuletzt ${stamp(m.changedAt)}). Speichere ein Backup und spiel es am ${main} ein.</div><button class="btn sm quiet" data-a="backup.export">Backup speichern</button></div>`;
-      if (r.exported && E.diffDays(dayOf(r.exported), E.today()) >= 1) {
-        const src = devOf(r.from) && r.from !== DEVICE ? 'Daten vom ' + DEV_NAME[r.from] + ', Stand: ' : 'Datenstand: ';
-        return `<div class="note info" style="margin-bottom:20px" data-note="device">${ic('info')}<div class="grow">${src}${stamp(r.exported)}. Spiel vor neuen Einträgen ein frisches Backup vom ${main} ein.</div><label class="btn sm quiet">${ic('upload')}Backup einspielen<input type="file" accept=".json,application/json" data-c="backup.import" class="sr"></label></div>`;
-      }
-      return '';
-    }
-    if (m.changedAt && !unsaved()) return '';
-    if (age >= 14) return `<div class="note" style="margin-bottom:20px">${ic('alert')}<div class="grow">${lb ? 'Dein letztes Backup ist ' + age + ' Tage alt.' : 'Du hast noch kein Backup gespeichert.'} Ein Klick genügt.</div><button class="btn sm quiet" data-a="backup.export">Backup speichern</button></div>`;
-    return '';
-  }
-
-  // ---------- Heute ----------
-  function viewHeute() {
-    const d = E.today();
-    return `<div class="page">
-      <header class="page-head">
-        <div><h1 class="page-title">${E.fmtLong(d)}</h1><div class="page-sub">${dayPill(d)}${warnPill(d)}${wxLine(d)}${envLine(d)}</div></div>
-        ${weekStrip(d)}
-      </header>
-      ${backupNote()}${remindCard()}
-      ${mobCard()}${monthToday(d)}${reviewToday(d)}
-      ${tripToday(d)}
-      <div class="today-grid">
-        <div>${board(d, { fold: true })}</div>
-        <div class="ledger">
-          <section class="fsec">${checkinToday(d)}</section>
-          <section class="fsec">${remindersToday(d)}</section>
-          <section class="fsec">${trainingToday(d)}</section>
-        </div>
-      </div>
-    </div>`;
-  }
-  function goalRow(label, n, goal, cls) {
-    const p = Math.min(100, Math.round(n / Math.max(1, goal) * 100));
-    return `<div class="goal-row"><span>${label}</span><div class="meter ${cls || ''}" role="meter" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-label="${label}"><i style="width:${p}%"></i></div><span class="num small ink2">${n} von ${goal}</span></div>`;
-  }
-  function trainingToday(d) {
-    const wc = E.weekCounts(S, d), g = S.settings.goals;
-    const act = S.training.active;
-    const np = S.training.plans.find(p => p.id === E.nextPlan(S));
-    const last = E.sessionsSorted(S).find(s => !s.imported);
-    const t = S.settings.week[E.weekday(d)];
-    const breaks = S.training.routineLog.filter(r => r.date === d && r.id === 'buero').length;
-    const stretched = MB.doneOn(S, d).length > 0;
-    const w = H.warning(S, d);
-    let main, hint = '', sum;
-    if (act) {
-      const min = Math.round((Date.now() - act.start) / 60000);
-      sum = esc(act.name) + ' läuft seit ' + minText(min);
-      main = `<a class="btn block" href="#/training/session">${ic('play')}Training fortsetzen</a><p class="small muted" style="margin-top:6px">${esc(act.name)} läuft seit ${minText(min)}.</p>`;
-    } else if (w.level === 'schonen' || w.level === 'arzt') {
-      sum = 'Heute kein Krafttraining, sanftes Dehnen geht';
-      hint = `<div class="warn-mini wp-stop" style="margin-bottom:10px">${ic('alert')}<div><b>Heute kein Krafttraining.</b> Dein Körper braucht die Energie gerade für die Abwehr. Sanftes Dehnen geht, wenn du dich danach fühlst.</div></div>`;
-      main = `<button class="btn quiet block" data-a="mob.quick">${ic('stretch')}Sanft dehnen, 10 Minuten</button>`;
-    } else if (w.level === 'achtung') {
-      sum = 'Heute lieber locker: Dehnen oder kurzes Heimtraining';
-      hint = `<div class="warn-mini wp-warn" style="margin-bottom:10px">${ic('alert')}<div><b>Erste Anzeichen:</b> Heute lieber locker. Dehnen oder ein kurzes Heimtraining statt schwerer Gewichte.</div></div>`;
-      main = `<button class="btn block" data-a="mob.quick">${ic('stretch')}Dehnen, 10 Minuten</button><button class="btn quiet block" style="margin-top:8px" data-a="session.start" data-plan="${np.id}">${ic('play')}Trotzdem ${esc(np.name)}</button>${tuneBtn(np.id)}`;
-    } else {
-      sum = 'Als Nächstes: ' + esc(np.name);
-      main = `<h3 class="mini-h">Wie viel Zeit hast du heute?</h3>${timeChips()}${planLine(todayPlan(np))}<button class="btn block" style="margin-top:12px" data-a="session.start" data-plan="${np.id}">${ic('play')}${esc(np.name)} starten</button>${tuneBtn(np.id)}<p class="small muted" style="margin-top:6px">${last ? 'Letztes Training: ' + esc(last.name) + ' ' + E.fmtRel(last.date) + '.' : 'Dein erstes Training mit dem neuen Plan.'}</p>`;
-    }
-    const meta = `<span class="fold-badge" title="Krafttraining diese Woche">Kraft ${wc.gym} von ${g.gym}</span>`;
-    const sum2 = `<span class="fs-line">${sum}</span><span class="fs-line">${proteinSum(d)}</span>`;
-    return fold('training', 'Training', sum2, meta, () => `<h3 class="mini-h" style="margin-top:0">Diese Woche, KW ${E.isoWeek(d)}</h3>
-      <div style="margin-bottom:14px">${goalRow('Kraft', wc.gym, g.gym)}${goalRow('Laufen', wc.run, g.run, 'olive')}${goalRow('Dehnen', wc.routine, g.routine)}</div>
-      ${hint}${main}
-      ${mobLine()}
-      <div class="row wrap" style="margin-top:10px">
-        ${w.level === 'ruhig' && !act ? `<a class="btn sm quiet" href="#/training/zuhause">${ic('home')}Heimtraining</a>` : ''}
-        ${w.level === 'ruhig' || act ? `<button class="btn sm quiet" data-a="mob.quick">${stretched ? ic('check') : ic('stretch')}${stretched ? 'Noch mal dehnen' : 'Dehnen, 10 Min.'}</button>` : ''}
-        <button class="btn sm quiet" data-a="run.open">${ic('run')}Lauf eintragen</button>
-        ${t === 'buero' ? `<button class="btn sm quiet" data-a="pl.preset" data-k="buero">Büro-Pause${breaks ? ' (' + breaks + '× heute)' : ''}</button>` : ''}
-      </div>
-      ${proteinBlock(d)}`);
-  }
   function dueText(du) {
     if (du.state === 'unknown') return 'Datum fehlt';
     if (du.diff < 0) return 'seit ' + (-du.diff) + (du.diff === -1 ? ' Tag' : ' Tagen') + ' fällig';
     if (du.diff === 0) return 'heute fällig';
     return 'fällig ' + E.fmtRel(du.date);
   }
-  // Discard a care reminder (2.20): skip this time or switch it off, chosen in a small dialog
-  function dropBtn(t) { return `<button class="btn sm ghost care-drop" data-a="care.drop" data-id="${t.id}" aria-label="${esc(t.name)} verwerfen">Verwerfen</button>`; }
-  function checkRow(t, done, kind, d, meta, compact) {
-    const metaCls = /seit/.test(meta) ? 'over' : /heute/.test(meta) ? 'due' : '';
-    return `<li class="${done ? 'done' : ''}"><button class="check" data-a="care.done" data-id="${t.id}" data-d="${d}" aria-pressed="${done}" aria-label="${esc(t.name)} ${done ? 'erledigt' : 'abhaken'}">${ic('check')}</button>
-      <div class="check-body"><div class="check-name">${esc(t.name)}</div>${meta ? `<div class="check-meta ${metaCls}">${esc(meta)}</div>` : ''}
-      ${t.how && !compact ? `<details class="how"><summary>Wie und womit</summary><p class="how-text">${esc(t.how)}</p>${t.with ? `<p class="how-with">Womit: ${esc(t.with)}</p>` : ''}</details>` : ''}</div>${kind === 'rhythm' && !done ? dropBtn(t) : ''}</li>`;
-  }
-  function careDropDialog(id) {
-    const t = S.grooming.tasks.find(x => x.id === id); if (!t) return;
-    openDialog(`${dlgHead(t.name + ' verwerfen')}<p class="how-text" style="margin-bottom:14px">Diesmal auslassen: Die Erinnerung verschwindet und kommt in ${t.every === 1 ? 'einem Tag' : t.every + ' Tagen'} wieder, ohne dass sie als erledigt zählt. Ausschalten: Die App erinnert gar nicht mehr daran. Unter Pflege schaltest du sie jederzeit wieder ein.</p>
-      <div class="sheet-foot"><button class="btn quiet" data-a="care.off" data-id="${t.id}">Nicht mehr erinnern</button><button class="btn" data-a="care.skip" data-id="${t.id}">Diesmal auslassen</button></div>`);
-  }
+  // Care done on a day: the state before is kept, so it can be taken back later that day as well (2.35)
+  function careSet(id, d) { const G0 = S.grooming, K = G0.skip = G0.skip || {}; (G0.was = G0.was || {})[id] = { d, last: G0.last[id] || null, skip: K[id] || null }; G0.last[id] = d; delete K[id]; }
+  function careBack(id) { const G0 = S.grooming, w = (G0.was || {})[id]; if (!w) return; if (w.last) G0.last[id] = w.last; else delete G0.last[id]; if (w.skip) (G0.skip = G0.skip || {})[id] = w.skip; delete G0.was[id]; }
   // ---------- Training ----------
-  const trTabs = sub => `<nav class="tabs" aria-label="Training">${[['', 'Gym-Plan'], ['trainer', 'Trainer'], ['zuhause', 'Zuhause und Dehnen'], ['ernaehrung', 'Ernährung'], ['verlauf', 'Verlauf'], ['fortschritt', 'Fortschritt']].map(([k, l]) => `<a href="#/training${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
+  const TR_TABS = [['', 'Plan'], ['zuhause', 'Dehnen'], ['trainer', 'Trainer'], ['ernaehrung', 'Essen'], ['verlauf', 'Verlauf'], ['fortschritt', 'Fortschritt']];
   function viewTraining(sub) {
     if (sub === 'session') return viewSession();
     if (sub === 'dehnen') return viewPlayer();
     if (sub === 'check') return viewCheck();
-    const head = `<header class="page-head"><div><h1 class="page-title">Training</h1><p class="page-sub">Schwerpunkt Haltung und Muskelaufbau, 60 zu 40. ${S.settings.goals.gym}× Gym pro Woche, dazu ${S.settings.goals.run ? S.settings.goals.run + '× Laufen und ' : ''}regelmäßig dehnen. Ohne Gym geht es mit Kurzhanteln zu Hause.</p></div></header>`;
-    let body;
-    if (sub === 'zuhause') body = viewHome();
-    else if (sub === 'trainer') body = viewTrainer();
-    else if (sub === 'verlauf') body = viewHistory();
-    else if (sub === 'fortschritt') body = viewProgress();
-    else if (sub === 'ernaehrung') body = viewNutrition();
-    else body = viewPlans();
-    return `<div class="page">${head}${trTabs(sub)}${body}</div>`;
+    const body = sub === 'zuhause' ? viewHome() : sub === 'trainer' ? viewTrainer() : sub === 'verlauf' ? viewHistory() : sub === 'fortschritt' ? viewProgress() : sub === 'ernaehrung' ? viewNutrition() : viewPlans();
+    return `<div class="page">${pageHead('Training')}${tabs('Training', 'training', TR_TABS, sub)}${body}</div>`;
   }
   function doseText(ex, sets) { return (sets || ex.sets) + ' × ' + ex.repMin + '–' + ex.repMax + (ex.type === 'time' ? ' s' : '') + (ex.perSide ? ' je Seite' : ''); }
   function kgText(kg, ex) { if (ex.type === 'time') return ''; if (!kg) return 'Körpergewicht'; return n0(kg, 2) + ' ' + (ex.unit === 'kg je Hand' ? 'kg je Hand' : 'kg'); }
+  // The next plan big with its start (2.35). Less time, another plan and single muscles behind text buttons, the exercises as one line
   function viewPlans() {
-    const act = S.training.active;
-    const next = E.nextPlan(S);
-    const plans = S.training.plans.map(p => {
-      let prevSs = null;
-      const T = todayPlan(p), turn = E.rotation(S).some(x => x.id === p.id);
-      const lis = p.items.map((it, ii) => {
-        const ex = exById(it.ex); if (!ex) return ''; const sg = E.suggestion(S, ex);
-        const ss = ssOn() ? it.ss : null, ssStart = ss && ss !== prevSs; prevSs = ss;
-        const guess = sg.state === 'start' && ex.estimate && ex.type !== 'time';
-        // Today's version of this line: left out or with another number of sets (time or remembered muscles, 2.30)
-        const td = T.items.find(x => x.idx === ii), base = GY.setsOf(S, it), n = td ? setsToday(td) : 0, other = !act && td && n !== base;
-        return `<li class="has-edit${ss ? ' ss-bar' : ''}${!act && !td ? ' off-today' : ''}"><div><div class="ex-name"><span class="focus-dot focus-${GY.focusOf(ex)}" aria-hidden="true"></span>${esc(ex.name)}${it.optional ? ' <span class="tag">optional</span>' : ''}${ssStart ? ' <span class="tag denim">Supersatz</span>' : ''}</div><div class="ex-where">${esc(ex.where)}</div></div>
-          <div class="ex-nums"><div class="ex-dose">${!act && !td ? 'heute nicht' : doseText(ex, other ? n : base)}${other ? `<span class="ex-was"> statt ${base}</span>` : ''}</div><div class="ex-next${sg.state === 'up' ? ' up' : ''}">${ex.type === 'time' ? 'nächstes Mal ' + sg.reps + ' s' : (sg.state === 'up' ? 'nächstes Mal ' : '') + kgText(sg.kg, ex)}</div>${guess ? '<div class="ex-next guess">geschätzt</div>' : ''}</div>
+    const act = S.training.active, plans = S.training.plans, next = E.nextPlan(S), p = plans.find(x => x.id === ui.planPick) || plans.find(x => x.id === next) || plans[0];
+    const run = S.training.runs.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
+    return `${act ? `<section class="hero"><h2 class="plan-name">${esc(act.name)}</h2><p class="plan-time">läuft seit ${minText(+clockText())}</p><a class="btn block big" href="#/training/session">Fortsetzen</a></section>` : p ? planHero(p) : ''}
+      <div class="rows">${coachPlanNote()}
+        ${areaOn('erholung') && !act ? recoveryPanel() : ''}
+        <button class="fold-head row-btn" data-a="run.open"><span class="fold-main"><span class="fold-title">Lauf eintragen</span></span><span class="fold-state">${run ? 'zuletzt ' + E.fmtRel(run.date) : ''}</span></button></div>`;
+  }
+  function planHero(p) {
+    const T = todayPlan(p), time = foldOpen('time'), pick = foldOpen('pick'), L = T.items.map(it => exName(it.ex)), at = `data-plan="${esc(p.id)}"`;
+    const line = L.length > 7 ? L.slice(0, 6).join(', ') + ' und ' + (L.length - 6) + ' weitere' : listDe(L);
+    return `<article class="plan-card hero" ${at}><h2 class="plan-name">${esc(p.name)}</h2>${planLine(T)}
+      ${p.items.length ? `${areaOn('erholung') ? recHint(p) : ''}<button class="btn block big" data-a="session.start" ${at} aria-label="${esc(p.name)} starten">Starten</button>` : ''}
+      <div class="hero-acts"><button class="btn sm quiet" data-a="fold" data-k="time" aria-expanded="${time}">${T.min ? 'Zeit ändern' : 'Weniger Zeit'}</button><button class="btn sm quiet" data-a="fold" data-k="pick" aria-expanded="${pick}">Anderer Plan</button>${p.items.length ? tuneBtn(p.id) : ''}</div>
+      ${time ? timeChips() : ''}${pick ? planPick(p) : ''}
+      ${p.items.length ? `<button class="plan-ex" data-a="fold" data-k="ex" aria-expanded="${foldOpen('ex')}">${esc(line)}</button>` : ''}
+      ${foldOpen('ex') || !p.items.length ? planFull(p, T) : ''}</article>`;
+  }
+  // Other plans, the home workout, training without a plan
+  function planPick(cur) {
+    const row = (attr, name, sub) => `<li><button class="pick-row" ${attr}><span class="pick-name">${esc(name)}</span>${sub ? `<span class="pick-sub">${esc(sub)}</span>` : ''}</button></li>`;
+    return `<ul class="pick-list plan-pick">${S.training.plans.filter(p => p !== cur).map(p => { const T = todayPlan(p); return row(`data-a="plan.pick" data-plan="${esc(p.id)}"`, p.name, p.items.length ? T.items.length + ' Übungen, etwa ' + Math.round(T.secs / 60) + ' Minuten' : 'noch leer'); }).join('')}
+      ${row('data-a="plan.home"', 'Heimtraining', 'mit Kurzhanteln')}${row('data-a="free.start"', 'Ohne Plan', 'Geräte unterwegs wählen')}${row('data-a="plan.new"', 'Neuer Plan', '')}</ul>`;
+  }
+  function planFull(p, T) {
+    let prevSs = null;
+    const lis = p.items.map((it, ii) => {
+      const ex = exById(it.ex); if (!ex) return ''; const sg = E.suggestion(S, ex);
+      const ss = ssOn() ? it.ss : null, ssStart = ss && ss !== prevSs; prevSs = ss;
+      const guess = sg.state === 'start' && ex.estimate && ex.type !== 'time';
+      // Today's version of this line: left out or with another number of sets (time or remembered muscles, 2.30)
+      const td = T.items.find(x => x.idx === ii), base = GY.setsOf(S, it), n = td ? setsToday(td) : 0, other = td && n !== base;
+      return `<li class="has-edit${ss ? ' ss-bar' : ''}${!td ? ' off-today' : ''}"><div><div class="ex-name"><span class="focus-dot focus-${GY.focusOf(ex)}" aria-hidden="true"></span>${esc(ex.name)}${it.optional ? ' <span class="tag">optional</span>' : ''}${ssStart ? ' <span class="tag denim">Supersatz</span>' : ''}</div><div class="ex-where">${esc(ex.where)}</div></div>
+          <div class="ex-nums"><div class="ex-dose">${!td ? 'heute nicht' : doseText(ex, other ? n : base)}${other ? `<span class="ex-was"> statt ${base}</span>` : ''}</div><div class="ex-next${sg.state === 'up' ? ' up' : ''}">${ex.type === 'time' ? 'nächstes Mal ' + sg.reps + ' s' : (sg.state === 'up' ? 'nächstes Mal ' : '') + kgText(sg.kg, ex)}</div>${guess ? '<div class="ex-next guess">geschätzt</div>' : ''}</div>
           <button class="icon-btn ex-edit" data-a="ex.edit" data-id="${ex.id}" data-plan="${esc(p.id)}" data-i="${ii}" aria-label="${esc(ex.name)} anpassen" title="Anpassen, ersetzen oder entfernen">${ic('edit')}</button></li>`;
-      }).join('');
-      return `<article class="plan-card"><div class="row" style="align-items:flex-start"><div class="grow"><h2 class="plan-name">${esc(p.name)}</h2>${p.focus ? `<p class="plan-focus">${esc(p.focus)}</p>` : ''}</div>${p.id === next && !act ? '<span class="tag olive">als Nächstes</span>' : !turn && p.items.length ? '<span class="tag">nach Wunsch</span>' : ''}</div>
-        ${act ? '' : planLine(T)}
-        <ul class="ex-list">${lis}</ul>
-        ${act ? '' : `<div class="row wrap plan-acts"><button class="btn sm quiet" data-a="plan.edit" data-plan="${esc(p.id)}">${ic('settings')}Plan bearbeiten</button><button class="btn sm ghost plan-add" data-a="plan.add" data-plan="${esc(p.id)}">${ic('plus')}Übung oder Gerät</button></div>`}
-        ${act ? (act.plan === p.id ? `<a class="btn block" href="#/training/session">Training fortsetzen</a>` : '') : p.items.length ? `${recHint(p)}<button class="btn${p.id === next ? '' : ' quiet'} block" data-a="session.start" data-plan="${p.id}">${ic('play')}${esc(p.name)} starten</button>${tuneBtn(p.id)}` : ''}</article>`;
     }).join('');
-    const legend = `<div class="legend" style="margin:-8px 0 18px"><span><span class="sw" style="background:var(--c2)"></span>Haltung</span><span><span class="sw" style="background:var(--c1)"></span>Aufbau</span>${ssOn() ? '<span class="muted">Supersatz: die Übungen abwechselnd, Pause erst nach beiden.</span>' : ''}</div>`;
-    const r = S.training.routines;
-    const lastRun = S.training.runs.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
-    return `${act ? `<div class="note info" style="margin-bottom:18px">${ic('timer')}<div class="grow">${esc(act.name)} läuft.</div><a class="btn sm" href="#/training/session">Fortsetzen</a></div>` : ''}
-      ${coachPlanNote()}${act ? '' : timePanel() + recoveryPanel()}${legend}<div class="two-col">${plans}</div>
-      ${act ? '' : `<div class="row wrap plan-more"><button class="btn quiet" data-a="plan.new">${ic('plus')}Neuer Plan</button><button class="btn quiet" data-a="free.start">${ic('play')}Ohne Plan trainieren</button></div>`}
-      ${warmPlans(next)}
-      <h2 class="block-title">Zwischendurch</h2>
-      <div class="three-col">
-        ${['haltung', 'buero'].filter(k => k === 'buero' || r[k]).map(k => { const R = mobRoutine(k), own = k === 'haltung'; return `<div class="panel"><h3 style="font-size:18px;font-stretch:82%">${esc(R.name)}</h3><p class="small muted">${own ? r[k].minutes + ' Minuten, ' + esc(r[k].where) : R.min + ' Minuten, im Stehen oder auf dem Stuhl, wechselt'}</p><ul class="checklist" style="margin:10px 0 14px">${R.items.map((x, i) => `<li><div class="check-body"><div class="check-name">${esc(mobName(x))} <span class="muted num">${esc(own ? r[k].items[i].dose : mobDose(x))}</span></div></div></li>`).join('')}</ul><div class="row wrap"><button class="btn sm quiet" data-a="pl.preset" data-k="${k}">${ic('play')}Mit Timer starten</button>${own ? `<button class="btn sm ghost" data-a="routine.open" data-id="${k}">Abhaken</button>` : ''}</div></div>`; }).join('')}
-        <div class="panel"><h3 style="font-size:18px;font-stretch:82%">Laufen</h3><p class="small muted">1× pro Woche, locker</p>
-          <p class="small ink2" style="margin:10px 0">Locker laufen, so dass du dich noch unterhalten kannst; 25 bis 40 Minuten reichen. Bei Knick-, Senk- und Spreizfüßen lohnt ein Laufschuh mit leichter Stütze. Lass dich im Fachhandel oder beim Orthopäden beraten, ob Einlagen sinnvoll sind.</p>
-          <p class="small muted" style="margin-bottom:12px">${lastRun ? 'Letzter Lauf: ' + E.fmtRel(lastRun.date) + ', ' + lastRun.min + ' Min.' + (lastRun.km ? ', ' + n0(lastRun.km) + ' km' : '') : 'Noch kein Lauf eingetragen.'}</p>
-          <button class="btn sm quiet" data-a="run.open">${ic('run')}Lauf eintragen</button></div>
-      </div>`;
+    return `${lis ? `<ul class="ex-list">${lis}</ul><div class="legend"><span><span class="sw" style="background:var(--c2)"></span>Haltung</span><span><span class="sw" style="background:var(--c1)"></span>Aufbau</span></div>` : ''}
+      <div class="row wrap plan-acts"><button class="btn sm quiet" data-a="plan.edit" data-plan="${esc(p.id)}">Plan bearbeiten</button><button class="btn sm quiet plan-add" data-a="plan.add" data-plan="${esc(p.id)}">Übung hinzufügen</button></div>`;
   }
 
   function viewSession() {
@@ -806,8 +661,10 @@
     for (const r of S.training.routineLog) { const k = r.date + r.id; rl[k] = rl[k] || { date: r.date, kind: 'routine', id: r.id, n: 0, min: 0, z: new Set() }; rl[k].n++; rl[k].min += +r.min || 0; Object.keys(r.z || {}).forEach(z => rl[k].z.add(z)); }
     items.push(...Object.values(rl));
     items.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
-    if (!items.length) return `<div class="empty">Noch nichts eingetragen.</div>`;
-    return `<div class="panel" style="padding:4px 20px"><ul class="checklist">${items.map(x => {
+    const wc = E.weekCounts(S, E.today()), g = S.settings.goals || {};
+    const week = `<p class="page-sub week-line">Diese Woche: ${[['Kraft', wc.gym, g.gym], ['Laufen', wc.run, g.run], ['Dehnen', wc.routine, g.routine]].filter(x => x[1] || x[2]).map(([l, n, z]) => l + ' ' + n + (z ? ' von ' + z : '')).join(', ') || 'noch nichts'}</p>`;
+    if (!items.length) return `${week}<div class="empty">Noch nichts eingetragen.</div>`;
+    return `${week}<div class="panel"><ul class="checklist">${(foldOpen('history') ? items : items.slice(0, 10)).map(x => {
       if (x.kind === 'gym') {
         const st = E.sessionStats(x.s, S.training.exercises);
         return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--c1)">${ic('training')}</span><div class="check-body"><div class="check-name">${esc(x.s.name)}</div><div class="check-meta">${E.fmtDate(x.date)}, ${st.sets} Sätze, Volumen ${n0(st.vol, 0)} kg${x.s.minutes ? ', ' + x.s.minutes + ' Min.' : ''}${x.s.hr ? ', Puls im Schnitt ' + x.s.hr.avg : ''}</div>
@@ -818,7 +675,7 @@
       // The stretching timer logs 'dehnen', which has no routine of its own
       const rn = (S.training.routines[x.id] || {}).name || (x.id === 'dehnen' ? 'Dehnen' : x.id);
       return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--ink-2)">${ic('stretch')}</span><div class="check-body"><div class="check-name">${esc(rn)}${x.n > 1 ? ' ' + x.n + '×' : ''}</div><div class="check-meta">${E.fmtDate(x.date)}${x.min ? ', ' + x.min + ' Min.' : ''}${x.z.size ? ', ' + esc([...x.z].map(MB.zoneName).join(', ')) : ''}</div></div></li>`;
-    }).join('')}</ul></div>`;
+    }).join('')}</ul>${items.length > 10 ? listAll('history', items.length, 'Einträge') : ''}</div>`;
   }
 
   // ---------- Charts ----------
@@ -949,64 +806,31 @@
       weeks.push({ label: 'KW ' + E.isoWeek(ws), short: 'KW ' + E.isoWeek(ws), gym: S.training.sessions.filter(s => !s.imported && s.date >= ws && s.date <= we).length, run: S.training.runs.filter(r => r.date >= ws && r.date <= we).length });
     }
     const bw = S.training.bodyweight.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(b => ({ x: E.fmtShort(b.date), y: b.kg, tip: n0(b.kg) + ' kg am ' + E.fmtShort(b.date) }));
-    const prot = [];
-    for (let i = 13; i >= 0; i--) { const d = E.addDays(E.today(), -i); prot.push({ label: E.fmtShort(d), short: i % 2 ? '' : E.fmtShort(d), v: protTotal(d) }); }
-    return `<div class="filters">${ids.map(id => `<button class="chip" data-a="prog" data-id="${id}" aria-pressed="${id === ui.prog}">${esc(exById(id).name)}</button>`).join('')}</div>
-      <div class="panel"><h2 class="sec-title" style="margin-bottom:2px">${ex ? esc(ex.name) : ''}</h2><p class="small muted" style="margin-bottom:10px">${ex && ex.type === 'time' ? 'Längste Haltezeit je Training' : 'Schwerster Satz je Training, in kg'}</p>${lineChart('ex', pts, { label: ex ? ex.name + ', Verlauf' : '', unit: ex && ex.type === 'time' ? 's' : 'kg', col: 'Bester Satz' })}</div>
-      <div class="two-col" style="margin-top:22px">
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:10px">Trainings pro Woche</h2>${barChart('weeks', weeks, { label: 'Trainings pro Woche', goal: S.settings.goals.gym + S.settings.goals.run, series: [{ key: 'gym', color: 'var(--c1)', name: 'Gym' }, { key: 'run', color: 'var(--c2)', name: 'Laufen' }], xcol: 'Woche' })}</div>
-        <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 class="sec-title">Körpergewicht</h2><button class="btn sm quiet" data-a="weight.open">${ic('plus')}Eintragen</button></div>${lineChart('bw', bw, { label: 'Körpergewicht', unit: 'kg', col: 'Gewicht', pad: 0.5 })}</div>
-      </div>
-      <div class="panel" style="margin-top:22px"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 class="sec-title">Eiweiß, letzte 14 Tage</h2><a class="btn sm quiet" href="#/training/ernaehrung">${ic('food')}Ernährung</a></div>${barChart('prot', prot, { label: 'Eiweiß pro Tag', goal: S.settings.proteinGoal, unit: ' g', xcol: 'Tag' })}</div>`;
+    const last = bw[bw.length - 1], wk = weeks[weeks.length - 1];
+    return `${ex ? `<section class="hero"><label class="ks-sel prog-sel"><span class="sr-only">Übung</span><select data-c="prog">${ids.map(id => `<option value="${id}"${id === ui.prog ? ' selected' : ''}>${esc(exById(id).name)}</option>`).join('')}</select></label>
+        ${lineChart('ex', pts, { label: ex.name + ', Verlauf', unit: ex.type === 'time' ? 's' : 'kg', col: 'Bester Satz' })}<p class="small muted">${ex.type === 'time' ? 'Längste Haltezeit je Training' : 'Schwerster Satz je Training, in kg'}</p></section>` : '<div class="empty">Nach dem ersten Training siehst du hier, wie deine Gewichte steigen.</div>'}
+      <div class="rows">${more('pg-weeks', 'Trainings pro Woche', wk.gym + wk.run ? 'diese Woche ' + (wk.gym + wk.run) : '', () => barChart('weeks', weeks, { label: 'Trainings pro Woche', goal: S.settings.goals.gym + S.settings.goals.run, series: [{ key: 'gym', color: 'var(--c1)', name: 'Gym' }, { key: 'run', color: 'var(--c2)', name: 'Laufen' }], xcol: 'Woche' }))}
+        ${more('pg-kg', 'Körpergewicht', last ? n0(last.y) + ' kg' : '', () => `${bw.length ? lineChart('bw', bw, { label: 'Körpergewicht', unit: 'kg', col: 'Gewicht', pad: 0.5 }) : ''}<button class="btn sm quiet" data-a="weight.open">${ic('plus')}Eintragen</button>`)}</div>`;
   }
 
   // ---------- Pflege ----------
   function viewPflege(sub) {
-    const tabs = `<nav class="tabs" aria-label="Pflege">${[['', 'Erinnerungen'], ['einkauf', 'Einkaufsliste']].map(([k, l]) => `<a href="#/pflege${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
-    const head = `<header class="page-head"><div><h1 class="page-title">Pflege</h1><p class="page-sub">Deine tägliche Routine läuft von allein. Hier erinnert dich die App an alles, was nur alle paar Tage oder Wochen dran ist.</p></div></header>`;
-    return `<div class="page">${head}${tabs}${sub === 'einkauf' ? viewShop() : viewCare()}</div>`;
+    return `<div class="page">${pageHead('Pflege')}${tabs('Pflege', 'pflege', [['', 'Erinnerungen'], ['einkauf', 'Einkaufsliste']], sub)}${sub === 'einkauf' ? viewShop() : viewCare()}</div>`;
   }
   function viewShop() {
     const P = S.grooming.products;
     const need = P.filter(p => !p.have && !p.optional).length;
-    return `<p class="lead" style="margin-bottom:16px">Naturkosmetik bekommst du in jeder Drogerie. Hake ab, was du schon hast. ${need ? 'Noch zu besorgen: ' + need + '.' : 'Du hast alles Nötige.'}</p>
-      <div class="panel" style="padding:6px 20px"><ul class="checklist">${P.map(p => `<li class="${p.have ? 'done' : ''}"><button class="check" data-a="shop" data-id="${p.id}" aria-pressed="${!!p.have}" aria-label="${esc(p.name)}: ${p.have ? 'habe ich' : 'noch besorgen'}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(p.name)}${p.optional ? ' <span class="tag">optional</span>' : ''}</div>${p.note ? `<div class="check-meta">${esc(p.note)}</div>` : ''}</div></li>`).join('')}</ul></div>`;
+    return `<p class="page-sub">${need ? 'Noch zu besorgen: ' + need : 'Du hast alles Nötige'}</p>
+      <div class="panel"><ul class="checklist">${P.map(p => `<li class="${p.have ? 'done' : ''}"><button class="check" data-a="shop" data-id="${p.id}" aria-pressed="${!!p.have}" aria-label="${esc(p.name)}: ${p.have ? 'habe ich' : 'noch besorgen'}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(p.name)}${p.optional ? ' <span class="tag">optional</span>' : ''}</div>${p.note ? `<div class="check-meta">${esc(p.note)}</div>` : ''}</div></li>`).join('')}</ul></div>`;
   }
 
   // ---------- Outfit ----------
+  const FIT_TABS = [['', 'Vorschlag'], ['looks', 'Looks'], ['schrank', 'Schrank'], ['listen', 'Meine Outfits'], ['reisen', 'Reisen'], ['einkauf', 'Einkauf'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse']];
   function viewOutfit(sub) {
-    const tabs = `<nav class="tabs" aria-label="Outfit">${[['', 'Vorschläge'], ['looks', 'Looks'], ['schrank', 'Kleiderschrank'], ['einkauf', 'Einkauf'], ['listen', 'Meine Outfits'], ['reisen', 'Reisen'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse']].map(([k, l]) => `<a href="#/outfit${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
-    const head = `<header class="page-head"><div><h1 class="page-title">Outfit</h1><p class="page-sub">Smart Casual in Blau und Erdtönen, mit Lagen und Struktur für mehr Volumen.</p></div></header>`;
-    let body;
-    if (sub === 'looks') body = viewLooks();
-    else if (sub === 'einkauf') body = viewBuy();
-    else if (sub === 'schrank') body = viewCloset();
-    else if (sub === 'listen') body = viewLists();
-    else if (sub === 'analyse') body = viewAnalysis();
-    else if (sub === 'inspiration') body = viewInspiration();
-    else if (sub === 'reisen') body = viewTrips();
-    else body = viewSuggest();
-    return `<div class="page">${head}${tabs}${body}</div>`;
+    const body = sub === 'looks' ? viewLooks() : sub === 'einkauf' ? viewBuy() : sub === 'schrank' ? viewCloset() : sub === 'listen' ? viewLists() : sub === 'analyse' ? viewAnalysis() : sub === 'inspiration' ? viewInspiration() : sub === 'reisen' ? viewTrips() : viewSuggest();
+    return `<div class="page${sub ? ' wide' : ''}">${pageHead('Outfit')}${tabs('Outfit', 'outfit', FIT_TABS, sub)}${body}</div>`;
   }
-  function viewSuggest() {
-    const d = ui.oday === 'morgen' ? E.addDays(E.today(), 1) : E.today();
-    const ctx = ctxFor(d);
-    const ov = S.wardrobe.tempOverride[d];
-    const outer = ctx.needWinter ? 'Winterjacke' : ctx.needCoat ? 'Mantel' : 'keine Jacke nötig';
-    return `<div class="row wrap" style="margin-bottom:16px;gap:14px">${seg('Tag', [['heute', 'Heute'], ['morgen', 'Morgen']], ui.oday, { a: 'oday' })}
-        <span class="small ink2">${ctx.src === 'wetter' ? 'Gerechnet mit ' + round(ctx.tOut) + ' gefühlt unterwegs und ' + round(ctx.tDay) + ' tagsüber' : ctx.src === 'manuell' ? 'Manuell: ' + round(ctx.tOut) : 'Ohne Wetterdaten: Durchschnitt für die Jahreszeit, ' + round(ctx.tOut)}. ${esc(outer)}.</span>
-        <label class="small ink2 row" style="gap:6px">Temperatur selbst setzen <input type="number" class="inline-num" value="${ov == null ? '' : ov}" placeholder="°C" data-c="temp.set" data-d="${d}" aria-label="Temperatur in Grad selbst setzen"></label>
-        ${ov != null ? `<button class="link-btn small" data-a="temp.clear" data-d="${d}">Wetter verwenden</button>` : ''}</div>
-      ${ksUseNote()}${board(d, { big: true })}
-      <details class="panel" style="margin-top:18px"><summary style="cursor:pointer;font-weight:620">So entstehen die Vorschläge</summary>
-        <ul class="how-text" style="margin:10px 0 0;padding-left:18px">
-          <li>Alle sinnvollen Kombinationen aus deinem Schrank werden bewertet: Anlass, gefühlte Temperatur, Farben (Blau und Erdtöne bevorzugt, höchstens ein Akzent), Muster und Material.</li>
-          <li>Pluspunkte gibt es für Lagen, strukturierte Stoffe und Hosen, die die Beine voller wirken lassen. Slim-Fit-Hosen bekommen Abzug.</li>
-          <li>Kombinationen aus deiner Outfit-Liste und alles mit 👍 werden bevorzugt, 👎 wird nicht mehr vorgeschlagen.</li>
-          <li>Was du in den letzten Tagen getragen hast oder in der Wäsche ist, rückt nach hinten.</li>
-          <li>Jacke: unter ${S.settings.winterBelow}° gefühlt Winterjacke, unter ${S.settings.coatBelow}° Mantel${S.settings.coldSensitive ? ', und weil du schnell frierst, rechnet die App für die Lagen 2° kälter' : ''}. Ändern kannst du das in den Einstellungen.</li>
-        </ul></details>`;
-  }
+  const viewSuggest = () => board(ui.oday === 'morgen' ? E.addDays(E.today(), 1) : E.today());
   const GROUPS = [['alle', 'Alle'], ['Oberteile', 'Oberteile'], ['Strick', 'Strick'], ['Hosen', 'Hosen'], ['Schuhe', 'Schuhe'], ['Jacken', 'Jacken'], ['Accessoires', 'Accessoires'], ['wunsch', 'Wunschliste'], ['waesche', 'In der Wäsche'], ['offen', 'Angaben fehlen'], ['aus', 'Aussortiert']];
   // Brands written in several ways (case, spaces, trailing s): offer to write them the same (K5)
   const brandKey = b => String(b || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '').replace(/s$/, '');
@@ -1044,14 +868,10 @@
     items.sort((a, b) => (order.indexOf(a.cat) - order.indexOf(b.cat)) || ((a.nos[0] || 999) - (b.nos[0] || 999)));
     const laundry = mine.filter(i => i.laundry).length;
     const count = (k) => k === 'wunsch' ? mine.filter(i => i.status === 'wunsch').length : k === 'waesche' ? laundry : k === 'offen' ? mine.filter(i => i.incomplete).length : k === 'aus' ? mine.filter(i => i.status === 'aussortiert').length : k === 'alle' ? mine.filter(i => here(i)).length : mine.filter(i => here(i) && i.group === k).length;
-    return `<div class="row wrap" style="margin-bottom:14px">
-        <button class="btn sm" data-a="item.new">${ic('plus')}Teil hinzufügen</button>
-        <button class="btn sm quiet" data-a="photos.bulk">${ic('camera')}Fotos zuordnen</button>
-        <button class="btn sm quiet" data-a="import.open">${ic('upload')}Liste importieren</button>
-        ${laundry ? `<button class="btn sm quiet" data-a="laundry.reset">${ic('wash')}Wäsche erledigt (${laundry})</button>` : ''}
-        <span class="grow"></span><input class="search" type="search" placeholder="Suchen: Farbe, Marke, Nr." value="${esc(ui.ws)}" data-i="ws" aria-label="Kleiderschrank durchsuchen"></div>
+    return `<input class="search ks-find" type="search" placeholder="Suchen: Farbe, Marke, Nr." value="${esc(ui.ws)}" data-i="ws" aria-label="Kleiderschrank durchsuchen">
+      <div class="row wrap ks-tools"><button class="btn sm quiet" data-a="item.new">${ic('plus')}Teil</button><button class="btn sm quiet" data-a="photos.bulk">Fotos zuordnen</button><button class="btn sm quiet" data-a="import.open">Liste importieren</button>${laundry ? `<button class="btn sm quiet" data-a="laundry.reset">Wäsche erledigt (${laundry})</button>` : ''}</div>
       ${brandNote()}
-      <div class="filters">${GROUPS.map(([k, l]) => { const n = count(k); return (n || k === 'alle' || k === f) ? `<button class="chip" data-a="wf" data-v="${k}" aria-pressed="${k === f}">${l} <span class="num" style="opacity:.7">${n}</span></button>` : ''; }).join('')}</div>
+      <div class="filters">${GROUPS.map(([k, l]) => { const n = count(k); return (n || k === 'alle' || k === f) ? `<button class="chip" data-a="wf" data-v="${k}" aria-pressed="${k === f}">${l}${k === f ? ` <span class="num">${n}</span>` : ''}</button>` : ''; }).join('')}</div>
       ${items.length ? `<div class="wgrid">${items.map(i => `<button class="wcard${i.laundry ? ' laundry' : ''}${i.status === 'wunsch' ? ' wish' : ''}" data-a="item.edit" data-id="${i.id}"><div class="g-art">${art(i)}</div><div class="wcard-name">${esc(capF(i.label))}</div><div class="wcard-sub">${esc(sub(i))}</div><div class="wcard-tags">${i.laundry ? '<span class="tag cognac">Wäsche</span>' : ''}${i.status === 'ruht' ? '<span class="tag">Ruht</span>' : ''}${i.incomplete ? '<span class="tag">Angaben fehlen</span>' : ''}${Photos.url(i.id) ? '' : ''}</div></button>`).join('')}</div>` : `<div class="empty">Keine Teile in dieser Auswahl.</div>`}`;
   }
   function listOutfit(o) {
@@ -1078,13 +898,13 @@
     if (f === 'neu') all = all.filter(r => !r.wearable);
     if (f === 'mag') all = all.filter(r => r.rating === 1);
     const cnt = { alle: rows.length + liked.length, tragbar: rows.filter(r => r.wearable).length + liked.length, neu: rows.filter(r => !r.wearable).length, mag: rows.filter(r => r.rating === 1).length + liked.length };
-    return `<div class="filters">${[['alle', 'Alle'], ['tragbar', 'Sofort tragbar'], ['neu', 'Braucht Neues'], ['mag', 'Gefällt mir']].map(([k, l]) => `<button class="chip" data-a="lf" data-v="${k}" aria-pressed="${k === f}">${l} <span class="num" style="opacity:.7">${cnt[k]}</span></button>`).join('')}</div>
-      ${all.length ? `<div class="olist">${all.map(r => {
+    return `<div class="filters">${[['alle', 'Alle'], ['tragbar', 'Sofort tragbar'], ['neu', 'Braucht Neues'], ['mag', 'Gefällt mir']].map(([k, l]) => `<button class="chip" data-a="lf" data-v="${k}" aria-pressed="${k === f}">${l}${k === f ? ` <span class="num">${cnt[k]}</span>` : ''}</button>`).join('')}</div>
+      ${all.length ? `<div class="olist">${(foldOpen('olist') ? all : all.slice(0, 10)).map(r => {
         const need = r.missing.map(m => m ? capF(m.label) : 'fehlendes Teil');
         return `<article class="orow${r.wearable ? '' : ' needs'}"><div class="orow-art">${layout(r.built, { small: true })}</div><div class="orow-name">${esc(r.o.name)}</div><p class="alt-items">${itemsLine(r.built)}</p><div class="orow-meta">${[r.o.no ? 'Nr. ' + r.o.no : '', r.o.place].filter(Boolean).join(', ')}${r.wearable ? '' : (r.o.place || r.o.no ? '. ' : '') + 'Braucht: ' + esc(need.join(', '))}</div>
           <div class="orow-actions">${r.wearable && !worn ? `<button class="btn sm quiet" data-a="wear.list" data-k="${esc(r.key)}">Heute tragen</button>` : ''}<span class="grow"></span>
           ${r.key ? `<button class="icon-btn" data-a="rate" data-k="${esc(r.key)}" data-v="1" aria-pressed="${r.rating === 1}" aria-label="Gefällt mir: ${esc(r.o.name)}">${ic('up')}</button><button class="icon-btn" data-a="rate" data-k="${esc(r.key)}" data-v="-1" aria-pressed="${r.rating === -1}" aria-label="Passt nicht: ${esc(r.o.name)}">${ic('down')}</button>` : ''}</div></article>`;
-      }).join('')}</div>` : `<div class="empty">Keine Outfits in dieser Auswahl.</div>`}`;
+      }).join('')}</div>${all.length > 10 ? listAll('olist', all.length, 'Outfits') : ''}` : `<div class="empty">Keine Outfits in dieser Auswahl.</div>`}`;
   }
   function analysis(lazy) {
     const k = 'an|' + ver;
@@ -1130,14 +950,14 @@
         <div class="stat"><div class="stat-val">${S.wardrobe.items.filter(i => i.status === 'wunsch').length}</div><div class="stat-label">Teile auf der Wunschliste</div></div>
         <div class="stat"><div class="stat-val">${inc.length}</div><div class="stat-label">Teile mit fehlenden Angaben</div></div>
       </div>
-      <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:12px">Farben im Schrank</h2>
+      <div class="panel"><h2 class="sec-title">Farben im Schrank</h2>
         <div class="segbar" role="img" aria-label="Farbverteilung: ${cl.map(([k, v]) => k + ' ' + v.n).join(', ')}">${cl.map(([k, v]) => `<i style="flex:${v.n};background:${v.hex}" title="${esc(k)}: ${v.n}"></i>`).join('')}</div>
         <div class="swatch-legend">${cl.map(([k, v]) => `<span style="--sw:${v.hex}">${esc(k)} ${v.n}</span>`).join('')}</div>
         <p class="small muted" style="margin-top:10px">${Math.round(cl.filter(([k]) => /blau|navy|beige|braun|oliv|khaki|grün/i.test(k) && !/hellgrün/i.test(k)).reduce((s, [, v]) => s + v.n, 0) / Math.max(1, total) * 100)} % deiner Teile sind Blau- oder Erdtöne. Gleiche Teile zählen hier einmal.</p></div>
-      <div class="two-col" style="margin-top:22px">
-        <div class="panel"><h2 class="sec-title">Was sich von der Wunschliste lohnt</h2><p class="small muted" style="margin:2px 0 8px">Sortiert danach, wie viele Outfits aus deiner Liste das Teil allein möglich macht. Der Balken zeigt, wie viele gute Kombinationen dazukommen.</p>
+      <div class="two-col">
+        <div class="panel"><h2 class="sec-title">Was sich von der Wunschliste lohnt</h2>
           ${A.pending ? '<p class="small muted">Rechne Kombinationen durch …</p>' : ''}<ul class="checklist">${A.wish.map(x => wishRow(x.w, (x.unlock ? 'Macht ' + x.unlock + (x.unlock === 1 ? ' Outfit' : ' Outfits') + ' aus deiner Liste möglich. ' : '') + '+' + x.pct + ' % gute Kombinationen', x.pct)).join('')}</ul></div>
-        <div class="panel"><h2 class="sec-title">Ideen für Lücken</h2><p class="small muted" style="margin:2px 0 8px">Teile, die es noch nicht in deinem Schrank gibt und die mit deinen Sachen besonders viel ergeben.</p>
+        <div class="panel"><h2 class="sec-title">Ideen für Lücken</h2>
           ${A.pending ? '<p class="small muted">Rechne Kombinationen durch …</p>' : ''}<ul class="checklist">${A.ideas.map(x => wishRow(x.it, '+' + x.pct + ' % gute Kombinationen', x.pct)).join('')}</ul></div>
       </div>
       <div class="two-col" style="margin-top:22px">
@@ -1147,51 +967,43 @@
   }
 
   // ---------- Settings ----------
+  // One row per subject, its state on the right, the settings behind it (2.35)
   function viewSettings() {
-    const s = S.settings;
+    const s = S.settings, g = s.goals, rec = S.health.record;
     const dayOpts = [['ho', 'Homeoffice'], ['buero', 'Büro'], ['frei', 'Frei']];
-    const lb = S.meta.lastBackup, rs = S.meta.restored;
-    const lbText = S.meta.savedAt ? 'Letztes Backup: ' + stamp(S.meta.savedAt) + '.' : lb ? 'Letztes Backup: ' + E.fmtDate(lb) + '.' : 'Noch kein Backup gespeichert.';
-    return `<div class="page"><header class="page-head"><div><h1 class="page-title">Einstellungen</h1></div></header>
-      ${remindPanel()}
-      <div class="two-col">
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:6px">Darstellung und Woche</h2><div class="settings-list">
-          <div><span class="lbl">Erscheinungsbild</span>${seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' })}</div>
-          <div style="display:block"><span class="lbl">Deine Woche</span><p class="hint" style="margin-bottom:10px">Bestimmt den Anlass für Outfits und die Büro-Pausen.</p><div class="weekdays">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label>${E.WD_LONG[i]}<select data-c="week" data-i="${i}">${dayOpts.map(([v, l]) => `<option value="${v}"${s.week[i] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></div>
-          <div><div><span class="lbl">Wohnort für das Wetter</span><p class="hint">${esc(s.home ? s.home.name : 'nicht gesetzt')}</p></div><button class="btn sm quiet" data-a="loc.open" data-k="home">Ändern</button></div>
-          <div><div><span class="lbl">Büro-Ort</span><p class="hint">${esc(s.office ? s.office.name : 'nicht gesetzt')}. An Bürotagen zählt die kältere Temperatur.</p></div><div class="row"><button class="btn sm quiet" data-a="loc.open" data-k="office">Ändern</button>${s.office ? `<button class="btn sm ghost" data-a="loc.clear">Entfernen</button>` : ''}</div></div>
-        </div></div>
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:6px">Outfit und Training</h2><div class="settings-list">
-          <div><label class="toggle"><input type="checkbox" data-c="cold"${s.coldSensitive ? ' checked' : ''}><span><span class="lbl">Ich friere schnell</span><span class="hint" style="display:block">Für die Lagen rechnet die App 2° kälter.</span></span></label></div>
-          <div><span class="lbl">Winterjacke unter</span><span><input type="number" class="inline-num" value="${s.winterBelow}" data-c="set.num" data-k="winterBelow" aria-label="Winterjacke unter Grad"> ° gefühlt</span></div>
-          <div><span class="lbl">Mantel unter</span><span><input type="number" class="inline-num" value="${s.coatBelow}" data-c="set.num" data-k="coatBelow" aria-label="Mantel unter Grad"> ° gefühlt</span></div>
-          <div><span class="lbl">Eiweiß-Ziel pro Tag</span><span><input type="number" class="inline-num" value="${s.proteinGoal}" data-c="set.num" data-k="proteinGoal" aria-label="Eiweiß-Ziel in Gramm"> g</span></div>
-          <div><div><span class="lbl">Kalorien-Ziel pro Tag</span><p class="hint">Optional, für die Ernährung. Leer heißt ohne Ziel.</p></div><span><input type="number" class="inline-num" value="${s.kcalGoal || ''}" placeholder="–" data-c="set.num" data-k="kcalGoal" aria-label="Kalorien-Ziel pro Tag" style="width:84px"> kcal</span></div>
-          <div><span class="lbl">Wochenziele</span><span class="row small wrap">Kraft <input type="number" class="inline-num" min="0" value="${s.goals.gym}" data-c="goal" data-k="gym" aria-label="Krafttraining pro Woche"> Laufen <input type="number" class="inline-num" min="0" value="${s.goals.run}" data-c="goal" data-k="run" aria-label="Laufen pro Woche"> Dehnen <input type="number" class="inline-num" min="0" value="${s.goals.routine}" data-c="goal" data-k="routine" aria-label="Dehnen pro Woche"></span></div>
-          <div><label class="toggle"><input type="checkbox" data-c="sound"${s.sound ? ' checked' : ''}><span class="lbl">Ton und Vibration am Pausenende</span></label></div>
-        </div></div>
-      </div>
-      <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:6px">Gesundheit</h2><div class="settings-list">
-        <div style="display:block"><label class="field"><span>Allergien und Unverträglichkeiten</span><input value="${esc(S.health.record.allergies || '')}" data-c="rec.set" data-k="allergies" placeholder="keine bekannt"></label></div>
-        <div style="display:block"><label class="field"><span>Vorerkrankungen</span><input value="${esc(S.health.record.conditions || '')}" data-c="rec.set" data-k="conditions" placeholder="optional"></label></div>
-        <div style="display:block"><label class="field"><span>Nahrungsergänzung</span><input value="${esc(S.health.record.supplements || '')}" data-c="rec.set" data-k="supplements" placeholder="optional"></label><p class="hint" style="margin-top:6px">Steht nur im Bericht für den Arzt und bleibt in diesem Browser.</p></div>
-        <div style="display:block"><span class="lbl">Pollen, auf die du reagierst</span><p class="hint" style="margin-bottom:8px">Oben auf Heute erscheint ein Hinweis, sobald eine dieser Arten mäßig oder stärker fliegt; die Verläufe vergleichen deine Beschwerden nur mit ihnen. Hasel und Esche liefert der Wetterdienst nicht.</p>${polChips('in-settings')}</div>
-        ${ghSettings()}
-        <div><div><span class="lbl">Gesundheitsdaten als Tabelle</span><p class="hint">Alle Check-ins als CSV, z. B. für Excel.</p></div><button class="btn sm quiet" data-a="rep.csv">${ic('download')}CSV speichern</button></div>
-        <div><div><span class="lbl">Termine und Medikamente im Kalender</span><p class="hint">Arzttermine, Vorsorge und Medikamente lassen sich als Kalender-Datei speichern. Öffne sie mit Outlook oder importiere sie in den Google Kalender, dann erinnert er dich daran.</p></div></div>
-      </div></div>
-      <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:6px">Daten</h2><div class="settings-list">
-        <div><div><span class="lbl">Hauptgerät</span><p class="hint">Hier ist dein ${DEV_NAME[DEVICE]}. Eingetragen wird am Hauptgerät; das andere Gerät bekommt die Daten per Backup, direkt per Kabel oder Quick Share.</p></div>${seg('Hauptgerät', [['handy', 'Handy'], ['pc', 'PC']], mainDevice(), { a: 'main.dev' })}</div>
-        <div><div><span class="lbl">Backup speichern</span><p class="hint">Eine Datei mit allem, inklusive Fotos. ${lbText}</p></div><button class="btn sm" data-a="backup.export">${ic('download')}Backup speichern</button></div>
-        <div><div><span class="lbl">Backup laden</span><p class="hint">Ersetzt alle Daten auf diesem Gerät durch das Backup.${rs ? ' Zuletzt eingespielt: ' + esc(backupLabel(rs.from, rs.exported)) + '.' : ''}</p></div><label class="btn sm quiet">${ic('upload')}Datei wählen<input type="file" accept=".json,application/json" data-c="backup.import" class="sr"></label></div>
-        <div><div><span class="lbl">Kleiderliste importieren</span><p class="hint">Excel (.xlsx), CSV oder Text in deinem bisherigen Format. Neue Teile kommen dazu, bekannte Nummern werden aktualisiert.</p></div><div class="row"><button class="btn sm quiet" data-a="import.open">${ic('upload')}Importieren</button><button class="btn sm ghost" data-a="csv.template">CSV-Vorlage</button></div></div>
-        ${storageRow()}
-        <div><div><span class="lbl">Alles zurücksetzen</span><p class="hint">${seedEl() ? 'Löscht deine Einträge und Fotos und lädt die Startdaten neu.' : 'Löscht alle Daten und Fotos auf diesem Gerät. Danach kannst du ein Backup einspielen.'}</p></div><button class="btn sm danger" data-a="reset">Zurücksetzen</button></div>
-      </div></div>
+    const lb = S.meta.lastBackup, rs = S.meta.restored, savedAt = S.meta.savedAt ? stamp(S.meta.savedAt) : lb ? E.fmtDate(lb) : '';
+    const off = AREAS.filter(([k]) => !areaOn(k)).length, office = Object.values(s.week).filter(v => v === 'buero').length;
+    const num = (k, l, unit, ph) => `<div><span class="lbl">${l}</span><span><input type="number" class="inline-num" value="${s[k] || ''}" placeholder="${ph || ''}" data-c="set.num" data-k="${k}" aria-label="${l}"> ${unit}</span></div>`;
+    const field = (k, l, ph) => `<div style="display:block"><label class="field"><span>${l}</span><input value="${esc(rec[k] || '')}" data-c="rec.set" data-k="${k}" placeholder="${ph}"></label></div>`;
+    const list = (...rows) => `<div class="settings-list">${rows.join('')}</div>`;
+    return `<div class="page">${pageHead('Einstellungen')}<div class="rows">
+      ${more('set-remind', 'Erinnerungen', remindState(), remindPanel)}
+      ${more('set-areas', 'Bereiche', off ? off + ' ausgeschaltet' : 'alle an', () => `<p class="small muted">Ausgeschaltetes verschwindet, deine Einträge bleiben.</p>${list(...AREAS.map(([k, l]) => swRow('ar-' + k, l, areaOn(k), `data-a="area" data-k="${k}"`)))}`)}
+      ${more('set-week', 'Woche und Wetter', office ? 'Büro an ' + (office === 1 ? 'einem Tag' : office + ' Tagen') : '', () => list(
+        `<div style="display:block"><div class="weekdays">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label>${E.WD_LONG[i]}<select data-c="week" data-i="${i}">${dayOpts.map(([v, l]) => `<option value="${v}"${s.week[i] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></div>`,
+        `<div><div><span class="lbl">Wohnort</span><p class="hint">${esc(s.home ? s.home.name : 'nicht gesetzt')}</p></div><button class="btn sm quiet" data-a="loc.open" data-k="home">Ändern</button></div>`,
+        `<div><div><span class="lbl">Büro</span><p class="hint">${esc(s.office ? s.office.name : 'nicht gesetzt')}. An Bürotagen zählt die kältere Temperatur.</p></div><div class="row"><button class="btn sm quiet" data-a="loc.open" data-k="office">Ändern</button>${s.office ? `<button class="btn sm ghost" data-a="loc.clear">Entfernen</button>` : ''}</div></div>`,
+        `<div><label class="toggle"><input type="checkbox" data-c="cold"${s.coldSensitive ? ' checked' : ''}><span><span class="lbl">Ich friere schnell</span><span class="hint" style="display:block">Rechnet für die Lagen 2° kälter.</span></span></label></div>`,
+        num('winterBelow', 'Winterjacke unter', '° gefühlt'), num('coatBelow', 'Mantel unter', '° gefühlt')))}
+      ${more('set-goals', 'Ziele', g.gym + '× Kraft, ' + (s.proteinGoal || 0) + ' g Eiweiß', () => list(
+        ...[['gym', 'Kraft pro Woche'], ['run', 'Laufen pro Woche'], ['routine', 'Dehnen pro Woche']].map(([k, l]) => `<div><span class="lbl">${l}</span><input type="number" class="inline-num" min="0" value="${g[k]}" data-c="goal" data-k="${k}" aria-label="${l}"></div>`),
+        num('proteinGoal', 'Eiweiß pro Tag', 'g'), num('kcalGoal', 'Kalorien pro Tag', 'kcal', '–'),
+        `<div><label class="toggle"><input type="checkbox" data-c="sound"${s.sound ? ' checked' : ''}><span class="lbl">Ton und Vibration am Pausenende</span></label></div>`))}
+      ${more('set-health', 'Gesundheit', '', () => list(field('allergies', 'Allergien und Unverträglichkeiten', 'keine bekannt'), field('conditions', 'Vorerkrankungen', 'optional'), field('supplements', 'Nahrungsergänzung', 'optional'),
+        `<div style="display:block"><span class="lbl">Pollen, auf die du reagierst</span><p class="hint" style="margin-bottom:8px">Fliegt eine davon mäßig oder stärker, steht es oben auf Heute.</p>${polChips('in-settings')}</div>`,
+        `<div><div><span class="lbl">Alle Check-ins als Tabelle</span></div><button class="btn sm quiet" data-a="rep.csv">CSV speichern</button></div>`))}
+      ${areaOn('google') ? more('set-google', 'Google Health', ghOn() ? 'eingerichtet' : 'im Test', () => list(ghSettings())) : ''}
+      ${more('set-data', 'Daten', savedAt ? 'Backup ' + savedAt : 'noch kein Backup', () => list(
+        `<div><div><span class="lbl">Backup speichern</span><p class="hint">Eine Datei mit allem, inklusive Fotos.</p></div><button class="btn sm" data-a="backup.export">Backup speichern</button></div>`,
+        `<div><div><span class="lbl">Backup laden</span><p class="hint">Ersetzt alle Daten auf diesem Gerät.${rs ? ' Zuletzt eingespielt: ' + esc(backupLabel(rs.from, rs.exported)) + '.' : ''}</p></div><label class="btn sm quiet">Datei wählen<input type="file" accept=".json,application/json" data-c="backup.import" class="sr"></label></div>`,
+        `<div><div><span class="lbl">Hauptgerät</span><p class="hint">Hier ist dein ${DEV_NAME[DEVICE]}. Eingetragen wird am Hauptgerät, das andere bekommt die Daten per Backup.</p></div>${seg('Hauptgerät', [['handy', 'Handy'], ['pc', 'PC']], mainDevice(), { a: 'main.dev' })}</div>`,
+        `<div><div><span class="lbl">Kleiderliste einlesen</span><p class="hint">Excel, CSV oder Text.</p></div><div class="row"><button class="btn sm quiet" data-a="import.open">Importieren</button><button class="btn sm ghost" data-a="csv.template">CSV-Vorlage</button></div></div>`,
+        storageRow(),
+        `<div><div><span class="lbl">Alles zurücksetzen</span><p class="hint">${seedEl() ? 'Löscht deine Einträge und Fotos und lädt die Startdaten neu.' : 'Löscht alle Daten und Fotos auf diesem Gerät. Danach kannst du ein Backup einspielen.'}</p></div><button class="btn sm danger" data-a="reset">Zurücksetzen</button></div>`))}
       ${lockPanel()}
-      <div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:8px">Über diese App</h2>
-        <p class="how-text">${WEB ? 'Die App selbst kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud; der Server sieht sie nie.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server. Daten und Fotos liegen im Speicher dieses Browsers; ein anderer Browser oder ein anderes Gerät sieht sie nicht.'} Nur für Wetter, Pollen und Luftqualität fragt die App den freien Dienst Open-Meteo mit den Koordinaten deiner Orte; deine Einträge verlassen das Gerät dabei nicht. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health, das Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers liefert. Für Erinnerungen kennt der Server nur Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p>
-        <p class="small muted" style="margin-top:8px" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Chris OS erinnert dich mit einer Nachricht aufs Handy, morgens und abends zu festen Zeiten und an Tagen, an denen Pflege ansteht. Einschalten kannst du das hier oben unter Erinnerungen.</p></div>
+      ${more('set-look', 'Aussehen', { auto: 'automatisch', light: 'hell', dark: 'dunkel' }[s.theme] || '', () => seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' }))}
+      ${more('set-about', 'Über diese App', '', () => `<p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p>`)}</div>
+      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Heute zeigt nur noch, was gerade dran ist, und alle Seiten sind ruhiger.</p>
     </div>`;
   }
   // Lock and updates: only in the web version, which embeds lock.js and pwa.js
@@ -1201,16 +1013,18 @@
     const hint = on ? 'An. Beim Öffnen und nach einer Minute im Hintergrund fragt die App nach ' + (HELLO ? 'Windows Hello (Gesicht, Fingerabdruck oder PIN).' : 'Fingerabdruck, Gesicht oder Geräte-PIN.')
       : ok === false ? (HELLO ? 'Dieser PC bietet hier kein Windows Hello an. Richte in Windows unter Einstellungen, Konten, Anmeldeoptionen eine PIN ein, dann klappt es.' : 'Dieses Gerät bietet hier keine Bestätigung per Fingerabdruck, Gesicht oder PIN an. Am Handy klappt es in Chrome, sobald eine Displaysperre eingerichtet ist.')
       : (HELLO ? 'Aus. Schützt die App vor fremden Blicken, wenn jemand an deinen entsperrten PC kommt.' : 'Aus. Schützt die App vor fremden Blicken, auch wenn dein Handy entsperrt in anderen Händen ist.');
-    return `<div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:6px">Sperre und Updates</h2><div class="settings-list">
+    return more('set-lock', 'Sperre', on ? (HELLO ? 'Windows Hello' : 'Fingerabdruck') : 'aus', () => `<div class="settings-list">
         <div><div><span class="lbl">${lockName()}</span><p class="hint">${hint}</p></div>${on ? '<div class="row"><button class="btn sm quiet" data-a="lock.now">Jetzt sperren</button><button class="btn sm ghost" data-a="lock.off">Ausschalten</button></div>' : `<button class="btn sm" data-a="lock.on"${ok === false ? ' disabled' : ''}>Einrichten</button>`}</div>
         ${on ? '<div><div><span class="lbl">Kein Zugriff mehr?</span><p class="hint">Auf dem Sperrbildschirm „Kein Zugriff mehr?“ wählen. Dann löschst du die Daten auf diesem Gerät und spielst dein Backup neu ein.</p></div></div>' : ''}
         <div><div><span class="lbl">App-Version</span><p class="hint">${ui.update ? 'Eine neue Version ist bereit.' : 'Version ' + VERSION + '. Neue Versionen kündigt die App an, du lädst sie auf Knopfdruck.'}</p></div>${ui.update ? '<button class="btn sm" data-a="app.update">Jetzt laden</button>' : ''}</div>
-      </div></div>`;
+      </div>`);
   }
 
   // ---------- Router ----------
   const VIEWS = { heute: viewHeute, training: viewTraining, gesundheit: viewHealth, pflege: viewPflege, outfit: viewOutfit, einstellungen: viewSettings };
-  function route() { const h = (location.hash || '#/heute').replace(/^#\/?/, '').split('/'); const top = VIEWS[h[0]] ? h[0] : 'heute'; return { top, sub: h[1] || '' }; }
+  // Pages of an area (2.35): switched off, their address leads to the first page of the menu item
+  const AREA_OF = { 'gesundheit/experimente': 'exp', 'outfit/inspiration': 'inspiration', 'outfit/analyse': 'analyse', 'outfit/einkauf': 'einkauf', 'outfit/reisen': 'reisen', 'pflege/einkauf': 'einkauf' };
+  function route() { const h = (location.hash || '#/heute').replace(/^#\/?/, '').split('/'), top = VIEWS[h[0]] ? h[0] : 'heute', a = AREA_OF[top + '/' + (h[1] || '')]; return { top, sub: a && S && !areaOn(a) ? '' : h[1] || '' }; }
   let lastRoute = '';
   function render() {
     const r = route();
@@ -1231,7 +1045,6 @@
     $('#view').innerHTML = VIEWS[r.top](r.sub);
     if (rk !== lastRoute) window.scrollTo(0, 0); else window.scrollTo(0, scroll);
     lastRoute = rk;
-    badges();
     wireCharts();
     ksPaint();
     mobMount();
@@ -1242,14 +1055,6 @@
       if (el) el.focus({ preventScroll: true });
     }
   }
-  // The numbers on the menu are exactly the open items that can be ticked off in the reminders (2.17)
-  function badges() {
-    const oc = openCounts(E.today()), n = oc.pflege, hn = oc.gesundheit;
-    document.querySelectorAll('[data-badge="pflege"]').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); });
-    document.querySelectorAll('[data-badge="gesundheit"]').forEach(b => { b.textContent = hn; b.classList.toggle('hidden', !hn); });
-    document.title = (n + hn ? '(' + (n + hn) + ') ' : '') + 'Chris OS';
-  }
-
   // ---------- Toast, dialogs ----------
   let toastTimer = null;
   function toast(msg, undo, opts) {
@@ -1652,7 +1457,6 @@
     'set.add': el => { const a = S.training.active, ei = +el.dataset.e, e = a.entries[ei], lastS = e.sets[e.sets.length - 1]; e.sets.push({ kg: lastS ? lastS.kg : 0, reps: null, done: false }); sessionDoneMark(a, ei); GY.carryOn(S, a, ei); save(); render(); },
     'set.remove': el => { const a = S.training.active, ei = +el.dataset.e, e = a.entries[ei]; if (e.sets.length > 1) e.sets.pop(); sessionDoneMark(a, ei); GY.carryOn(S, a, ei); save(); render(); },
     'rest.stop': () => stopRest(),
-    'prog': el => { ui.prog = el.dataset.id; render(); },
     'run.open': () => runDialog(),
     'run.save': () => { const f = new FormData($('#run-form')); const min = +f.get('min'); if (!min) { toast('Bitte die Dauer eintragen.'); return; } S.training.runs.push({ id: uid('r'), date: f.get('date') || E.today(), min, km: +f.get('km') || null, feel: f.get('feel') }); save(); closeDialog(); render(); toast('Lauf gespeichert'); },
     'run.delete': el => confirmDlg('Lauf löschen?', 'Der Eintrag wird entfernt.', 'Löschen', () => { S.training.runs = S.training.runs.filter(r => r.id !== el.dataset.id); save(); render(); }, true),
@@ -1665,14 +1469,15 @@
     'protein.edit': el => { const d = el.dataset.d; ui.protDate = d; openDialog(`${dlgHead('Eiweiß am Tag korrigieren')}<label class="field"><span>Gramm insgesamt</span><input type="number" id="prot-in" min="0" value="${protTotal(d)}" autofocus></label><p class="hint" style="margin-top:6px">Die eingetragenen Lebensmittel bleiben; die App gleicht nur die Summe an.</p><div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="protein.set">Speichern</button></div>`); },
     'protein.set': () => { const d = ui.protDate, want = Math.max(0, +$('#prot-in').value || 0), logP = nlog(d).reduce((s2, e) => s2 + (e.p || 0), 0); S.training.protein[d] = Math.round((want - logP) * 10) / 10; if (!S.training.protein[d]) delete S.training.protein[d]; save(); closeDialog(); render(); },
     // care
-    'care.done': el => { const id = el.dataset.id, prev = S.grooming.last[id], K = S.grooming.skip = S.grooming.skip || {}, pk = K[id]; S.grooming.last[id] = el.dataset.d; delete K[id]; save(); render(); const t = S.grooming.tasks.find(x => x.id === id); toast(t.name + ' erledigt', () => { if (prev) S.grooming.last[id] = prev; else delete S.grooming.last[id]; if (pk) K[id] = pk; }); },
-    'care.drop': el => careDropDialog(el.dataset.id),
+    'care.done': el => { const id = el.dataset.id; careSet(id, el.dataset.d); save(); render(); const t = S.grooming.tasks.find(x => x.id === id); toast(t.name + ' erledigt', () => careBack(id)); },
+    'care.undo': el => { careBack(el.dataset.id); save(); render(); },
     'care.skip': el => { const id = el.dataset.id, t = S.grooming.tasks.find(x => x.id === id); if (!t) return; const K = S.grooming.skip = S.grooming.skip || {}, pk = K[id]; K[id] = E.today(); save(); closeDialog(); render(); toast(t.name + ' diesmal ausgelassen', () => { if (pk) K[id] = pk; else delete K[id]; }); },
     'care.off': el => { const t = S.grooming.tasks.find(x => x.id === el.dataset.id); if (!t) return; t.off = true; save(); closeDialog(); render(); toast(t.name + ': keine Erinnerung mehr', () => { delete t.off; }); },
     'care.on': el => { const t = S.grooming.tasks.find(x => x.id === el.dataset.id); if (!t) return; delete t.off; save(); render(); toast(t.name + ': Erinnerung wieder an'); },
     'shop': el => { const p = S.grooming.products.find(x => x.id === el.dataset.id); p.have = !p.have; save(); render(); },
     // settings
     'theme': el => { S.settings.theme = el.dataset.v; save(true); applyTheme(); render(); },
+    'area': el => { const k = el.dataset.k, a = S.settings.areas = S.settings.areas || {}; a[k] = !areaOn(k); save(); render(); },
     'main.dev': el => { S.settings.mainDevice = devOf(el.dataset.v) || 'handy'; save(); render(); },
     'backup.export': () => exportBackup(),
     'reset': () => seedEl()
@@ -1708,6 +1513,7 @@
     'sound': el => { S.settings.sound = el.checked; save(); },
     'set.num': el => { const v = +String(el.value).replace(',', '.'); if (!isNaN(v)) { S.settings[el.dataset.k] = v; save(); render(); } },
     'goal': el => { S.settings.goals[el.dataset.k] = Math.max(0, +el.value || 0); save(); render(); },
+    'prog': el => { ui.prog = el.value; render(); },
     'backup.import': el => { const f = el.files[0]; if (f) importBackup(f); el.value = ''; },
     'item.photo': async el => {
       const f = el.files[0]; if (!f) return;
@@ -1749,16 +1555,14 @@
   // ---------- Boot ----------
   function shell() {
     const nav = [['heute', 'today', 'Heute'], ['training', 'training', 'Training'], ['gesundheit', 'health', 'Gesundheit'], ['pflege', 'care', 'Pflege'], ['outfit', 'outfit', 'Outfit'], ['einstellungen', 'settings', 'Einstellungen']];
-    const badge = k => (k === 'pflege' || k === 'gesundheit') ? `<span class="badge hidden" data-badge="${k}"></span>` : '';
     document.body.insertAdjacentHTML('afterbegin', G.defs() + `
       <div class="shell">
-        <nav class="rail" aria-label="Hauptnavigation"><div class="brand"><div class="brand-name">Chris OS</div><div class="brand-sub">Training, Gesundheit, Pflege, Outfit</div></div>
-          ${nav.slice(0, 5).map(([k, i, l]) => `<a class="nav-item" href="#/${k}" data-nav="${k}">${ic(i)}<span>${l}</span>${badge(k)}</a>`).join('')}
+        <nav class="rail" aria-label="Hauptnavigation"><div class="brand"><div class="brand-name">Chris OS</div></div>
+          ${nav.slice(0, 5).map(([k, i, l]) => `<a class="nav-item" href="#/${k}" data-nav="${k}">${ic(i)}<span>${l}</span></a>`).join('')}
           <span class="spacer"></span>
-          <a class="nav-item" href="#/einstellungen" data-nav="einstellungen">${ic('settings')}<span>Einstellungen</span></a>
-          <p class="rail-foot">Deine Daten bleiben ${WEB ? 'auf diesem Gerät' : 'in diesem Browser'}.</p></nav>
+          <a class="nav-item" href="#/einstellungen" data-nav="einstellungen">${ic('settings')}<span>Einstellungen</span></a></nav>
         <main id="view" tabindex="-1"></main>
-        <nav class="tabbar" aria-label="Hauptnavigation">${nav.map(([k, i, l]) => `<a href="#/${k}" data-nav="${k}">${ic(i)}<span>${k === 'einstellungen' ? 'Mehr' : l}</span>${badge(k)}</a>`).join('')}</nav>
+        <nav class="tabbar" aria-label="Hauptnavigation">${nav.map(([k, i, l]) => `<a href="#/${k}" data-nav="${k}">${k === 'einstellungen' ? 'Mehr' : l}</a>`).join('')}</nav>
       </div>
       <div class="rest hidden" id="rest" role="timer" aria-live="polite"><div class="rest-time">0:00</div><div class="rest-mid"><div class="rest-label"></div><div class="rest-next"></div><div class="rest-hr hidden"></div></div><button class="btn sm" data-a="rest.stop">Weiter</button></div>
       <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
@@ -1780,8 +1584,8 @@
     window.addEventListener('hashchange', render);
     let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(wireCharts, 150); });
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); });
-    setInterval(() => { const c = document.querySelector('[data-clock]'); if (c) c.textContent = minText(+clockText()); badges(); }, 15000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mb.on) mobRun(false); if (rm.timer) rmSync(); vaultOnHidden(); return; } vaultOnVisible(); rmDrain(); mobTidy(); refreshWeather(); refreshEnv(); refreshTrips(); if (!ui.vault.on) render(); });
+    setInterval(() => { const c = document.querySelector('[data-clock]'); if (c) c.textContent = minText(+clockText()); }, 15000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mb.on) mobRun(false); if (rm.timer) rmSync(); vaultOnHidden(); return; } vaultOnVisible(); rmDrain().then(rmTouch); mobTidy(); refreshWeather(); refreshEnv(); refreshTrips(); if (!ui.vault.on) render(); });
   }
   // ---------- Welcome: no data on this device yet ----------
   const LOGO = '<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#3E5C8A"/><path d="M341 171A120 120 0 1 0 341 341" fill="none" stroke="#F4F1EB" stroke-width="58" stroke-linecap="round"/><circle cx="364" cy="256" r="31" fill="#D39A6A"/></svg>';

@@ -1,12 +1,12 @@
-"""Version 2.7. Eiweiß sitzt in der Training-Kachel auf Heute (mit Eingabefeld), dazu das Ernährungsprotokoll unter
-Training, Ernährung: Text eintippen, die App erkennt Lebensmittel, Mengen und Nährwerte; eigene Lebensmittel, gemerkte
+"""Version 2.7. Essen eintragen auf Heute (seit 2.35 in einer Zeile, davor in der Training-Kachel), dazu das
+Ernährungsprotokoll unter Training, Essen: Text eintippen, die App erkennt Lebensmittel, Mengen und Nährwerte; eigene Lebensmittel, gemerkte
 Portionen und Mahlzeiten, Schnellwahl aus eigenen Worten, CSV. Unter Gesundheit, Verläufe: Kennzahlen, Beschwerden je Tag
 oder Woche, Schlaf und Infekt-Anzeichen, häufigste Beschwerden, Körperkarte, Wochentage, Befinden und eine Beschwerde im
 Detail. Handy und PC, hell und dunkel, ohne Konsolenfehler und ohne seitliches Herausragen am Handy."""
 import asyncio, datetime, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from playwright.async_api import async_playwright
-from run import setup, URL
+from run import setup, URL, UNFOLD
 
 SHOT = pathlib.Path(__file__).resolve().parent
 NOON = datetime.datetime.now().replace(hour=12, minute=40, second=0, microsecond=0)
@@ -47,50 +47,54 @@ async def type_food(pg, text, scope='#view'):
 
 async def main():
     async with async_playwright() as p:
-        # 1. Heute am Handy: Eiweiß steckt in der Training-Kachel
+        # 1. Heute am Handy: „Essen eintragen“ klappt in der Zeile auf (2.35), das offene Eiweiß steht daneben
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
         await pg.clock.set_fixed_time(NOON)
-        await pg.goto(URL); await pg.wait_for_selector('.fold-head')
-        assert await pg.locator('#view .ledger > section').count() == 3, 'keine eigene Eiweiß-Kachel mehr'
-        sm = await pg.inner_text('[data-fold="training"] .fold-sum')
-        assert 'Als Nächstes' in sm or 'kein Krafttraining' in sm or 'locker' in sm, sm
-        assert re.search(r'Eiweiß 0 von \d+ g', sm), sm
-        await pg.click('button.fold-head[data-k="training"]'); await pg.wait_for_timeout(150)
-        assert await pg.locator('[data-fold="training"] .pblock .nf-in').count() == 1
-        await type_food(pg, '2 Eier, Skyr mit Beeren', '[data-fold="training"]')
-        prev = await pg.inner_text('[data-fold="training"] .nf-prev')
+        await pg.goto(URL); await pg.wait_for_selector('.day-list')
+        F, goal = '[data-row="food"]', await pg.evaluate('window.HaltungDebug.state.settings.proteinGoal')
+        async def meta():
+            return (await pg.inner_text(F + ' .day-meta')) if await pg.locator(F + ' .day-meta').count() else ''
+        assert await pg.locator('#view .nf-in').count() == 0 and await meta() == '', 'mittags ohne Eintrag keine Zahl'
+        await pg.click('[data-a="day.food"]'); await pg.wait_for_timeout(150)
+        assert await pg.locator(F + ' .nf-in').count() == 1
+        assert await pg.evaluate("document.activeElement.classList.contains('nf-in')"), 'Feld ist gleich dran'
+        await type_food(pg, '2 Eier, Skyr mit Beeren', F)
+        prev = await pg.inner_text(F + ' .nf-prev')
         assert 'Eier' in prev and 'Skyr' in prev and 'Beeren' in prev and 'Zusammen' in prev, prev
-        await pg.press('[data-fold="training"] .nf-in', 'Enter'); await pg.wait_for_timeout(200)
+        await pg.press(F + ' .nf-in', 'Enter'); await pg.wait_for_timeout(200)
         log = await pg.evaluate(f"{LOG}.log[{TODAY}]")
         assert [e['name'] for e in log] == ['Eier', 'Skyr', 'Beeren'] and all(e['slot'] == 'mittag' and e['time'] == '12:40' for e in log), log
         assert 'Eingetragen: 31 g Eiweiß' in await pg.inner_text('#toast'), await pg.inner_text('#toast')
-        assert await pg.input_value('[data-fold="training"] .nf-in') == '', 'Feld wieder leer'
-        assert await pg.inner_text('[data-fold="training"] .prot-val') == '31 g'
+        assert await pg.locator('#view .nf-in').count() == 0, 'alles erkannt: die Zeile klappt wieder zu'
+        assert await meta() == f'noch {goal - 31} g Eiweiß', await meta()
         await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(150)
         assert await pg.evaluate(f"({LOG}.log[{TODAY}] || []).length") == 0, 'Rückgängig'
-        await type_food(pg, '2 Eier, Skyr mit Beeren, Zaubertrank', '[data-fold="training"]')
-        assert '„zaubertrank“ nicht erkannt' in await pg.inner_text('[data-fold="training"] .nf-prev')
-        await pg.click('[data-fold="training"] button[data-a="nf.add"]'); await pg.wait_for_timeout(200)
+        await pg.click('[data-a="day.food"]'); await pg.wait_for_timeout(150)
+        assert await pg.input_value(F + ' .nf-in') == '', 'Feld wieder leer'
+        await type_food(pg, '2 Eier, Skyr mit Beeren, Zaubertrank', F)
+        assert '„zaubertrank“ nicht erkannt' in await pg.inner_text(F + ' .nf-prev')
+        await pg.click(F + ' button[data-a="nf.add"]'); await pg.wait_for_timeout(200)
         assert await pg.evaluate(f"{LOG}.log[{TODAY}].length") == 3
-        assert await pg.input_value('[data-fold="training"] .nf-in') == 'zaubertrank', 'Nicht Erkanntes bleibt stehen'
-        await pg.click('[data-fold="training"] button[data-a="nf.newFood"]'); await pg.wait_for_selector('#dlg[open] #fd-form')
+        assert await pg.input_value(F + ' .nf-in') == 'zaubertrank', 'Nicht Erkanntes bleibt stehen'
+        await pg.click(F + ' button[data-a="nf.newFood"]'); await pg.wait_for_selector('#dlg[open] #fd-form')
         assert await pg.input_value('#fd-form input[name="name"]') == 'Zaubertrank'
         for k, v in (('dp', '250'), ('kcal', '120'), ('p', '20'), ('c', '8'), ('f', '1')):
             await pg.fill(f'#fd-form input[name="{k}"]', v)
         await pg.click('#dlg [data-a="nf.saveFood"]'); await pg.wait_for_timeout(200)
         foods = await pg.evaluate(f"{LOG}.foods")
         assert foods[0]['name'] == 'Zaubertrank' and foods[0]['p'] == 8 and foods[0]['kcal'] == 48, foods
-        assert 'Zaubertrank' in await pg.inner_text('[data-fold="training"] .nf-prev'), 'jetzt erkannt'
-        await pg.click('[data-fold="training"] button[data-a="nf.add"]'); await pg.wait_for_timeout(200)
-        assert await pg.inner_text('[data-fold="training"] .prot-val') == '51 g'
+        assert 'Zaubertrank' in await pg.inner_text(F + ' .nf-prev'), 'jetzt erkannt'
+        await pg.click(F + ' button[data-a="nf.add"]'); await pg.wait_for_timeout(200)
+        assert await meta() == f'noch {goal - 51} g Eiweiß', await meta()
         assert await overflow(pg, 390), 'Heute ragt nicht heraus'
         await pg.screenshot(path=str(SHOT / 'n_heute_handy.png'), full_page=True)
-        await pg.click('button.fold-head[data-k="training"]'); await pg.wait_for_timeout(150)
-        assert re.search(r'Eiweiß 51 von \d+ g', await pg.inner_text('[data-fold="training"] .fold-sum'))
+        assert await pg.locator('#view .nf-in').count() == 0 and await meta() == f'noch {goal - 51} g Eiweiß', 'zugeklappt bleibt die Zahl'
 
         # 2. Ernährung: Tagesbilanz, Eintrag ändern (Portion merken), Mahlzeit merken, Schnellwahl, CSV
-        await pg.evaluate("location.hash = '#/training/ernaehrung'"); await pg.wait_for_selector('.bal')
-        assert await pg.locator('.tabs a[aria-current="page"]').inner_text() == 'Ernährung'
+        await pg.evaluate("location.hash = '#/training/ernaehrung'"); await pg.wait_for_selector('.nf-hero')
+        assert await pg.locator('.tabs a[aria-current="page"]').inner_text() == 'Essen'
+        assert await pg.locator('.bal').count() == 0 and '51 g Eiweiß' in await pg.inner_text('.nf-now'), 'Bilanz in einer Zeile, der Rest auf Wunsch'
+        await pg.evaluate(UNFOLD); await pg.reload(); await pg.wait_for_selector('.bal')
         bal = await pg.inner_text('.bal')
         assert '51 g' in bal and 'kcal' in bal, bal
         rows = pg.locator('.meal .nf-entry')
@@ -141,15 +145,15 @@ async def main():
         await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(150)
         assert await pg.evaluate(f"{LOG}.log[{TODAY}].length") == n1
         before = await pg.evaluate(f"window.HaltungDebug.state.training.protein[{TODAY}] || 0")
-        await pg.click('#view details.how summary'); await pg.click('button[data-a="protein.add"][data-v="20"]'); await pg.wait_for_timeout(150)
+        await pg.click('[data-fold="nf-prot"] button[data-a="protein.add"][data-v="20"]'); await pg.wait_for_timeout(150)
         assert await pg.evaluate(f"window.HaltungDebug.state.training.protein[{TODAY}]") == before + 20
         assert await overflow(pg, 390), 'Ernährung ragt nicht heraus'
         await pg.screenshot(path=str(SHOT / 'n_ernaehrung_handy.png'), full_page=True)
-        # Fortschritt zählt Protokoll und Schnelleinträge zusammen
-        await pg.evaluate("location.hash = '#/training/fortschritt'"); await pg.wait_for_timeout(300)
+        # Die Zeile unter dem Feld und die Tabelle der letzten 14 Tage zählen Protokoll und Schnelleinträge zusammen
         total = await pg.evaluate("(() => { const S = window.HaltungDebug.state, d = window.HaltungDebug.E.today(); return Math.round((S.training.protein[d] || 0) + S.nutrition.log[d].reduce((s, e) => s + (e.p || 0), 0)); })()")
-        tbl = await pg.evaluate("document.querySelector('.panel:has(.chart[data-id=\"prot\"]) details.table-view').textContent")
-        assert f'{total} g' in tbl, (total, tbl[-200:])
+        assert (await pg.inner_text('.nf-now')).startswith(f'{total} g Eiweiß'), (total, await pg.inner_text('.nf-now'))
+        cells = await pg.evaluate("[...document.querySelector('[data-fold=\"nf-week\"] details.table-view tbody tr:last-child').children].slice(1).map(x => parseInt(x.textContent) || 0)")
+        assert abs(sum(cells) - total) <= 3 and 20 in cells, (total, cells)
         # Check-in: Einflüsse aus dem Protokoll
         await pg.evaluate("""(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E, F = window.Food, d = E.today();
           S.nutrition.log[d].push(...F.parse('3 Espresso, Brot mit Hummus', {}).items.map((x, i) => Object.assign(x, { id: 'k' + i, t: Date.now(), slot: 'mittag', time: '12:00' }))); window.HaltungDebug.render(); })()""")
@@ -161,7 +165,7 @@ async def main():
         print('Ernährung am Handy ok')
 
         # 3. Verläufe am Handy: alle Teile, Zeiträume, Detail, Tooltip
-        b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
+        b, ctx, pg, errs = await setup(p, 390, 844, mobile=True)
         await pg.goto(URL + '#/gesundheit/verlauf'); await pg.wait_for_selector('.tabs')
         assert 'braucht es ein paar Check-ins' in await pg.inner_text('#view .empty'), 'leer: Hinweis'
         n = await pg.evaluate(SYNTH); await pg.wait_for_timeout(300)
@@ -174,7 +178,7 @@ async def main():
         assert await pg.locator('.chart[data-id="trbody"] .bh.b3').count() >= 1, 'Nacken am häufigsten'
         assert await pg.locator('.wdg .wdc').count() == 7
         assert await pg.locator('.chart[data-id="trmood"]').count() == 1
-        det = await pg.inner_text('#view .panel:has(.tr-det)')
+        det = await pg.inner_text('#view .tr-one')
         assert 'Wenig Schlaf (unter 6,5 h)' in det, det
         assert await overflow(pg, 390), 'Verläufe ragt nicht heraus'
         await pg.locator('.chart[data-id="trmx"]').scroll_into_view_if_needed(); await pg.wait_for_timeout(100)
@@ -184,7 +188,7 @@ async def main():
         assert re.search(r'\d+\.\d+\.', tip), tip
         await pg.screenshot(path=str(SHOT / 'n_verlauf_handy.png'), full_page=True)
         await pg.click('.chip[data-a="tr.sym"]:has-text("Schmerz Nacken")'); await pg.wait_for_timeout(200)
-        assert 'Bürotag' in await pg.inner_text('#view .panel:has(.tr-det)'), 'Nacken an Bürotagen'
+        assert 'Bürotag' in await pg.inner_text('#view .tr-one'), 'Nacken an Bürotagen'
         for rng, cols in (('90', 90), ('365', None)):
             await pg.click(f'button[data-a="tr.range"][data-v="{rng}"]'); await pg.wait_for_timeout(250)
             assert await overflow(pg, 390), rng
@@ -197,7 +201,7 @@ async def main():
 
         # 4. PC hell und dunkel
         for dark in (False, True):
-            b, ctx, pg, errs = await setup(p, 1440, 900, dark=dark, unfold=False)
+            b, ctx, pg, errs = await setup(p, 1440, 900, dark=dark)
             await pg.clock.set_fixed_time(NOON)
             await pg.goto(URL + '#/gesundheit/verlauf'); await pg.wait_for_selector('.tabs')
             await pg.evaluate(SYNTH); await pg.wait_for_timeout(300)

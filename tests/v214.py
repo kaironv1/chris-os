@@ -124,7 +124,7 @@ async def storage(p):
     await pg.evaluate("localStorage.setItem('test.fuellung', 'x'.repeat(4500000))")
     await pg.goto(URL + '#/heute'); await pg.reload(); await pg.wait_for_timeout(700)
     note = await text(pg, '[data-note="storage"]')
-    m = re.search(r'zu (\d+) % voll', note)
+    m = re.search(r'zu (\d+) % belegt', note)
     assert m and 85 <= int(m.group(1)) <= 95 and 'Backup speichern' in note, note
     await pg.goto(URL + '#/einstellungen'); await pg.wait_for_timeout(700)
     assert 'Fast voll: Speichere ein Backup.' in await text(pg, '[data-row="storage"]')

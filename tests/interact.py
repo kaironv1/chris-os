@@ -8,7 +8,8 @@ async def main():
         b, ctx, pg, errs = await setup(p)
         await pg.goto(URL); await pg.wait_for_timeout(1000)
         out = []
-        # 1. wear today's outfit
+        # 1. wear today's outfit (2.35: on the page of the outfit, Heute shows only the figure)
+        await pg.evaluate("location.hash='#/outfit'"); await pg.wait_for_timeout(400)
         await pg.click('button[data-a="wear"]'); await pg.wait_for_timeout(300)
         out.append(('wear logged', await st(pg, 'S.wardrobe.wear.length')))
         await pg.click('.g-wash >> nth=1'); await pg.wait_for_timeout(200)
@@ -22,15 +23,17 @@ async def main():
         out.append(('ratings', await st(pg, 'Object.keys(S.wardrobe.ratings).length')))
         await pg.click('button[data-a="reroll"]'); await pg.wait_for_timeout(300)
         # 2. care
+        await pg.evaluate("location.hash='#/heute'"); await pg.wait_for_timeout(400)
         await pg.click('button[data-a="care.done"] >> nth=0'); await pg.wait_for_timeout(150)
         out.append(('care', await st(pg, '[S.grooming.last.bart, window.HaltungDebug.E.dueList(S, window.HaltungDebug.E.today()).length]')))
-        # 3. protein: since 2.7 inside the Training tile, typed as text and recognised
-        await pg.fill('[data-fold="training"] .nf-in', 'Magerquark, 3 Eier'); await pg.wait_for_timeout(100)
-        await pg.click('[data-fold="training"] button[data-a="nf.add"]'); await pg.wait_for_timeout(150)
+        # 3. protein: „Essen eintragen“ on Heute, typed as text and recognised
+        await pg.fill('[data-row="food"] .nf-in', 'Magerquark, 3 Eier'); await pg.wait_for_timeout(100)
+        await pg.click('[data-row="food"] button[data-a="nf.add"]'); await pg.wait_for_timeout(150)
         out.append(('protein', await st(pg, 'S.nutrition.log[window.HaltungDebug.E.today()].map(e => e.name + " " + e.p + " g")')))
         assert len(out[-1][1]) == 2, out[-1]
         # 4. training session B
         await pg.evaluate("location.hash='#/training'"); await pg.wait_for_timeout(400)
+        if await pg.locator('.pick-row[data-a="plan.pick"][data-plan="B"]').count(): await pg.click('.pick-row[data-a="plan.pick"][data-plan="B"]')
         await pg.click('button[data-a="session.start"][data-plan="B"]'); await pg.wait_for_timeout(500)
         await pg.click('button[data-a="warm"] >> nth=0')
         # fill first exercise (hip thrust): set 1 reps 10 then check
@@ -61,6 +64,7 @@ async def main():
         await pg.click('button[data-a="run.open"]'); await pg.wait_for_timeout(200)
         await pg.fill('#run-form input[name="km"]', '5,2' if False else '5.2')
         await pg.click('button[data-a="run.save"]'); await pg.wait_for_timeout(200)
+        await pg.evaluate("location.hash='#/training/zuhause'"); await pg.wait_for_timeout(400)
         await pg.click('button[data-a="routine.open"][data-id="haltung"]'); await pg.wait_for_timeout(200)
         await pg.click('button[data-a="routine.tick"] >> nth=0')
         await pg.click('button[data-a="routine.save"]'); await pg.wait_for_timeout(200)

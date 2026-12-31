@@ -79,7 +79,7 @@ async def main():
         for w, h, mobile, dark in ((390, 844, True, False), (1440, 900, False, True)):
             b, ctx, pg, errs = await setup(p, w, h, mobile=mobile, dark=dark)
             await pg.clock.install(time=AT)
-            await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+            await pg.goto(URL); await pg.wait_for_selector('.day-list')
             # 1. Normaler Check-in: heute Schlaf 7,5 h, Qualität 4, Energie 2, Stress 5; gestern nur Schlaf 6 h
             await pg.evaluate("location.hash = '#/gesundheit'")
             await pg.wait_for_selector(f'button[data-a="hc.set"][data-d="{TODAY.isoformat()}"][data-k="sleepH"]')

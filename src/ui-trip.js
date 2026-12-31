@@ -57,29 +57,29 @@
     if (sel) return tripDetail(sel, today);
     const T = trips().slice().sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
     const cur = T.filter(t => t.to >= today), past = T.filter(t => t.to < today).reverse();
-    return `<div class="row wrap" style="margin-bottom:14px"><button class="btn sm" data-a="trip.new">${ic('plus')}Reise planen</button><span class="small ink2">Ziel und Tage eingeben, die App plant Outfits aus deinem Schrank fürs Wetter dort und macht daraus eine Packliste.</span></div>
-      ${cur.length ? `<div class="trip-list">${cur.map(t => tripCard(t, today)).join('')}</div>` : `<div class="empty">Noch keine Reise geplant.</div>`}
-      ${past.length ? `<details class="exp-old" style="margin-top:14px"><summary>Frühere Reisen (${past.length})</summary><div class="trip-list">${past.map(t => tripCard(t, today)).join('')}</div></details>` : ''}`;
+    return `${cur.length ? `<div class="trip-list">${cur.map(t => tripCard(t, today)).join('')}</div>` : `<div class="empty">Noch keine Reise geplant.</div>`}
+      <button class="btn${cur.length ? ' quiet' : ''} trip-new" data-a="trip.new">${cur.length ? ic('plus') : ''}Reise planen</button>
+      ${past.length ? `<div class="rows">${more('trip-old', 'Frühere Reisen', String(past.length), () => `<div class="trip-list">${past.map(t => tripCard(t, today)).join('')}</div>`)}</div>` : ''}`;
   }
   function tripDetail(t, today) {
     const { p, G } = tripPlan(t), st = TR.status(t, today);
     const wxNote = ui.tripBusy[t.id] ? 'Wetter wird geladen …' : !t.loc ? 'Ohne Ziel rechnet die App mit der Jahreszeit zu Hause.' : ui.tripFail[t.id] && !t.wx ? 'Das Wetter für das Ziel ließ sich nicht laden; gerechnet mit der Jahreszeit. Die App versucht es später wieder.' : TR.wxText(t.wx);
+    const pr = TR.progress(t, G), daysBody = () => `<ul class="trip-daylist">${days}</ul>
+        ${p.outerHint ? `<p class="small">Für die kühlen Tage fehlt im Schrank: ${esc(p.outerHint)}.</p>` : ''}
+        <p class="small muted trip-src">${esc(wxNote)}</p><button class="btn sm quiet" data-a="trip.wx" data-id="${t.id}">Wetter neu laden</button>`;
+    const packBody = () => `${tripBar(t, G)}${groups}
+        <div class="row trip-own"><input class="search grow" placeholder="Eigenes, z. B. Buch" data-enter="trip.add" data-id="${t.id}" aria-label="Eigenes zur Packliste hinzufügen" id="trip-add"><button class="btn sm quiet" data-a="trip.add" data-id="${t.id}">Hinzufügen</button></div>`;
     const days = p.days.map(x => `<li class="trip-day"><div class="trip-when"><strong>${E.WD[E.weekday(x.date)]} ${E.fmtShort(x.date)}</strong><span class="small ink2 trip-wx">${tripWxLine(t, x.date)}</span><span class="small ink2">${esc(TR.tempLine(x.ctx))}</span></div>
         <div class="grow">${tripFit(x.o)}</div>
         <label class="trip-occ small"><span class="sr-only">Anlass am ${E.fmtShort(x.date)}</span><select data-c="trip.occ" data-id="${t.id}" data-d="${x.date}">${Object.entries(E.OCC).map(([k, v]) => `<option value="${k}"${k === x.ctx.occasion ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label></li>`).join('');
     const groups = G.map(g => `<section class="trip-group"><h3 class="sec-title" style="margin:14px 0 6px">${g.l} <span class="muted num">${g.items.filter(x => t.packed[x.key]).length} von ${g.items.length}</span></h3>
       <ul class="checklist">${g.items.map(x => `<li class="${t.packed[x.key] ? 'done' : ''}"><button class="check" data-a="trip.pack" data-id="${t.id}" data-key="${esc(x.key)}" aria-pressed="${!!t.packed[x.key]}" aria-label="${esc(x.name)}: ${t.packed[x.key] ? 'gepackt' : 'noch packen'}">${ic('check')}</button><div class="check-body"><div class="check-name">${x.n > 1 ? x.n + '× ' : ''}${esc(capF(x.name))}</div>${x.sub ? `<div class="check-meta">${esc(capF(x.sub))}</div>` : ''}</div>${x.own ? `<button class="icon-btn" data-a="trip.extra.del" data-id="${t.id}" data-i="${x.key.slice(2)}" aria-label="${esc(x.name)} von der Liste nehmen">${ic('x')}</button>` : ''}</li>`).join('')}</ul></section>`).join('');
-    return `<div class="row wrap" style="margin-bottom:12px"><button class="btn sm quiet" data-a="trip.back">${ic('back')}Alle Reisen</button><span class="grow"></span><button class="btn sm quiet" data-a="trip.edit" data-id="${t.id}">${ic('edit')}Bearbeiten</button></div>
-      <header class="page-head trip-head" style="margin-bottom:10px"><div><h2 class="page-title" style="font-size:1.4rem">${esc(TR.title(t))}</h2><p class="page-sub">${esc(TR.range(t))}, ${pl2(TR.nights(t), 'Nacht', 'Nächte')}${t.loc ? ', ' + esc(t.loc.name) : ''}${t.kind === 'arbeit' ? ', Arbeitsreise' : ''}${st === 'unterwegs' ? ', du bist unterwegs' : st === 'vorbei' ? ', vorbei' : ''}.</p></div></header>
-      <div class="panel trip-days"><div class="row" style="align-items:baseline;margin-bottom:6px"><h2 class="sec-title grow">Outfits für die Tage</h2><button class="btn sm ghost" data-a="trip.wx" data-id="${t.id}">${ic('refresh')}Wetter neu laden</button></div>
-        <p class="small ink2 trip-src" style="margin:0 0 10px">${esc(wxNote)} Den Anlass je Tag kannst du ändern; die App wählt Teile so, dass du wenig einpacken musst.</p>
-        <ul class="trip-daylist">${days}</ul>
-        ${p.outerHint ? `<p class="small" style="margin:10px 0 0">Für die kühlen Tage fehlt im Schrank: ${esc(p.outerHint)}.</p>` : ''}</div>
-      <div class="panel trip-pack" style="margin-top:14px"><div class="row" style="align-items:baseline"><h2 class="sec-title grow">Packliste</h2>${tripBar(t, G)}</div>
-        ${groups}
-        <div class="row" style="margin-top:12px;gap:8px"><input class="search grow" placeholder="Eigenes hinzufügen, z. B. Buch" data-enter="trip.add" data-id="${t.id}" aria-label="Eigenes zur Packliste hinzufügen" id="trip-add"><button class="btn sm quiet" data-a="trip.add" data-id="${t.id}">${ic('plus')}Hinzufügen</button></div>
-        <details style="margin-top:12px"><summary class="small" style="cursor:pointer">So entsteht die Liste</summary><ul class="how-text small" style="margin:8px 0 0;padding-left:18px"><li>Die Outfits bewertet die App wie zu Hause (Anlass, gefühlte Temperatur, Farben, Lagen), zieht aber Punkte ab für jedes Teil, das neu in den Koffer müsste. Hemden und T-Shirts einmal, Strick und Hosen etwa drei Tage, höchstens zwei Paar Schuhe, eine Jacke für die ganze Reise. Ab acht Tagen rechnet sie mit Waschen unterwegs. Teile in der Wäsche zählen mit.</li><li>Kulturbeutel: deine Produkte aus der Pflege und das Werkzeug für Rhythmen, die in die Reise fallen. Medikamente: alles, was im Zeitraum läuft, mit der Zahl der Einnahmen.</li><li>Vorhersage bis 16 Tage voraus; für spätere Reisen die Werte derselben Wochen im Vorjahr. Übertragen werden nur die Koordinaten des Ziels (Open-Meteo).</li></ul></details>
-        <div class="row wrap" style="margin-top:14px;gap:8px"><button class="btn sm ghost" data-a="trip.reset" data-id="${t.id}">Häkchen zurücksetzen</button><span class="grow"></span><button class="btn sm ghost danger" data-a="trip.del" data-id="${t.id}">${ic('trash')}Reise löschen</button></div></div>`;
+    return `<div class="row wrap trip-top"><button class="btn sm quiet" data-a="trip.back">${ic('back')}Alle Reisen</button><span class="grow"></span><button class="btn sm quiet" data-a="trip.edit" data-id="${t.id}">Bearbeiten</button></div>
+      <header class="page-head trip-head" style="margin-bottom:10px"><div><h2 class="plan-name">${esc(TR.title(t))}</h2><p class="page-sub">${esc(TR.range(t))}, ${pl2(TR.nights(t), 'Nacht', 'Nächte')}${t.loc ? ', ' + esc(t.loc.name) : ''}${t.kind === 'arbeit' ? ', Arbeitsreise' : ''}${st === 'unterwegs' ? ', du bist unterwegs' : st === 'vorbei' ? ', vorbei' : ''}</p></div></header>
+      ${st === 'unterwegs' ? `<section class="hero trip-days">${daysBody()}</section>` : `<section class="hero trip-pack">${packBody()}</section>`}
+      <div class="rows">${st === 'unterwegs' ? more('trip-pack', 'Packliste', pr.done + ' von ' + pr.total, () => `<div class="trip-pack">${packBody()}</div>`) : more('trip-days', 'Outfits für die Tage', pl2(p.days.length, 'Tag', 'Tage'), () => `<div class="trip-days">${daysBody()}</div>`)}
+        ${more('trip-how', 'So entsteht die Liste', '', () => `<ul class="how-text small"><li>Die Outfits bewertet die App wie zu Hause, zieht aber Punkte ab für jedes Teil, das neu in den Koffer müsste. Hemden und T-Shirts einmal, Strick und Hosen etwa drei Tage, höchstens zwei Paar Schuhe, eine Jacke für die ganze Reise. Ab acht Tagen rechnet sie mit Waschen unterwegs.</li><li>Kulturbeutel: deine Produkte aus der Pflege und das Werkzeug für Rhythmen, die in die Reise fallen. Medikamente: alles, was im Zeitraum läuft, mit der Zahl der Einnahmen.</li><li>Vorhersage bis 16 Tage voraus; für spätere Reisen die Werte derselben Wochen im Vorjahr. Übertragen werden nur die Koordinaten des Ziels (Open-Meteo).</li></ul>`)}</div>
+      <div class="row wrap trip-end"><button class="btn sm quiet" data-a="trip.reset" data-id="${t.id}">Häkchen zurücksetzen</button><span class="grow"></span><button class="btn sm ghost danger" data-a="trip.del" data-id="${t.id}">Reise löschen</button></div>`;
   }
   function tripSync() {
     const f = $('#trip-form'); if (!f || !ui.tripDraft) return;
@@ -102,16 +102,6 @@
   }
   // Weather for the trips ahead, at the start and when the app comes back to the front
   function refreshTrips() { const t = E.today(); trips().filter(x => x.to >= t && x.loc).forEach(x => tripWx(x)); }
-  // The line on Heute: a trip within a week or under way
-  function tripToday(d) {
-    const x = TR.todayLine(S, d);
-    if (!x) return '';
-    const { t, st } = x, { p, G } = tripPlan(t), pr = TR.progress(t, G);
-    let text;
-    if (st === 'unterwegs') { const day = p.days.find(y => y.date === d); text = `Unterwegs: ${esc(TR.title(t))} bis ${E.fmtShort(t.to)}.` + (day && day.o ? ' Heute: ' + [...day.o.tops.slice().reverse(), day.o.bottom, day.o.shoes].filter(Boolean).map(i => esc(capF(i.label))).join(', ') + '.' : ''); }
-    else text = `${esc(TR.title(t))} ${x.inDays === 0 ? 'heute' : x.inDays === 1 ? 'morgen' : 'in ' + x.inDays + ' Tagen'}: ${pr.done} von ${pr.total} gepackt.`;
-    return `<div class="note info trip-note">${ic('ext')}<p class="grow">${text}</p><button class="btn sm quiet" data-a="trip.open" data-id="${t.id}">${st === 'unterwegs' ? 'Reise' : 'Packliste'}</button></div>`;
-  }
   Object.assign(A, {
     'trip.new': () => { ui.tripDraft = null; tripDialog(null); },
     'trip.edit': el => { ui.tripDraft = null; tripDialog(el.dataset.id); },

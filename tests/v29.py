@@ -45,7 +45,7 @@ async def go(pg, h, wait=300):
 
 async def clock(pg, when):
     await pg.clock.set_fixed_time(when)
-    await pg.reload(); await pg.wait_for_selector('.fold-head')
+    await pg.reload(); await pg.wait_for_selector('.day-list')
 
 
 async def text(pg, sel):
@@ -100,9 +100,9 @@ async def main():
         # 1. Handy: Experiment anlegen, abhaken, Erkennung, nachtragen, Erinnerung, beenden
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True)
         await pg.clock.set_fixed_time(at(0))
-        await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+        await pg.goto(URL); await pg.wait_for_selector('.day-list')
         await pg.evaluate(SYN1)
-        await pg.reload(); await pg.wait_for_selector('.fold-head')
+        await pg.reload(); await pg.wait_for_selector('.day-list')
         # Muster: Schlafmangel als Auslöser, daraus ein Experiment
         await go(pg, '#/gesundheit/muster')
         await pg.click('button[data-a="exp.new"][data-k="bett"]'); await pg.wait_for_timeout(200)
@@ -151,15 +151,12 @@ async def main():
         # Heute um 8:30: noch keine Frage, die Regel gilt ab 14 Uhr
         await go(pg, '#/heute')
         assert await text(pg, '.exp-row .exp-cell') == 'Kein Kaffee nach 14 Uhr, Tag 1 von 21. Ändern'
-        assert 'Experiment' not in await text(pg, '[data-fold="checkin"] .fold-sum')
         # Abends: Frage für heute, abhaken
         await clock(pg, at(0, 21, 0))
-        assert await text(pg, '[data-fold="checkin"] .exp-q') == 'Heute ab 14 Uhr ohne Kaffee?'
-        assert (await text(pg, '[data-fold="checkin"] .fold-sum')).endswith('Experiment: heute offen'), await text(pg, '[data-fold="checkin"] .fold-sum')
+        assert await text(pg, '[data-row="checkin"] .exp-q') == 'Heute ab 14 Uhr ohne Kaffee?'
         await pg.click('.exp-row button[data-a="exp.set"][data-v="1"]'); await pg.wait_for_timeout(150)
         assert (await pg.evaluate(f"{ST}.health.exps[0].log")) == {D(0): True}
         assert await text(pg, '.exp-row .exp-cell') == 'Kein Kaffee nach 14 Uhr, Tag 1 von 21. Heute eingehalten. Ändern'
-        assert 'Experiment' not in await text(pg, '[data-fold="checkin"] .fold-sum')
         # Freitag früh: gestern eingehalten, heute noch nichts
         await clock(pg, at(1))
         assert await text(pg, '.exp-row .exp-cell') == 'Kein Kaffee nach 14 Uhr, Tag 2 von 21. Gestern eingehalten. Ändern'
@@ -233,9 +230,9 @@ async def main():
         for w, h, mobile, dark in ((390, 844, True, False), (1440, 900, False, False), (1440, 900, False, True)):
             b, ctx, pg, errs = await setup(p, w, h, mobile=mobile, dark=dark)
             await pg.clock.set_fixed_time(at(0))
-            await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+            await pg.goto(URL); await pg.wait_for_selector('.day-list')
             t0, t13 = await pg.evaluate(SYN2)
-            await pg.reload(); await pg.wait_for_selector('.fold-head')
+            await pg.reload(); await pg.wait_for_selector('.day-list')
             # Heute: abgeschlossen, Ergebnis ansehen
             assert await text(pg, '.exp-row .exp-cell') == '„Kein Kaffee nach 14 Uhr“ ist abgeschlossen. Ergebnis ansehen'
             await pg.click('.exp-row a[href="#/gesundheit/experimente"]'); await pg.wait_for_selector('.exp-done')
@@ -293,15 +290,15 @@ async def main():
         print('Ergebnis, Diagramm, Fazit und Bericht ok (Handy, PC hell und dunkel)')
 
         # 3. Pollen auf die eigenen Arten beschränkt (K48)
-        b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
+        b, ctx, pg, errs = await setup(p, 390, 844, mobile=True)
         await env_routes(ctx, today=THU, aq=aq3)
         await pg.clock.set_fixed_time(at(0))
-        await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+        await pg.goto(URL); await pg.wait_for_selector('.day-list')
         await pg.evaluate(SYN3 + "('Gräserpollen (leicht)')")
-        await pg.reload(); await pg.wait_for_selector('.fold-head')
+        await pg.reload(); await pg.wait_for_selector('.day-list')
         await until(pg, f"Object.keys({ST}.env.days).length >= 60")
-        await pg.reload(); await pg.wait_for_selector('.fold-head')
-        assert await pg.inner_text('.page-sub .env-line') == 'Pollen: Gräser mäßig', 'nur Gräser aus den Angaben zu Allergien'
+        await pg.reload(); await pg.wait_for_selector('.day-list')
+        assert await pg.inner_text('.day-alert.env-line') == 'Pollen: Gräser mäßig', 'nur Gräser aus den Angaben zu Allergien'
         await go(pg, '#/gesundheit/verlauf', 500); await pg.wait_for_selector('.tr-env .chart svg')
         chips = lambda: pg.evaluate("[...document.querySelectorAll('.tr-env .pol-sel .chip')].map(c => [c.textContent, c.getAttribute('aria-pressed')])")
         assert await chips() == [['Erle', 'false'], ['Birke', 'false'], ['Gräser', 'true'], ['Beifuß', 'false'], ['Ambrosia', 'false']]
@@ -327,7 +324,7 @@ async def main():
         await pg.click('.tr-env .table-view summary')
         assert (await pg.evaluate("[...document.querySelectorAll('.tr-env .table-view th')].map(t => t.textContent)"))[4] == 'Deine Pollen'
         await go(pg, '#/heute')
-        assert await pg.inner_text('.page-sub .env-line') == 'Pollen: Birke stark, Gräser mäßig'
+        assert await pg.inner_text('.day-alert.env-line') == 'Pollen: Birke stark, Gräser mäßig'
         # Alle ab: wieder alle Arten, die Angaben zu Allergien zählen nicht mehr
         await go(pg, '#/einstellungen')
         set_chips = lambda: pg.evaluate("[...document.querySelectorAll('.pol-sel.in-settings .chip')].map(c => c.getAttribute('aria-pressed'))")
@@ -366,7 +363,7 @@ async def main():
                 await pg.clock.set_fixed_time(at(0, 21, 0))
                 await pg.goto('http://localhost:8769/'); await pg.wait_for_selector('#welcome-file', state='attached')
                 await pg.set_input_files('#welcome-file', str(backup))
-                await until(pg, "!!document.querySelector('.fold-head')")
+                await until(pg, "!!document.querySelector('.day-list')")
                 await pg.evaluate("location.hash = '#/gesundheit/experimente'"); await until(pg, "!!document.querySelector('.exp-start')")
                 await pg.click('.exp-tpl button[data-k="bett"]'); await until(pg, "!!document.querySelector('#exp-form')")
                 await pg.click('#dlg button[data-a="exp.save"]'); await until(pg, "!!document.querySelector('.exp-card')")
@@ -376,8 +373,8 @@ async def main():
                 assert 'T221500' in ics and 'COUNT=14' in ics, ics
                 await pg.clock.set_fixed_time(at(1))
                 await pg.evaluate("location.hash = '#/heute'"); await pg.reload()
-                await until(pg, "!!document.querySelector('.fold-head')")
-                await pg.click('button.fold-head[data-k="checkin"]'); await until(pg, "!!document.querySelector('.exp-row')")
+                await until(pg, "!!document.querySelector('.day-list')")
+                await pg.click('[data-row="checkin"] [data-a="day.checkin"]'); await until(pg, "!!document.querySelector('.exp-row')")
                 assert await text(pg, '.exp-row .exp-q') == 'Gestern bis 22:30 Uhr im Bett?'
                 await pg.click('.exp-row button[data-v="1"]'); await pg.wait_for_timeout(200)
                 assert (await pg.evaluate(f"{ST}.health.exps[0].log")) == {D(0): True}

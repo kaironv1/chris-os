@@ -138,9 +138,7 @@
           </div>
         </div></article>`;
     const hiddenN = Object.keys(S.wardrobe.ideaHide || {}).length;
-    return `<p class="lead" style="margin-bottom:6px">Was deinem Schrank für deinen Stil noch fehlt. Jedes Teil ist gegen deine Sachen durchgerechnet: Wie viele gute Kombinationen kommen dazu, und schließt es eine Lücke?</p>
-      <p class="small muted" style="margin-bottom:18px">Deine Regeln dahinter: Blau und Erdtöne, Regular oder Relaxed Fit, Lagen und Struktur für mehr Volumen, kräftige oder helle Hosen für die Beine.</p>
-      ${!A ? '<div class="panel"><p class="small muted">Rechne Kombinationen durch …</p></div>' : (A.list.length ? `<div class="ideas">${A.list.slice(0, 8).map(card).join('')}</div>` : '<div class="empty">Gerade fehlt deinem Schrank nichts Wichtiges. Schau nach dem nächsten Einkauf wieder rein.</div>')}
+    return `${!A ? '<div class="panel"><p class="small muted">Rechne Kombinationen durch …</p></div>' : (A.list.length ? `<div class="ideas">${A.list.slice(0, 8).map(card).join('')}</div>` : '<div class="empty">Gerade fehlt deinem Schrank nichts Wichtiges. Schau nach dem nächsten Einkauf wieder rein.</div>')}
       ${A && A.plenty.length ? `<div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:6px">Hier bist du gut ausgestattet</h2><p class="small ink2">${esc(A.plenty.map(([g, n]) => g + ' (' + n + ')').join(', '))}. Davon brauchst du vorerst nichts Neues.</p></div>` : ''}
       ${hiddenN ? `<p class="small muted" style="margin-top:14px">${hiddenN} ${hiddenN === 1 ? 'Idee' : 'Ideen'} ausgeblendet. <button class="link-btn small" data-a="idea.unhide">Wieder zeigen</button></p>` : ''}`;
   }

@@ -12,10 +12,6 @@
     return `<div class="chips time-chips" role="group" aria-label="Zeit fürs Training">${TIMES.map(v => `<button class="chip" data-a="time.set" data-v="${v}" aria-pressed="${m === v}">${v} min</button>`).join('')}<button class="chip" data-a="time.set" data-v="0" aria-pressed="${!m}">Wie geplant</button>
       <label class="chip time-own${own ? ' on' : ''}"><input type="number" inputmode="numeric" min="10" max="180" step="5" value="${own ? m : ''}" placeholder="andere" data-c="time.own" aria-label="Andere Zeit in Minuten">min</label></div>`;
   }
-  function timePanel() {
-    return `<div class="panel time-panel"><h2 class="sec-title">Wie viel Zeit hast du heute?</h2>${timeChips()}
-      <p class="small muted">Weniger Zeit: Die wichtigsten Übungen für Haltung und Aufbau bleiben, der Rest fällt weg oder verliert Sätze. Mehr Zeit: zusätzliche Sätze, zuerst für die Haltung. Dein Plan selbst ändert sich nicht.</p></div>`;
-  }
   // What a plan means today: supersets only if wanted, the remembered muscle choice, then the time
   function todayPlan(p, o) {
     o = o || {};
@@ -32,12 +28,12 @@
   const names = ids => ids.map(exName).join(', ');
   function planLine(T) {
     const n = T.items.length, sets = T.items.reduce((a, it) => a + setsToday(it), 0), f = T.fit, min = Math.round(T.secs / 60);
-    const what = `${n} ${n === 1 ? 'Übung' : 'Übungen'}, ${sets} Sätze`;
+    const what = `${n} ${n === 1 ? 'Übung' : 'Übungen'}`;
     if (!n) return '<p class="plan-time">Noch keine Übung im Plan.</p>';
-    if (!f) return `<p class="plan-time">${ic('timer')}<span>Etwa <b class="num">${min} Minuten</b>, ${what}.</span></p>`;
+    if (!f) return `<p class="plan-time" title="${sets} Sätze">${what}, etwa <span class="num">${min} Minuten</span></p>`;
     const diff = [f.dropped.length ? 'Fällt weg: ' + names(f.dropped) + '.' : '', f.fewer.length ? 'Ein Satz weniger: ' + names(f.fewer) + '.' : '', f.more.length ? 'Mehr Sätze: ' + names(f.more) + '.' : ''].filter(Boolean).join(' ');
     const spare = T.min - min >= 8 && !f.dropped.length ? ' Mehr füllt der Plan nicht sinnvoll; nimm sonst eine Übung dazu.' : '';
-    return `<p class="plan-time on">${ic('timer')}<span>Heute <b class="num">${min} Minuten</b>, ${what}.${diff ? ' ' + esc(diff) : ' Passt ohne Änderung.'}${spare}</span></p>`;
+    return `<p class="plan-time on" title="${sets} Sätze">${what}, heute <span class="num">${min} Minuten</span></p>${diff || spare ? `<p class="small muted plan-diff">${esc((diff + spare).trim())}</p>` : ''}`;
   }
 
   // ---------- Editing plans ----------
@@ -191,14 +187,6 @@
     const w = GY.warmSet(S, a, ei);
     return w ? `<p class="exb-warm small">${ic('training')}<span><b>Aufwärmsatz:</b> ${w.reps} × ${esc(kgText(w.kg, ex))}, locker. Er zählt nicht mit.</span></p>` : '';
   }
-  // On the plan page: one card per plan, the next one open
-  function warmPlans(next) {
-    const L = S.training.plans.filter(p => p.items.length).map(p => { const T = todayPlan(p); return { p, W: warmFor(T.items.map(it => ({ ex: it.ex, sets: setsToday(it) })), warmMin(T.min)) }; }).filter(x => x.W.items.length); if (!L.length) return '';
-    return `<h2 class="block-title">Aufwärmen, passend zum Plan</h2><div class="warm-plans">${L.map(({ p, W }) => `<details class="panel warm-plan"${p.id === next ? ' open' : ''}><summary><b>${esc(p.name)}</b> <span class="muted small">${W.min} Minuten: ${esc(MB.list(W.parts))}</span></summary>
-      <ul class="mob-strip">${W.items.map(it => `<li><button data-a="mob.ex" data-id="${it.ex}" aria-label="${esc(mobName(it))} ansehen">${poseStill(it.ex)}<span>${soft(mobName(it))}</span><span class="muted num">${mobDose(it)}</span></button></li>`).join('')}</ul></details>`).join('')}</div>
-      <p class="small muted warm-note">Im Training läuft das Aufwärmen auf Wunsch mit Figur und Timer. Danach steht bei der ersten großen Übung für Beine und Oberkörper ein leichter Aufwärmsatz mit etwa halbem Gewicht. Hast du wenig Zeit, reicht der. ${src('time')}</p>`;
-  }
-
   // ---------- Fixed head: cards start exactly at its line ----------
   // Every jump puts the card's upper edge on the lower edge of the head. If the page is too short for that, #sx-pad makes
   // room below. A smooth jump interrupted by a rebuild goes on, and its end is checked once more.
@@ -233,6 +221,9 @@
 
   Object.assign(A, {
     'time.set': el => { coach().time = { d: E.today(), min: +el.dataset.v || 0 }; save(); render(); },
+    // Another plan for the big start (2.35), until the app is opened anew
+    'plan.pick': el => { ui.planPick = el.dataset.plan; foldSet('pick', false); render(); window.scrollTo(0, 0); },
+    'plan.home': () => { foldSet('pick', false); foldSet('home', true); location.hash = '#/training/zuhause'; },
     'plan.edit': el => planDialog(el.dataset.plan),
     'plan.sets': el => { const { plan, i, v } = el.dataset, it = planBy(plan).items[+i]; GY.planSets(S, plan, +i, GY.setsOf(S, it) + +v); save(); render(); reDialog(() => planDialog(plan), `[data-a="plan.sets"][data-i="${i}"][data-v="${v}"]`); },
     'plan.move': el => { const { plan, i, v } = el.dataset; if (!GY.planMove(S, plan, +i, +v)) return; save(); render(); reDialog(() => planDialog(plan), `[data-a="plan.move"][data-i="${+i + +v}"][data-v="${v}"]`); },

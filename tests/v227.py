@@ -86,14 +86,14 @@ async def main_part(p, dark):
         assert not real_errors(errs), errs; await b.close(); return
     # 2. Eigene Angaben
     await pg.click('[data-a="lk.fav"][data-id="O002"]')
-    await looks(pg, '4', 'core'); assert await pg.inner_text('#lk-n') == '2 Looks'
-    assert await looks(pg, '04') == ['O002', 'O005'] and await looks(pg, 'zzz') == []; await pg.click('.empty [data-a="lk.reset"]'); assert await pg.inner_text('#lk-n') == '5 Looks'
+    await looks(pg, '4', 'core'); assert await pg.inner_text('#lk-n') == '2'
+    assert await looks(pg, '04') == ['O002', 'O005'] and await looks(pg, 'zzz') == []; await pg.click('.empty [data-a="lk.reset"]'); assert await pg.inner_text('#lk-n') == '5'
     await pg.click('[data-a="lk.open"][data-id="O003"]'); await fits(pg, 'Look'); d = await pg.inner_text('#dlg')
     assert all(x in d for x in ('Wirkung', 'Kragen und Ärmel', 'Saum und Lagen', 'Gürtel', 'Cap', 'Deine Schuhe', 'Alternative, Kaufidee')) and '→' not in d, d
     await pg.fill('[data-c="lk.note"]', 'Gut im Büro'); await pg.click('[data-a="ks.item"][data-id="05"]'); await pg.wait_for_selector('.ks-photos'); await fits(pg, 'Teil')
     await pg.select_option('[data-c="ks.rate"][data-k="enjoyment"]', 'Gern'); await pg.wait_for_timeout(100); await pg.click('#dlg [data-a="lk.open"]'); await pg.wait_for_selector('[data-c="lk.note"]')
     assert await pg.input_value('[data-c="lk.note"]') == 'Gut im Büro'; await close(pg)
-    await pg.click('[data-c="lk.f"][data-k="best"]'); assert await pg.inner_text('#lk-n') == '3 Looks', 'Bestnoten nach Änderung'; await pg.click('.ks-res [data-a="lk.reset"]')
+    await pg.click('[data-c="lk.f"][data-k="best"]'); assert await pg.inner_text('#lk-n') == '3', 'Bestnoten nach Änderung'; await pg.click('.ks-res [data-a="lk.reset"]')
     await go(pg, 'outfit/schrank'); await pg.wait_for_selector('.wcard'); await fits(pg, 'Kleiderschrank')
     await pg.click('[data-a="ks.item"][data-id="09"]'); assert await pg.locator('.ks-test').count() == 2 and '<b>an den Ärmeln</b>' in await pg.input_value('[data-c="ks.rate"][data-k="comment"]'); await fits(pg, 'Anprobe'); await close(pg)
     await pg.click('[data-a="ks.item"][data-id="03"]'); await pg.click('[data-a="ks.dec"][data-v="abgegeben"]'); await pg.wait_for_timeout(100); await close(pg)
@@ -109,14 +109,14 @@ async def main_part(p, dark):
     assert await pg.evaluate(f'window.HaltungDebug.closet.V.items.get("01").brand') == 'Musterwerk' and await pg.evaluate(f'[...{KEYS}].filter(k => k.startsWith("kv:")).length') == 0 and 'O002' in await pg.evaluate(f'{ST}.fav')
     # 3. Tagesvorschläge umstellen und zurück
     st = "JSON.stringify(window.HaltungDebug.state.wardrobe.items.filter(i => !i.ks).map(i => [i.id, i.status, i.rested]))"; o0 = await pg.evaluate(st)
-    await go(pg, 'outfit'); await pg.click('.note [data-a="ks.use"]'); await pg.wait_for_timeout(200); await fits(pg, 'Vorschläge')
+    await go(pg, 'outfit'); await pg.click('.row-note [data-a="ks.use"]'); await pg.wait_for_timeout(200); await fits(pg, 'Vorschläge')
     ids = await pg.evaluate("(() => { const D = window.HaltungDebug, d = D.E.today(); const r = D.E.suggest(D.state, D.E.context(D.state, d, 'smart', null)); return r.fav.tops.concat(r.fav.bottom).map(i => i.id); })()"); assert all(i.startswith('ks-') for i in ids), ids
     assert await pg.get_attribute('[data-a="o.view"][data-v="fotos"]', 'aria-pressed') == 'true' and await pg.locator('.pb-cell').count() >= 2; await pg.wait_for_function("[...document.querySelectorAll('.pb img[data-ks]')].some(i => i.naturalWidth > 0)")
-    await pg.click('[data-a="o.view"][data-v="figur"]'); await pg.wait_for_selector('.fig-wrap'); await pg.click('[data-a="o.view"][data-v="fotos"]')
+    await pg.click('[data-a="o.view"][data-v="figur"]'); await pg.wait_for_selector('.fig-stage'); await pg.click('[data-a="o.view"][data-v="fotos"]')
     alt = await pg.inner_text('.pb-cell:last-child .pb-cap'); await pg.click('.pb-cell:last-child .pb-cap'); await pg.wait_for_selector('.sheet-title:has-text("Statt")'); await close(pg)
     await pg.click('.pb-cell:last-child .pb-swap'); await pg.wait_for_timeout(150); assert await pg.inner_text('.pb-cell:last-child .pb-cap') != alt; await fits(pg, 'Fotos nach Tausch')
     await pg.click('.seg [data-a="o.view"][data-v="teile"]'); await pg.wait_for_function("[...document.querySelectorAll('.board img[data-ks]')].some(i => i.naturalWidth > 0)")
-    await looks(pg, 'O001', 'core'); await pg.click('[data-a="lk.open"][data-id="O001"]'); await pg.click('[data-a="lk.wear"]'); await pg.wait_for_selector('text=Heute getragen')
+    await looks(pg, 'O001', 'core'); await pg.click('[data-a="lk.open"][data-id="O001"]'); await pg.click('[data-a="lk.wear"]'); await pg.wait_for_selector('.day-done:has-text("Outfit getragen")')
     await go(pg, 'outfit/schrank'); await pg.click('[data-a="ks.data"]'); await pg.click('#dlg [data-a="ks.use"][data-v="0"]'); await pg.wait_for_timeout(100); assert await pg.evaluate(st) == o0
     await pg.click('[data-a="ks.side"][data-v="alt"]'); await pg.wait_for_timeout(100); await fits(pg, 'Bisherige Liste'); assert not await pg.locator('.wcard:has-text("Musterwerk, Nr. 01")').count(); await pg.click('[data-a="ks.side"][data-v="neu"]')
     # 4. Fotoreihe: fünf Fotos, beim ersten Teil fehlt das Etikett
@@ -150,6 +150,7 @@ async def main_part(p, dark):
     await read(pg, str(TMP / 'Original_01.zip')); await pg.wait_for_selector('text=1 Foto aus'); await close(pg); assert await pg.evaluate(f'[...{KEYS}].filter(k => k.startsWith("kh:"))') == ['kh:01A']
     # CSV
     await looks(pg, '', 'core')
+    if not await pg.locator('[data-a="lk.csv"]').count(): await pg.click('[data-a="lk.fo"]')  # seit 2.35 bei den Filtern
     async with pg.expect_download() as dl: await pg.click('[data-a="lk.csv"]')
     t = pathlib.Path(await (await dl.value).path()).read_text('utf-8-sig'); assert len(t.splitlines()) == 6 and 'Saum und Lagen' in t, t[:300]
     # 5. Export und Backup auf leerem Gerät

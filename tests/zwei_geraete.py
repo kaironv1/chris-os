@@ -9,7 +9,7 @@ Ziel: keine Konsolenfehler und keine CSP-Verstöße."""
 import asyncio, datetime, json, pathlib, re, shutil, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from playwright.async_api import async_playwright
-from run import fixture, env_routes
+from run import fixture, env_routes, UNFOLD
 from serve_web import serve
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -56,6 +56,7 @@ class Device:
         self.ctx = await browser.new_context(accept_downloads=True, **opts)
         await routes(self.ctx)
         await self.ctx.add_init_script(CSP_SPY)
+        await self.ctx.add_init_script(UNFOLD)
         self.pg = await self.ctx.new_page()
         self.pg.on('console', lambda m: self.errs.append(f'{self.tag} {m.type}: {m.text}') if m.type == 'error' else None)
         self.pg.on('pageerror', lambda e: self.errs.append(f'{self.tag} pageerror: {e}'))
@@ -165,7 +166,7 @@ async def main():
             old = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)).isoformat().replace('+00:00', 'Z')
             await P.evaluate(f"(() => {{ const S = window.HaltungDebug.state; S.meta.restored.exported = '{old}'; window.HaltungDebug.render(); }})()")
             t = await pc.note()
-            assert 'Daten vom Handy, Stand:' in t and 'frisches Backup vom Handy' in t, t
+            assert 'Daten vom Handy' in t and 'Stand: ' in t and 'Backup einspielen' in t, t
             assert await P.locator('[data-note="device"] input[data-c="backup.import"]').count() == 1
             await P.screenshot(path=str(SHOT / 'z_pc_stand.png'))
             await P.evaluate(f"(() => {{ const S = window.HaltungDebug.state; S.meta.restored.exported = '{h1['exported']}'; window.HaltungDebug.render(); }})()")
@@ -174,7 +175,7 @@ async def main():
             # 6. PC: eigener Eintrag, Hinweis „fehlt am Handy“
             await pc.change()
             t = await pc.note()
-            assert 'das am Handy noch fehlt' in t and await P.locator('[data-note="device"] [data-a="backup.export"]').count() == 1, t
+            assert 'Änderungen fehlen am Handy' in t and await P.locator('[data-note="device"] [data-a="backup.export"]').count() == 1, t
             await P.screenshot(path=str(SHOT / 'z_pc_aenderung.png'))
             print('Hinweis eigene Änderung:', t)
 
@@ -219,7 +220,7 @@ async def main():
             await H.click('[data-a="main.dev"][data-v="pc"]'); await H.wait_for_timeout(200)
             assert await handy.S('S.settings.mainDevice') == 'pc'
             t = await handy.note()
-            assert 'das am PC noch fehlt' in t, t
+            assert 'Änderungen fehlen am PC' in t, t
             await handy.go('#/einstellungen')
             await H.click('[data-a="main.dev"][data-v="handy"]'); await H.wait_for_timeout(200)
             assert await handy.note() == ''

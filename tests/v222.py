@@ -4,7 +4,7 @@ nach der Antwort zu, „Nicht machen“ mit Rückgängig, Aufklappen, am Ende di
 ausgelassener Übung und Zielen; Zusammenfassung später aus dem Verlauf. Ohne Konsolenfehler."""
 import asyncio, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup, URL
+from run import async_playwright, setup, pick_plan, URL
 
 W = 360
 
@@ -34,7 +34,7 @@ async def main():
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True)
         await pg.goto(URL + '#/training'); await pg.wait_for_selector('.plan-card')
         await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('.plan-card')
-        await pg.click('[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.exb')
+        await pick_plan(pg, 'B'); await pg.click('[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.exb')
         # 1. Trainingszeit und Übersicht
         c1 = await pg.inner_text('[data-sclock]'); assert re.fullmatch(r'\d+:\d\d', c1), c1
         await pg.wait_for_timeout(2100)

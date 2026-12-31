@@ -14,7 +14,7 @@ async def go(pg, h, wait=500):
 
 
 async def rows(pg):
-    return await pg.eval_on_selector_all('.board .fig-row', "els => els.map(e => ({ slot: e.dataset.slot || '', name: e.querySelector('.fig-name').textContent.trim(), meta: e.querySelector('.fig-meta').textContent.trim(), hint: e.classList.contains('hint') }))")
+    return await pg.eval_on_selector_all('#view .fig-row', "els => els.map(e => ({ slot: e.dataset.slot || '', name: e.querySelector('.fig-name').textContent.trim(), meta: e.querySelector('.fig-meta').textContent.trim(), hint: e.classList.contains('hint') }))")
 
 
 async def click_part(pg, slot, fx, fy):
@@ -28,9 +28,10 @@ async def click_part(pg, slot, fx, fy):
 async def desktop(p):
     b, ctx, pg, errs = await setup(p)
     await pg.goto(URL); await pg.wait_for_timeout(1200)
-    # 1. Heute: Figur ist die Standardansicht
-    assert await pg.query_selector('.board .fig'), 'Figur fehlt auf Heute'
-    assert await pg.get_attribute('.board .view-switch [data-v="figur"]', 'aria-pressed') == 'true'
+    # 1. Heute zeigt die Figur zum Antippen; auf der Outfit-Seite ist sie die Standardansicht
+    assert await pg.query_selector('#view a[href="#/outfit"] .fig, #view .day-fit .fig'), 'Figur fehlt auf Heute'
+    await go(pg, '#/outfit')
+    assert await pg.get_attribute('button[data-a="o.view"][data-v="figur"]', 'aria-pressed') == 'true'
     # 2. Outfit-Seite: Teile-Liste passt zur Figur, jedes Teil mit Marke oder „Marke offen“
     await go(pg, '#/outfit')
     r = await rows(pg)
@@ -62,7 +63,7 @@ async def desktop(p):
     print('Auswahl über die Figur:', bottom_before, 'durch', bottom_after)
     # 4. Pfeil in der Liste tauscht das Teil; Fokus bleibt auf dem Pfeil
     top = [x for x in await rows(pg) if x['slot'].startswith('t')][-1]
-    await pg.focus(f'.board .fig-swap[data-k="{top["slot"]}"]')
+    await pg.focus(f'#view .fig-swap[data-k="{top["slot"]}"]')
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(350)
     r2 = await rows(pg)
     top2 = next((x for x in r2 if x['slot'] == top['slot']), None)
@@ -70,12 +71,12 @@ async def desktop(p):
     assert await pg.evaluate("document.activeElement && document.activeElement.classList.contains('fig-swap')"), 'Fokus verloren'
     print('Tausch mit Pfeil:', top['name'], 'durch', top2['name'])
     # 5. Umschalter: Teile, gespeichert über Neuladen, zurück zur Figur
-    await pg.click('.board .view-switch [data-v="teile"]'); await pg.wait_for_timeout(300)
+    await pg.click('button[data-a="o.view"][data-v="teile"]'); await pg.wait_for_timeout(300)
     assert await pg.query_selector('.board .lay-split') and not await pg.query_selector('.board .fig')
     assert await st(pg, 'S.settings.outfitView') == 'teile'
     await pg.reload(); await pg.wait_for_timeout(1100)
     assert await pg.query_selector('.board .lay-split'), 'Wahl nicht gemerkt'
-    await pg.click('.board .view-switch [data-v="figur"]'); await pg.wait_for_timeout(300)
+    await pg.click('button[data-a="o.view"][data-v="figur"]'); await pg.wait_for_timeout(300)
     await pg.reload(); await pg.wait_for_timeout(1100)
     assert await pg.query_selector('.board .fig'), 'Figur nach Neuladen fehlt'
     print('Umschalter gemerkt')

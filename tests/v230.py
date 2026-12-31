@@ -6,7 +6,7 @@ machen oder tauschen, neue Geräte dazu und in einen Plan; Pläne bearbeiten, an
 Plan; Muskelzonen in der Zusammenfassung. Hell und dunkel, ohne Konsolenfehler."""
 import asyncio, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup, URL
+from run import async_playwright, setup, pick_plan, URL
 from v225 import OVER
 
 W, H = 360, 780
@@ -67,23 +67,19 @@ async def fresh(p, dark=False):
 async def zeit(pg):
     """Zeit für heute: Karte, Dosis, Start; der Plan bleibt, wie er ist."""
     before = (await st(pg))['training']['plans']
-    card = pg.locator('.plan-card:has([data-plan="A"])')
-    assert 'Etwa' in await card.locator('.plan-time').inner_text() and await card.locator('.off-today').count() == 0
+    await pick_plan(pg, 'A'); card = pg.locator('.plan-card[data-plan="A"]'); mins = lambda t: int(re.search(r'heute (\d+) Minuten', t).group(1))
+    assert 'etwa' in await card.locator('.plan-time').inner_text() and await card.locator('.off-today').count() == 0
     n0 = await card.locator('.ex-list li').count()
-    await pg.click('.time-panel [data-a="time.set"][data-v="45"]'); await pg.wait_for_timeout(120)
-    t = await card.locator('.plan-time').inner_text()
-    mins = int(t.split('Heute ')[1].split(' ')[0]); assert 30 <= mins <= 45 and 'Fällt weg' in t, t
+    await pg.click('.time-chips [data-a="time.set"][data-v="45"]'); await pg.wait_for_timeout(120)
+    t = await card.locator('.plan-time').inner_text(); assert 30 <= mins(t) <= 45 and 'Fällt weg' in await card.locator('.plan-diff').inner_text(), t
     off = await card.locator('.off-today').count(); assert off >= 1 and 'heute nicht' in await card.locator('.off-today').first.inner_text()
-    await fits(pg, 'Gym-Plan mit 45 Minuten'); await shot(pg, 'plan45')
+    await fits(pg, 'Plan mit 45 Minuten'); await shot(pg, 'plan45')
     # Eigene Minuten, dann mehr Zeit: zusätzliche Sätze
-    await pg.fill('.time-panel [data-c="time.own"]', '25'); await pg.keyboard.press('Tab'); await pg.wait_for_timeout(120)
-    t25 = await card.locator('.plan-time').inner_text(); assert int(t25.split('Heute ')[1].split(' ')[0]) <= 25, t25
-    await pg.click('.time-panel [data-a="time.set"][data-v="90"]'); await pg.wait_for_timeout(120)
-    t90 = await card.locator('.plan-time').inner_text(); assert 'Mehr Sätze' in t90 and await card.locator('.off-today').count() == 0, t90
-    await pg.click('.time-panel [data-a="time.set"][data-v="45"]'); await pg.wait_for_timeout(120)
-    # Heute zeigt dieselbe Auswahl
-    await go(pg, '#/heute', '.time-chips'); assert await pg.get_attribute('.time-chips [data-v="45"]', 'aria-pressed') == 'true'
-    await fits(pg, 'Heute mit Zeitwahl'); await go(pg, '#/training', '.plan-card')
+    await pg.fill('.time-chips [data-c="time.own"]', '25'); await pg.keyboard.press('Tab'); await pg.wait_for_timeout(120)
+    t25 = await card.locator('.plan-time').inner_text(); assert mins(t25) <= 25, t25
+    await pg.click('.time-chips [data-a="time.set"][data-v="90"]'); await pg.wait_for_timeout(120)
+    assert 'Mehr Sätze' in await card.locator('.plan-diff').inner_text() and await card.locator('.off-today').count() == 0
+    await pg.click('.time-chips [data-a="time.set"][data-v="45"]'); await pg.wait_for_timeout(120)
     await pg.click('[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.exb')
     s = await st(pg); a = s['training']['active']
     assert a['limit'] == 45 and len(a['entries']) == n0 - off, (len(a['entries']), n0, off)
@@ -92,18 +88,18 @@ async def zeit(pg):
     # Nur für heute: mit altem Datum gilt wieder der Plan
     await pg.evaluate("(() => { const S = window.HaltungDebug.state; S.training.active = null; S.coach.time.d = '2020-01-01'; localStorage.setItem('haltung.v1', JSON.stringify(S)); })()")
     await pg.reload(); await go(pg, '#/training', '.plan-card')
-    assert await pg.get_attribute('.time-panel [data-v="0"]', 'aria-pressed') == 'true'
+    assert await pg.get_attribute('.time-chips [data-v="0"]', 'aria-pressed') == 'true'
 
 
 async def kopf(pg):
     """Fixierter Kopf und Kacheln an der Linie."""
-    await pg.click('[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.exb')
+    await pick_plan(pg, 'B'); await pg.click('[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.exb')
     n = await pg.locator('.exb').count(); assert n >= 8 and await pg.locator('#sx-head .sx-chip').count() == n
     await fits(pg, 'Training'); await shot(pg, 'training')
     for y in (0, 400, 1500, 99999):
         await pg.evaluate(f'window.scrollTo(0, {y})'); await pg.wait_for_timeout(60)
         r = await pg.evaluate("(() => { const h = document.getElementById('sx-head').getBoundingClientRect(), t = document.querySelector('.sx-track').getBoundingClientRect(); return [h.top, h.bottom, t.top, t.bottom]; })()")
-        assert abs(r[0]) < 1 and r[1] <= 135 and 0 < r[2] < r[3] <= r[1], (y, r)
+        assert abs(r[0]) < 1 and r[1] <= 137 and 0 < r[2] < r[3] <= r[1], (y, r)
     for ei in [3, 0, n - 1, 5]:
         await pg.click(f'[data-a="ex.goto"][data-e="{ei}"]'); await settle(pg)
         g = await gap(pg, ei); assert abs(g) <= 1, ('Kachel an der Linie', ei, g)
@@ -245,7 +241,7 @@ async def ende(pg):
     assert 'Stark belastet' in await pg.inner_text('.sum-rec') and 'Frisch spätestens' not in await pg.inner_text('.sum-rec') and await pg.locator('[data-a="session.resume"]').count() == 0
     await close(pg)
     # Das Aufwärmen war zugeklappt: im nächsten Training startet es zu
-    await go(pg, '#/training', '.plan-card'); await pg.click('[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.exb')
+    await go(pg, '#/training', '.plan-card'); await pick_plan(pg, 'A'); await pg.click('[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.exb')
     assert await pg.locator('.warm-box .checklist').count() == 0
     await pg.click('[data-a="warm.fold"]'); await pg.wait_for_timeout(80); assert await pg.locator('.warm-box .checklist').count() == 1
     await pg.click('.sx-end [data-a="session.discard"]'); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('.plan-card')
@@ -254,7 +250,7 @@ async def ende(pg):
 async def plaene(pg):
     """Pläne bearbeiten: Name, Sätze, Reihenfolge, herausnehmen, dazu, Supersätze, Kopie, neu, löschen, Wechsel."""
     P = "window.HaltungDebug.state.training.plans"
-    await pg.click('[data-a="plan.edit"][data-plan="A"]'); await pg.wait_for_selector('.pe-list'); await fits(pg, 'Plan bearbeiten'); await shot(pg, 'editor')
+    await pick_plan(pg, 'A'); await pg.click('[data-a="plan.edit"][data-plan="A"]'); await pg.wait_for_selector('.pe-list'); await fits(pg, 'Plan bearbeiten'); await shot(pg, 'editor')
     await pg.fill('#dlg [data-c="plan.name"]', 'Ganzkörper Montag'); await pg.keyboard.press('Tab'); await pg.wait_for_timeout(80)
     ids = await pg.evaluate(f"{P}[0].items.map(i => i.ex)")
     s0 = await pg.evaluate(f"window.HaltungDebug.state.training.exercises['{ids[0]}'].sets")
@@ -287,17 +283,19 @@ async def plaene(pg):
     await pg.click('#dlg [data-a="plan.delete"]'); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_timeout(120)
     assert await pg.evaluate(f"{P}.map(p => p.id).join()") == 'A,B' and await pg.locator('#dlg[open]').count() == 0
     # Neuer Plan: gleiche Muskeln, andere Geräte
+    if not await pg.locator('[data-a="plan.new"]').count(): await pg.click('.hero-acts [data-k="pick"]')
     await pg.click('[data-a="plan.new"]'); await pg.wait_for_selector('#np-form'); await fits(pg, 'Neuer Plan')
     await pg.select_option('#np-form [name="from"]', 'alt:B'); await pg.click('[data-a="plan.create"]'); await pg.wait_for_selector('.pe-list')
     new, old = await pg.evaluate(f"[{P}[2].items.map(i => i.ex), [...{P}[0].items, ...{P}[1].items].map(i => i.ex)]")
     assert len(new) >= 6 and not set(new) & set(old), (new, old)
     await fits(pg, 'Plan mit anderen Geräten'); await close(pg)
-    await fits(pg, 'Gym-Plan mit drei Plänen')
-    assert await pg.locator('.plan-card').count() == 3
+    await fits(pg, 'Drei Pläne zur Wahl')
+    assert await pg.locator('.plan-card').count() == 1 and await pg.locator('.plan-pick [data-a="plan.pick"]').count() == 2
 
 
 async def ohne_plan(pg):
     """Training ohne Plan: leer starten, Gerät wählen, eigene Übung anlegen, als Plan speichern."""
+    if not await pg.locator('[data-a="free.start"]').count(): await pg.click('.hero-acts [data-k="pick"]')
     await pg.click('[data-a="free.start"]'); await pg.wait_for_selector('.sx-add'); await fits(pg, 'Leeres Training')
     assert 'Wähl dein erstes Gerät' in await pg.inner_text('#view') and 'Noch kein Gerät gewählt' in await pg.inner_text('#sx-head')
     await pg.click('[data-a="gear.add"]'); await pg.wait_for_selector('#pick-list'); await pg.click('[data-a="pick.custom"]'); await pg.wait_for_selector('#cu-form')
@@ -322,7 +320,7 @@ async def main():
         await b.close()
         # Dunkel: Darstellung und Platz
         b, ctx, pg, errs = await fresh(p, dark=True)
-        await pg.click('.time-panel [data-a="time.set"][data-v="60"]'); await pg.wait_for_timeout(100); await shot(pg, 'plan-dunkel')
+        await pick_plan(pg, 'A'); await pg.click('.time-chips [data-a="time.set"][data-v="60"]'); await pg.wait_for_timeout(100); await shot(pg, 'plan-dunkel')
         await pg.click('[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.exb')
         await pg.click('[data-a="ex.goto"][data-e="0"]'); await settle(pg)
         await pg.click('#ex-0 [data-a="set.done"][data-s="0"]'); await pg.click('#ex-0 [data-a="ex.rir"][data-v="4"]'); await pg.wait_for_timeout(200)

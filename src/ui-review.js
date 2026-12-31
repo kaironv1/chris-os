@@ -1,5 +1,5 @@
   // ---------- Wochenrückblick (2.8) – inserted into app.js at build time ----------
-  // On Heute from Monday to Wednesday unless closed: last week against the week before, one sentence per area.
+  // A row on Heute from Monday to Wednesday unless closed: last week against the week before, one sentence per area.
   // Any period: a week (2.8) or a month (2.18, K62)
   function weekData(ws) { return periodData(ws, E.addDays(ws, 6)); }
   function periodData(ws, we) {
@@ -23,7 +23,7 @@
       pDays: prot.length, pHit: pg ? prot.filter(g => g >= pg).length : 0,
       pAvg: prot.length ? Math.round(prot.reduce((s, g) => s + g, 0) / prot.length) : null,
       worn: new Set(S.wardrobe.wear.filter(w => w.date >= ws && w.date <= we).map(w => w.date)).size,
-      exp: window.Exp.week(S, ws, we, E.today())  // 2.10 (K51): the experiment that ran in the week
+      exp: areaOn('exp') ? window.Exp.week(S, ws, we, E.today()) : null  // 2.10 (K51): the experiment that ran in the week
     };
   }
   function rangeCounts(ws, we) {
@@ -91,6 +91,9 @@
     const t = E.today(), f = H.symDetail(S, A.top.key, E.addDays(t, -89), t).factors[0];
     return f ? 'Aus deinen Verläufen: Tage mit ' + A.top.label + ' hatten oft auch „' + f.label + '“ (an ' + f.pn + ' von ' + f.pk + '). Ein Hinweis, kein Beweis.' : '';
   }
+  // The row: its name and „Ansehen“ open it in place
+  const rvRow = (id, name, body) => tdRow({ id, lead: tdIcon('cal'), name: esc(name), act: tdAct('fold', foldOpen('row:' + id) ? 'Zuklappen' : 'Ansehen', `data-k="row:${id}"`), more: body });
+  const rvList = L => `<ul class="rv-list">${L.map(l => `<li><span class="rv-k">${esc(l.k)}</span><span class="rv-t">${esc(l.t)}</span></li>`).join('')}</ul>`;
   function reviewToday(d) {
     const wd = E.weekday(d);
     if (wd < 1 || wd > 3) return '';
@@ -98,18 +101,13 @@
     if (S.meta.dismissed['review:' + ws]) return '';
     const A = weekData(ws);
     if (!hasWeek(A)) return '';
-    const B = weekData(E.addDays(ws, -7)), g = S.settings.goals, pg = S.settings.proteinGoal || 0;
-    const sum = [A.sleepN ? 'Schlaf ' + n0(A.sleep) + ' h' : '', A.logged ? (A.symDays ? 'Beschwerden an ' + pl2(A.symDays, 'Tag', 'Tagen') : 'keine Beschwerden') : '',
-      'Kraft ' + A.wc.gym + ' von ' + g.gym, A.pDays && pg ? 'Eiweiß-Ziel an ' + pl2(A.pHit, 'Tag', 'Tagen') : '', A.worn ? 'Outfit an ' + pl2(A.worn, 'Tag', 'Tagen') : '', window.Exp.weekSum(A.exp)].filter(Boolean).join(', ');
-    const meta = `<span class="fold-badge" title="${esc(E.fmtShort(ws) + ' bis ' + E.fmtShort(A.we))}">KW ${E.isoWeek(ws)}</span>`;
-    return `<section class="review" aria-label="Wochenrückblick">${fold('review', 'Wochenrückblick', esc(capF(sum)), meta, () => {
+    return rvRow('review', 'Wochenrückblick', () => {
       const hint = reviewHint(A);
-      return `<p class="small muted" style="margin:0 0 10px">${esc(E.fmtShort(ws) + ' bis ' + E.fmtShort(A.we))}, verglichen mit der Woche davor</p>
-        <ul class="rv-list">${reviewLines(A, B).map(l => `<li><span class="rv-k">${esc(l.k)}</span><span class="rv-t">${esc(l.t)}</span></li>`).join('')}</ul>
+      return `<p class="small muted">KW ${E.isoWeek(ws)}, ${esc(E.fmtShort(ws) + ' bis ' + E.fmtShort(A.we))}, verglichen mit der Woche davor</p>
+        ${rvList(reviewLines(A, weekData(E.addDays(ws, -7))))}
         ${hint ? `<p class="small ink2 rv-hint">${ic('info')}<span>${esc(hint)}</span></p>` : ''}
-        <div class="row wrap" style="margin-top:12px;gap:8px"><a class="btn sm quiet" href="#/gesundheit/verlauf">Verläufe ansehen</a>${A.exp ? '<a class="btn sm quiet rv-exp" href="#/gesundheit/experimente">Experiment ansehen</a>' : ''}<span class="grow"></span><button class="btn sm ghost" data-a="dismiss" data-k="review:${ws}">Ausblenden</button></div>
-        <p class="small muted" style="margin-top:8px">Der Rückblick kommt jeden Montag und bleibt bis Mittwoch, außer du blendest ihn aus.</p>`;
-    })}</section>`;
+        <div class="row wrap day-opts"><a class="btn sm quiet" href="#/gesundheit/verlauf">Verläufe ansehen</a>${A.exp ? '<a class="btn sm quiet rv-exp" href="#/gesundheit/experimente">Experiment ansehen</a>' : ''}<button class="btn sm quiet" data-a="dismiss" data-k="review:${ws}">Ausblenden</button></div>`;
+    });
   }
   // ---------- Monatsrückblick (2.18, K62) ----------
   // Days 1 to 5 of a month: last month against the month before (only if there is one), same areas as the week
@@ -126,13 +124,9 @@
     const A = periodData(ms, me);
     if (!hasWeek(A)) return '';
     const pb = monthBounds(ms), B0 = periodData(pb.ms, pb.me), B = hasWeek(B0) ? B0 : periodData(ms, E.addDays(ms, -1));
-    const name = E.MON[pm - 1], g = S.settings.goals, gym = Math.round(g.gym * A.n / 7);
-    const sum = [A.sleepN ? 'Schlaf ' + n0(A.sleep) + ' h' : '', A.logged ? (A.symDays ? 'Beschwerden an ' + pl2(A.symDays, 'Tag', 'Tagen') : 'keine Beschwerden') : '',
-      A.infects.filter(e => e.outcome !== 'abgewendet').length ? pl2(A.infects.filter(e => e.outcome !== 'abgewendet').length, 'Infekt', 'Infekte') : '', 'Kraft ' + A.wc.gym + ' von etwa ' + gym, A.worn ? 'Outfit an ' + pl2(A.worn, 'Tag', 'Tagen') : ''].filter(Boolean).join(', ');
-    const meta = `<span class="fold-badge">${esc(name)}</span>`;
-    return `<section class="review" aria-label="Monatsrückblick">${fold('review-m', 'Rückblick auf den ' + name, esc(capF(sum)), meta, () => `<p class="small muted" style="margin:0 0 10px">1. bis ${+me.slice(8)}. ${esc(name)}${hasWeek(B0) ? ', verglichen mit dem ' + esc(E.MON[pb.pm - 1]) : ''}</p>
-        <ul class="rv-list">${reviewLines(A, B, true).map(l => `<li><span class="rv-k">${esc(l.k)}</span><span class="rv-t">${esc(l.t)}</span></li>`).join('')}</ul>
-        <div class="row wrap" style="margin-top:12px;gap:8px"><a class="btn sm quiet" href="#/gesundheit/verlauf">Verläufe ansehen</a><a class="btn sm quiet" href="#/training/trainer">Zum Trainer</a><span class="grow"></span><button class="btn sm ghost" data-a="dismiss" data-k="${key}">Ausblenden</button></div>
-        <p class="small muted" style="margin-top:8px">Der Monatsrückblick steht die ersten fünf Tage des Monats da, außer du blendest ihn aus.</p>`)}</section>`;
+    const name = E.MON[pm - 1];
+    return rvRow('review-m', 'Rückblick auf den ' + name, () => `<p class="small muted">1. bis ${+me.slice(8)}. ${esc(name)}${hasWeek(B0) ? ', verglichen mit dem ' + esc(E.MON[pb.pm - 1]) : ''}</p>
+        ${rvList(reviewLines(A, B, true))}
+        <div class="row wrap day-opts"><a class="btn sm quiet" href="#/gesundheit/verlauf">Verläufe ansehen</a><a class="btn sm quiet" href="#/training/trainer">Zum Trainer</a><button class="btn sm quiet" data-a="dismiss" data-k="${key}">Ausblenden</button></div>`);
   }
   // ---------- end Wochenrückblick ----------

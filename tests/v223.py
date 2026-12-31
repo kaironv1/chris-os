@@ -4,7 +4,7 @@ der letzten 7 Tage, Liste mit „frisch etwa …“), Hinweis im Plan, wenn Haup
 Pokal am Satz, Abhaken zurücknehmen entfernt ihn; gespeichertes Training hat eine Endzeit. Ohne Konsolenfehler."""
 import asyncio, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup, URL
+from run import async_playwright, setup, pick_plan, URL
 
 W = 360
 SHOTS = pathlib.Path('/tmp/v223')
@@ -31,24 +31,24 @@ async def main():
     async with async_playwright() as p:
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True)
         await pg.goto(URL + '#/training'); await pg.wait_for_selector('.plan-card')
-        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('.rec-panel')
+        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('[data-fold="rec"]')
         # 1. Erholungskarte
-        if not await pg.locator('.rec-panel .fold.open').count():
-            await pg.click('.rec-panel [data-a="fold"][data-k="rec"]'); await pg.wait_for_selector('.rec-figs')
+        if not await pg.locator('[data-fold="rec"].open').count():
+            await pg.click('button.fold-head[data-k="rec"]'); await pg.wait_for_selector('.rec-figs')
         assert await pg.locator('.rec-figs svg.mus-fig').count() == 2
         ms = await pg.evaluate("[...new Set([...document.querySelectorAll('.rec-figs .mus')].map(g => g.dataset.m))].sort()")
         assert len(ms) == 13, ms
         heavy = await pg.evaluate("[...document.querySelectorAll('.rec-figs .mus path')].filter(p => p.getAttribute('fill') === 'var(--rec2)').length")
         assert heavy > 0, heavy
-        txt = await pg.inner_text('.rec-panel')
+        txt = await pg.inner_text('[data-fold="rec"]')
         assert 'Stark belastet:' in txt and 'Frisch ' in txt and 'Wie du dich fühlst' in txt, txt
         assert 'Quad' not in txt
         await pg.locator('.rec-figs .mus[data-m="brust"] path').first.click(); await pg.wait_for_timeout(100)
         assert 'Brust:' in await pg.inner_text('#toast'), await pg.inner_text('#toast')
         await wide(pg, 'Erholungskarte')
-        await pg.locator('.rec-panel').screenshot(path=str(SHOTS / 'erholung.png'))
+        await pg.locator('[data-fold="rec"]').screenshot(path=str(SHOTS / 'erholung.png'))
         # 2. Hinweis im Plan A, Auslassen öffnet die Muskelwahl
-        hint = pg.locator('.plan-card:has([data-plan="A"]) .rec-hint')
+        await pick_plan(pg, 'A'); hint = pg.locator('.plan-card[data-plan="A"] .rec-hint')
         assert await hint.count() == 1, 'kein Hinweis bei Plan A'
         assert 'Noch stark belastet' in await hint.inner_text()
         ks = (await hint.locator('[data-a="rec.off"]').get_attribute('data-m')).split(',')
@@ -59,7 +59,7 @@ async def main():
         await pg.click('#dlg .sheet-foot [data-a="dlg.close"]'); await pg.wait_for_timeout(100)
         await wide(pg, 'Plan mit Hinweis')
         # 3. Bestwert beim Abhaken (Plan B, vor 6 Tagen 5 kg × 8)
-        await pg.click('[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.exb')
+        await pick_plan(pg, 'B'); await pg.click('[data-a="session.start"][data-plan="B"]'); await pg.wait_for_selector('.exb')
         time0 = await pg.evaluate("(() => { const a = window.HaltungDebug.state.training.active; return window.HaltungDebug.state.training.exercises[a.entries[0].ex].type === 'time'; })()")
         assert not time0
         await pg.fill('#ex-0 [data-i="set.kg"][data-s="0"]', '5'); await pg.fill('#ex-0 [data-i="set.reps"][data-s="0"]', '10')
@@ -98,10 +98,10 @@ async def main():
         await b.close()
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True, dark=True)
         await pg.goto(URL + '#/training'); await pg.wait_for_selector('.plan-card')
-        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('.rec-panel')
-        if not await pg.locator('.rec-panel .fold.open').count():
-            await pg.click('.rec-panel [data-a="fold"][data-k="rec"]'); await pg.wait_for_selector('.rec-figs')
-        await pg.locator('.rec-panel').screenshot(path=str(SHOTS / 'erholung-dunkel.png'))
+        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('[data-fold="rec"]')
+        if not await pg.locator('[data-fold="rec"].open').count():
+            await pg.click('button.fold-head[data-k="rec"]'); await pg.wait_for_selector('.rec-figs')
+        await pg.locator('[data-fold="rec"]').screenshot(path=str(SHOTS / 'erholung-dunkel.png'))
         assert not errs, errs
         await b.close()
     print('v223: alles grün')

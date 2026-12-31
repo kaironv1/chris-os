@@ -1,7 +1,7 @@
-"""Version 2.6. Heute mit einklappbaren Kacheln: Outfit, Wie geht's dir, Erinnerungen und Training starten zu und zeigen
-eine Zeile Zusammenfassung; ein Tipp klappt auf und wieder zu, die Wahl gilt für die Sitzung. Seit 2.7 steckt Eiweiß in der Training-Kachel.
-Check-in: jede Angabe speichert sofort, sichtbar als „Gespeichert …“ mit kurzem Aufleuchten, auch nach dem Neuladen;
-morgens zählt auch „Gestern insgesamt“. Dazu Gerät und Startgewicht je Übung im Gym-Plan (K8) und ähnliche Marken angleichen (K5).
+"""Version 2.6, seit 2.35 mit Klappzeilen auf allen Seiten statt Kacheln auf Heute: alles startet zu, ein Tipp klappt auf und
+wieder zu, die Wahl gilt für die Sitzung und übersteht ein Neuladen; der Inhalt entsteht erst beim Aufklappen.
+Check-in: jede Angabe speichert sofort, auch nach dem Neuladen; morgens fragt Heute nach dem Befinden von gestern (K15, K91).
+Dazu Gerät und Startgewicht je Übung im Gym-Plan (K8) und ähnliche Marken angleichen (K5).
 Handy und PC, hell und dunkel, ohne Konsolenfehler."""
 import asyncio, datetime, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -9,12 +9,14 @@ from playwright.async_api import async_playwright
 from run import setup, URL
 
 SHOT = pathlib.Path(__file__).resolve().parent
-KEYS = ['outfit', 'checkin', 'reminders', 'training']
 
 
-async def state(pg):
-    # Ohne Wochen- und Monatsrückblick (2.8, 2.18), die an bestimmten Tagen dazukommen
-    return await pg.evaluate("[...document.querySelectorAll('[data-fold]')].filter(f => !f.dataset.fold.startsWith('review')).map(f => [f.dataset.fold, f.querySelector('.fold-head').getAttribute('aria-expanded'), !f.querySelector('.fold-body').hidden, f.querySelector('.fold-sum').textContent])")
+async def folds(pg):
+    return await pg.evaluate("[...document.querySelectorAll('[data-fold]')].map(f => ({ k: f.dataset.fold, open: f.querySelector('.fold-head').getAttribute('aria-expanded') === 'true', shown: !f.querySelector('.fold-body').hidden, len: f.querySelector('.fold-body').textContent.trim().length, state: (f.querySelector('.fold-state') || {}).textContent || '' }))")
+
+
+async def row(pg, k):
+    return next(r for r in await folds(pg) if r['k'] == k)
 
 
 async def toggle(pg, k):
@@ -22,95 +24,75 @@ async def toggle(pg, k):
     await pg.wait_for_timeout(150)
 
 
+async def go(pg, h):
+    await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(350)
+
+
 async def main():
     async with async_playwright() as p:
-        # 1. Handy: alles zu, Zusammenfassungen sichtbar, Eiweiß in der Training-Kachel (2.7)
+        # 1. Handy, alle Seiten: jede Klappzeile startet zu, ihr Inhalt ist noch gar nicht gebaut
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
-        await pg.goto(URL); await pg.wait_for_selector('.fold-head')
-        st = await state(pg)
-        assert [s[0] for s in st] == KEYS, st
-        assert all(s[1] == 'false' and not s[2] for s in st), st
-        assert all(s[3].strip() for s in st), 'jede Kachel hat eine Zusammenfassung'
-        assert re.search(r'^(Smart Casual|Termin|Freizeit|Abend|Getragen): ', st[0][3]), st[0][3]
-        assert await pg.locator('[data-fold="outfit"] .fold-sw i').count() >= 3, 'Farbpunkte der Teile'
-        assert await pg.locator('.fig-stage').count() == 0, 'Figur wird erst beim Aufklappen gebaut'
-        assert await pg.locator('[data-fold="training"] .fold-sum .fs-line').count() == 2, 'zweite Zeile: Eiweiß'
-        assert 'Eiweiß' in await pg.inner_text('[data-fold="training"] .fold-sum')
-        assert await pg.evaluate('document.documentElement.scrollWidth') <= 390, 'nichts ragt seitlich heraus'
-        await pg.screenshot(path=str(SHOT / 'k_handy_zu.png'), full_page=True)
-        print('zu:', [(s[0], s[3]) for s in st])
-
-        # 2. Check-in aufklappen, Schlaf antippen: sofort gespeichert und sichtbar
-        await toggle(pg, 'checkin')
-        assert (await state(pg))[1][1] == 'true'
-        assert await pg.evaluate("document.activeElement.dataset.k") == 'checkin', 'Fokus bleibt auf dem Kopf'
-        assert 'speichert sich sofort' in await pg.inner_text('[data-fold="checkin"] .autosave')
-        await pg.click('[data-fold="checkin"] button[data-a="hc.set"][data-k="sleepH"][data-v="7"]')
-        await pg.wait_for_timeout(150)
-        badge = pg.locator('[data-fold="checkin"] .fold-head .saved')
-        assert re.match(r'Gespeichert \d\d:\d\d$', (await badge.inner_text()).strip()), await badge.inner_text()
-        assert 'just' in (await badge.get_attribute('class')), 'leuchtet nach der Änderung kurz auf'
+        await pg.goto(URL); await pg.wait_for_selector('.day-list')
+        assert await pg.locator('[data-fold]').count() == 0, 'Heute kommt ohne Kacheln aus'
+        seen = 0
+        for h in ('gesundheit', 'gesundheit/verlauf', 'gesundheit/muster', 'gesundheit/aerzte', 'gesundheit/medikamente', 'gesundheit/bericht', 'pflege', 'outfit', 'training/zuhause', 'training/ernaehrung', 'training/trainer', 'training/fortschritt', 'einstellungen'):
+            await go(pg, '#/' + h); st = await folds(pg); seen += len(st)
+            assert all(not r['open'] and not r['shown'] and not r['len'] for r in st), (h, st)
+            assert await pg.evaluate('document.documentElement.scrollWidth') <= 390, h + ' ragt seitlich heraus'
+        assert seen >= 40, seen
+        # 2. Check-in: Schlaf aufklappen und antippen, sofort gespeichert, der Stand steht in der Zeile
+        await go(pg, '#/gesundheit'); await toggle(pg, 'hc-sleep')
+        r = await row(pg, 'hc-sleep'); assert r['open'] and r['shown'] and r['len'], r
+        assert await pg.evaluate("document.activeElement.dataset.k") == 'hc-sleep', 'Fokus bleibt auf dem Kopf'
+        await pg.click('[data-fold="hc-sleep"] button[data-a="hc.set"][data-k="sleepH"][data-v="7"]'); await pg.wait_for_timeout(150)
         stored = await pg.evaluate("JSON.parse(localStorage.getItem('haltung.v1')).health.days[window.HaltungDebug.E.today()].sleepH")
-        assert stored == 7, stored
-        await pg.click('[data-fold="checkin"] button[data-a="hc.sym"] >> nth=1'); await pg.wait_for_timeout(150)
+        assert stored == 7 and (await row(pg, 'hc-sleep'))['state'] == '7 h', stored
+        await pg.click('#view button[data-a="hc.sym"] >> nth=1'); await pg.wait_for_timeout(150)
         await pg.screenshot(path=str(SHOT / 'k_handy_checkin.png'), full_page=True)
-
-        # 3. Neu laden: Daten und offene Kachel bleiben (Sitzung), Aufleuchten nicht
-        await pg.reload(); await pg.wait_for_selector('.fold-head')
-        assert (await state(pg))[1][1] == 'true', 'aufgeklappt bleibt in der Sitzung'
-        assert await pg.get_attribute('[data-fold="checkin"] button[data-k="sleepH"][data-v="7"]', 'aria-pressed') == 'true'
-        assert 'just' not in (await pg.get_attribute('[data-fold="checkin"] .saved', 'class'))
-        await toggle(pg, 'checkin')
-        st = await state(pg)
-        assert st[1][1] == 'false' and st[1][3].startswith('Schlaf 7 h, '), st[1]
-        assert await pg.locator('[data-fold="checkin"] .saved').count() == 1, 'Gespeichert auch zugeklappt'
-        print('Check-in zu:', st[1][3])
-
-        # 4. Die anderen Kacheln auf und zu
-        for k, sel in (('outfit', '[data-fold="outfit"] .board-occ'), ('reminders', '#fold-reminders'), ('training', '[data-fold="training"] .goal-row')):
-            await toggle(pg, k)
-            assert await pg.locator(sel).first.is_visible(), k
-        assert await pg.locator('.fig-stage, .lay-split').count() >= 1, 'Outfit offen mit Figur oder Teilen'
-        assert await pg.evaluate('document.documentElement.scrollWidth') <= 390, 'auch offen nichts seitlich heraus'
-        await pg.screenshot(path=str(SHOT / 'k_handy_offen.png'), full_page=True)
-        for k in ('outfit', 'reminders', 'training'):
-            await toggle(pg, k)
-        assert all(s[1] == 'false' for s in await state(pg))
-        await b.close()
-        assert not errs, errs
+        # 3. Neu laden: Daten und offene Zeile bleiben (Sitzung), zuklappen räumt den Inhalt weg
+        await pg.reload(); await pg.wait_for_selector('[data-fold="hc-sleep"]')
+        assert (await row(pg, 'hc-sleep'))['open'], 'aufgeklappt bleibt in der Sitzung'
+        assert await pg.get_attribute('[data-fold="hc-sleep"] button[data-k="sleepH"][data-v="7"]', 'aria-pressed') == 'true'
+        assert [r['k'] for r in await folds(pg) if r['open']] == ['hc-sleep'], 'nur die eine'
+        await toggle(pg, 'hc-sleep'); r = await row(pg, 'hc-sleep')
+        assert not r['open'] and not r['len'] and r['state'] == '7 h', r
+        # 4. Dieselbe Eingabe auf Heute: Zeile „Alles gut?“ ist mit Beschwerden erledigt, „Ansehen“ zeigt sie
+        await go(pg, '#/heute')
+        assert await pg.locator('[data-row="checkin"]').count() == 0, 'Check-in ist erledigt'
+        await pg.click('[data-row="done"] .day-act'); await pg.wait_for_timeout(150)
+        assert 'leicht' in await pg.inner_text('.day-done'), await pg.inner_text('.day-done')
+        await b.close(); assert not errs, errs
+        print('Klappzeilen: zu, auf, gemerkt, wieder zu')
 
         # 5. Neue Sitzung: wieder alles zu; PC hell und dunkel
         for dark in (False, True):
             b, ctx, pg, errs = await setup(p, 1440, 900, dark=dark, unfold=False)
-            await pg.goto(URL); await pg.wait_for_selector('.fold-head')
-            assert all(s[1] == 'false' for s in await state(pg)), 'neue Sitzung startet zu'
-            await pg.screenshot(path=str(SHOT / f'k_pc_zu{"_dunkel" if dark else ""}.png'))
-            await toggle(pg, 'outfit'); await toggle(pg, 'checkin')
+            await pg.goto(URL + '#/gesundheit'); await pg.wait_for_selector('[data-fold]')
+            assert not any(r['open'] for r in await folds(pg)), 'neue Sitzung startet zu'
+            await toggle(pg, 'hc-map'); await toggle(pg, 'hc-vals')
             await pg.screenshot(path=str(SHOT / f'k_pc_offen{"_dunkel" if dark else ""}.png'))
-            await b.close()
-            assert not errs, errs
+            await b.close(); assert not errs, errs
         print('PC hell und dunkel ok')
 
-        # 6. Morgens: „Gestern insgesamt“ zählt als gespeichert und bleibt mit Wert sichtbar
+        # 6. Morgens: nach „Alles gut?“ fragt Heute nach dem Befinden von gestern; der Wert landet beim gestrigen Tag
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
         now = datetime.datetime.now()
         await pg.clock.set_fixed_time(now.replace(hour=8, minute=30, second=0, microsecond=0))
-        await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+        await pg.goto(URL); await pg.wait_for_selector('.day-list')
         await pg.evaluate("(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E; delete S.health.days[E.today()]; const y = S.health.days[E.addDays(E.today(), -1)]; if (y) { y.mood = null; y.t = 0; } window.HaltungDebug.render(); })()")
-        await toggle(pg, 'checkin')
-        row = pg.locator('[data-fold="checkin"] .hrow', has_text='Gestern insgesamt')
-        assert await row.count() == 1
-        await row.locator('button[data-v="4"]').click(); await pg.wait_for_timeout(150)
-        assert await row.locator('button[data-v="4"]').get_attribute('aria-pressed') == 'true', 'Wert bleibt sichtbar'
-        assert await pg.locator('[data-fold="checkin"] .fold-head .saved').count() == 1
-        await toggle(pg, 'checkin')
-        assert (await state(pg))[1][3] == 'Gestern eingetragen, heute noch offen', await state(pg)
-        await b.close()
-        assert not errs, errs
+        await pg.click('[data-a="day.good"]'); await pg.wait_for_timeout(150)
+        assert 'Befinden gestern' in await pg.inner_text('[data-row="mood"]')
+        await pg.click('[data-a="day.mood"][data-v="4"]'); await pg.wait_for_timeout(150)
+        got = await pg.evaluate("(() => { const S = JSON.parse(localStorage.getItem('haltung.v1')), E = window.HaltungDebug.E, D = S.health.days; return [D[E.addDays(E.today(), -1)].mood, D[E.today()].mood == null, D[E.today()].none]; })()")
+        assert got == [4, True, True] and await pg.locator('[data-row="mood"], [data-row="checkin"]').count() == 0, got
+        await b.close(); assert not errs, errs
+        print('Morgens: Befinden gestern', got)
 
         # 7. Gym-Plan: Gerät und Startgewicht selbst eintragen (K8)
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
         await pg.goto(URL + '#/training'); await pg.wait_for_selector('.plan-card')
+        assert await pg.locator('.ex-list').count() == 0, 'Übungen mit Zahlen erst auf Wunsch'
+        await pg.click('.plan-card button.plan-ex'); await pg.wait_for_selector('.plan-card .ex-list')
         est = await pg.evaluate("Object.values(window.HaltungDebug.state.training.exercises).filter(e => e.estimate && e.type !== 'time').map(e => e.id)")
         ids = await pg.evaluate("[...document.querySelectorAll('.plan-card [data-a=\"ex.edit\"]')].map(b => b.dataset.id)")
         exid = next(i for i in ids if i in est)

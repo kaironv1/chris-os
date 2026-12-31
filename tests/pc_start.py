@@ -25,7 +25,7 @@ async def main():
         assert await pg.locator('#dlg[open]').count() == 0, 'ohne Sperre kein Angebot'
         await pg.evaluate("location.hash='#/einstellungen'"); await pg.wait_for_timeout(300)
         txt = await pg.inner_text('#view')
-        assert 'Sperre und Updates' not in txt and 'in diesem Browser' in txt and 'Danach kannst du ein Backup einspielen' in txt
+        assert await pg.locator('[data-fold="set-lock"]').count() == 0 and 'lokal in deinem Browser' in txt and 'Danach kannst du ein Backup einspielen' in txt
         print('Backup eingespielt, Einstellungen ohne Sperre ok')
         await pg.reload(); await pg.wait_for_selector('.shell')
         assert await pg.evaluate('window.HaltungDebug.state.wardrobe.items.length') == n

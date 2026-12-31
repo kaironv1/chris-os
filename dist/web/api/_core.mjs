@@ -6,7 +6,7 @@ import { createHash, createPrivateKey, sign } from 'node:crypto';
 
 export const NS = 'push', TOPIC = 'push';
 export const LEAD = 15;        // minutes: Vercel starts a run up to 15 minutes late on the free plan, so it is asked for early
-export const MAX_TIMES = 8, MAX_DEVICES = 4;
+export const MAX_TIMES = 16, MAX_DEVICES = 4;
 export const KEEP_DAYS = 120;  // an app that was not opened for this long stops ringing (it renews itself every 30 days)
 const NEAR = 45000;            // wake up shortly before the time, then wait inside the function for the exact minute
 const SUBJECT = 'https://chris-os-phi.vercel.app';

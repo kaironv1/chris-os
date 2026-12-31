@@ -42,9 +42,9 @@ async def rows(pg):
 
 
 async def open_review(pg):
-    await pg.wait_for_selector('[data-fold="review"]')
-    if await pg.get_attribute('button.fold-head[data-k="review"]', 'aria-expanded') == 'false':
-        await pg.click('button.fold-head[data-k="review"]'); await pg.wait_for_timeout(150)
+    await pg.wait_for_selector('[data-row="review"]')
+    if not await pg.locator('[data-row="review"] .rv-list').count():
+        await pg.click('[data-row="review"] .day-act'); await pg.wait_for_timeout(150)
 
 
 async def main():
@@ -52,37 +52,34 @@ async def main():
         for w, h, mobile, dark in ((390, 844, True, False), (1440, 900, False, True)):
             b, ctx, pg, errs = await setup(p, w, h, mobile=mobile, dark=dark, unfold=False)
             await pg.clock.set_fixed_time(AT)
-            await pg.goto(URL); await pg.wait_for_selector('.fold-head')
-            # 1. Laufendes Experiment: Zusammenfassung, Zeile, Link
+            await pg.goto(URL); await pg.wait_for_selector('.day-list')
+            # 1. Laufendes Experiment: Zeile, Link
             await pg.evaluate(SYN + "('laeuft')")
-            await pg.reload(); await pg.wait_for_selector('.fold-head')
-            sm = await pg.inner_text('[data-fold="review"] .fold-sum')
-            assert sm.endswith(', Experiment an 4 von 5 Tagen'), sm
+            await pg.reload(); await pg.wait_for_selector('.day-list')
             await open_review(pg)
             R = dict(await rows(pg))
             assert list(R) == ['Schlaf', 'Beschwerden', 'Training', 'Eiweiß', 'Outfit', 'Experiment'], list(R)
             assert R['Experiment'] == 'Kein Kaffee nach 14 Uhr: an 4 von 5 Tagen eingehalten; Schlafqualität bisher 4 statt 3, Schlaf 7,5 h statt 6,8 h.', R['Experiment']
-            assert await pg.locator('#fold-review a.rv-exp').count() == 1
+            assert await pg.locator('[data-row="review"] a.rv-exp').count() == 1
             assert await pg.evaluate('document.documentElement.scrollWidth') <= w, 'Rückblick ragt nicht heraus'
             await pg.screenshot(path=str(SHOT / f"v210_review_{'handy' if mobile else 'pc'}.png"), full_page=True)
-            await pg.click('#fold-review a.rv-exp'); await pg.wait_for_timeout(300)
+            await pg.click('[data-row="review"] a.rv-exp'); await pg.wait_for_timeout(300)
             assert await pg.evaluate('location.hash') == '#/gesundheit/experimente'
             assert await pg.locator('.exp-card, .exp-run, .exp-strip').count() >= 1 or 'Kein Kaffee nach 14 Uhr' in await pg.inner_text('#view')
             # 2. Am Sonntag beendet: Ergebnis in Worten, zu wenige Einträge davor für den Vergleich
             await pg.evaluate("location.hash = '#/heute'")
             await pg.evaluate(SYN + "('fertig')")
-            await pg.reload(); await pg.wait_for_selector('.fold-head')
+            await pg.reload(); await pg.wait_for_selector('.day-list')
             await open_review(pg)
             R = dict(await rows(pg))
             assert R['Experiment'] == 'Jeden Tag 2 Liter trinken ist abgeschlossen: an 6 von 7 Tagen eingehalten. Kein klarer Unterschied: Energie.', R['Experiment']
-            assert (await pg.inner_text('[data-fold="review"] .fold-sum')).endswith(', Experiment an 6 von 7 Tagen')
             # 3. Ohne Experiment keine Zeile und kein Link
             await pg.evaluate(SYN + "('keins')")
-            await pg.reload(); await pg.wait_for_selector('.fold-head')
+            await pg.reload(); await pg.wait_for_selector('.day-list')
             await open_review(pg)
             assert [r[0] for r in await rows(pg)] == ['Schlaf', 'Beschwerden', 'Training', 'Eiweiß', 'Outfit']
-            assert 'Experiment' not in await pg.inner_text('[data-fold="review"] .fold-sum')
-            assert await pg.locator('#fold-review a.rv-exp').count() == 0
+            assert 'Experiment' not in await pg.inner_text('[data-row="review"]')
+            assert await pg.locator('[data-row="review"] a.rv-exp').count() == 0
             await b.close()
             assert not errs, errs
             print(f"Experiment im Wochenrückblick {'am Handy' if mobile else 'am PC dunkel'} ok")

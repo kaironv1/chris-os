@@ -15,7 +15,7 @@
   // ---------- Input with live recognition ----------
   function previewHtml(text, full) {
     const q = String(text || '').trim();
-    if (!q) return full ? '<p class="small muted">Mehrere Sachen mit Komma oder „und“ trennen. Mengen gehen auch: „250 g Skyr“, „2 Scheiben Brot“, „großer Salat mit Hähnchen“.</p>' : '';
+    if (!q) return '';
     const r = FD.parse(q, nctx());
     if (!r.items.length && !r.unknown.length) return '<p class="small muted">Nichts zum Eintragen erkannt.</p>';
     const sum = FD.totals(r.items);
@@ -54,20 +54,6 @@
       ${q.length ? `<div class="nf-quick" role="group" aria-label="Schnell eintragen">${q.map((x, i) => `<button class="chip" data-a="nf.quick" data-v="${i}" data-d="${d}">${ic('plus')}${esc(x.label)}</button>`).join('')}</div>` : ''}
     </div>`;
   }
-  // Inside the Training tile on Heute (Chris asked for Eiweiß there)
-  function proteinBlock(d) {
-    const g = protTotal(d), goal = S.settings.proteinGoal || 0, t = FD.totals(nlog(d));
-    const pct = goal ? Math.min(100, Math.round(g / goal * 100)) : 0;
-    return `<div class="pblock"><h3 class="mini-h">${ic('food')}Eiweiß heute</h3>
-      <div class="prot-head"><span class="prot-val">${g} g</span><span class="small ink2">${goal ? (g >= goal ? 'Ziel von ' + goal + ' g erreicht' : 'noch ' + (goal - g) + ' g bis ' + goal + ' g') : ''}${t.n && t.kcal ? ', ' + kcalText(t) : ''}</span></div>
-      <div class="meter" style="margin:6px 0 12px" role="meter" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${g}" aria-label="Eiweiß heute"><i style="width:${pct}%"></i></div>
-      ${foodBox(d, 'heute')}
-      <a class="link-btn small" href="#/training/ernaehrung" style="display:inline-block;margin-top:8px">Ernährungsprotokoll mit Kalorien und Nährstoffen</a></div>`;
-  }
-  const proteinSum = d => {
-    const g = protTotal(d), goal = S.settings.proteinGoal || 0, pct = goal ? Math.min(100, Math.round(g / goal * 100)) : 0;
-    return `Eiweiß ${g} von ${goal} g <i class="fs-meter" aria-hidden="true"><b style="width:${pct}%"></b></i>`;
-  };
 
   // ---------- Adding ----------
   function addEntries(d, items, slot, msg) {
@@ -92,6 +78,7 @@
     const r = FD.parse(text, nctx());
     if (!r.items.length) { toast(r.unknown.length ? 'Nicht erkannt: ' + r.unknown.join(', ') + '. Leg es als eigenes Lebensmittel an.' : 'Bitte eintragen, was du gegessen hast.'); return; }
     ui.nText = r.unknown.join(', ');
+    if (!page && !r.unknown.length) foldSet('food', false); // Heute: entered, the row closes again
     addEntries(d, r.items, r.slot || (page ? ui.nSlot : null));
     if (r.unknown.length) setTimeout(() => toast('Eingetragen. Nicht erkannt: ' + r.unknown.join(', ') + '. Anlegen oder anders schreiben?'), 50);
   }
@@ -112,8 +99,7 @@
     const extra = Math.round(S.training.protein[d] || 0);
     const eK = t.kcal || 1, share = v => Math.round(v / eK * 100);
     const slots = FD.SLOTS.map(([k, l]) => ({ k, l, p: Math.round(t.slot[k]) })), maxS = Math.max(40, ...slots.map(s => s.p));
-    return `<div class="panel"><div class="sec-head"><h2 class="sec-title">Tagesbilanz</h2><span class="sec-meta">${d === E.today() ? 'heute' : E.fmtLong(d)}</span></div>
-      <div class="bal"><div>${ring(g, goal)}</div><div class="bal-k">
+    return `<div class="bal-box"><div class="bal"><div>${ring(g, goal)}</div><div class="bal-k">
         <div class="bal-big">${t.n ? kcalText(t) : '0 kcal'}</div><p class="small ink2">${kg ? (t.kcal >= kg ? 'Kalorien-Ziel erreicht' : 'noch ' + n0(kg - t.kcal, 0) + ' kcal bis ' + n0(kg, 0)) : 'Kalorien-Ziel optional in den Einstellungen'}</p>
         ${extra ? `<p class="small muted">Davon ${extra > 0 ? extra + ' g Eiweiß' : extra + ' g Korrektur'} ohne Lebensmittel eingetragen.</p>` : ''}</div></div>
       ${t.n ? `<div style="margin-top:14px">
@@ -122,16 +108,14 @@
         ${macroRow('Ballaststoffe', t.fib, 30, n0(t.fib) + ' von 30 g')}
         ${macroRow('Obst und Gemüse', t.fvPortions, 5, n0(t.fvPortions) + ' von 5')}
         ${t.water ? macroRow('Wasser und Tee', t.water / 1000, 2, n0(t.water / 1000) + ' l') : ''}</div>
-        <p class="small muted" style="margin-top:4px">Prozent: Anteil an den Kalorien. Obst und Gemüse in Portionen, etwa eine Handvoll.</p>
         <h3 class="mini-h">Eiweiß über den Tag</h3><div class="slotbars">${slots.map(s => `<div class="sb"><span class="sb-l">${s.l}</span><span class="sb-t"><i class="sl-${s.k}" style="width:${Math.round(s.p / maxS * 100)}%"></i></span><span class="num small">${s.p} g</span></div>`).join('')}</div>
-        <p class="small muted" style="margin-top:8px">Für den Muskelaufbau hilft es, Eiweiß auf drei bis vier Mahlzeiten zu verteilen, je etwa 20 bis 40 g. Orientierung bei Ballaststoffen und Obst und Gemüse: Empfehlung der Deutschen Gesellschaft für Ernährung.</p>`
-        : '<p class="small ink2" style="margin-top:12px">Noch nichts eingetragen. Schreib einfach, was du gegessen hast; die App erkennt Lebensmittel, Mengen und Nährwerte.</p>'}</div>`;
+        <p class="small muted" style="margin-top:8px">Drei bis vier Mahlzeiten mit je 20 bis 40 g Eiweiß helfen dem Muskelaufbau. Ballaststoffe, Obst und Gemüse: Empfehlung der Deutschen Gesellschaft für Ernährung.</p>`
+        : ''}</div>`;
   }
   function mealList(d) {
     const L = nlog(d);
     if (!L.length) return '';
-    return `<div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:6px">${d === E.today() ? 'Heute gegessen' : 'Gegessen am ' + E.fmtShort(d)}</h2>
-      ${FD.SLOTS.map(([k, l]) => {
+    return `<div class="meals">${FD.SLOTS.map(([k, l]) => {
         const es = L.filter(e => e.slot === k); if (!es.length) return '';
         const t = FD.totals(es);
         return `<div class="meal"><div class="meal-h"><span class="sw sl-${k}" aria-hidden="true"></span><h3>${l}</h3><span class="small ink2 num">${gText(t.p)} Eiweiß, ${kcalText(t)}</span><span class="grow"></span><button class="btn sm ghost" data-a="nf.mealSave" data-d="${d}" data-k="${k}">Merken</button></div>
@@ -146,8 +130,8 @@
       if (L.length) kc.push({ label: lbl, short, v: tt.kcal });
     }
     const series = FD.SLOTS.map(([k, l]) => ({ key: k, color: `var(--sl-${k})`, name: l })).concat(bars.some(b => b.extra) ? [{ key: 'extra', color: 'var(--sl-extra)', name: 'ohne Lebensmittel' }] : []);
-    return `<div class="panel"><h2 class="sec-title" style="margin-bottom:10px">Eiweiß, letzte 14 Tage</h2>${barChart('nprot', bars, { label: 'Eiweiß pro Tag nach Mahlzeit', goal: S.settings.proteinGoal, unit: ' g', series, xcol: 'Tag' })}</div>
-      ${kc.length >= 2 ? `<div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:10px">Kalorien an Tagen mit Einträgen</h2>${barChart('nkcal', kc, { label: 'Kalorien pro Tag', goal: S.settings.kcalGoal || 0, unit: ' kcal', name: 'Kalorien', xcol: 'Tag' })}</div>` : ''}`;
+    return `<h3 class="mini-h">Eiweiß</h3>${barChart('nprot', bars, { label: 'Eiweiß pro Tag nach Mahlzeit', goal: S.settings.proteinGoal, unit: ' g', series, xcol: 'Tag' })}
+      ${kc.length >= 2 ? `<h3 class="mini-h">Kalorien an Tagen mit Einträgen</h3>${barChart('nkcal', kc, { label: 'Kalorien pro Tag', goal: S.settings.kcalGoal || 0, unit: ' kcal', name: 'Kalorien', xcol: 'Tag' })}` : ''}`;
   }
   function avgTiles() {
     const t = E.today(), days = [];
@@ -155,38 +139,32 @@
     if (days.length < 2) return '';
     const T0 = days.map(d => FD.totals(nlog(d))), avg = k => T0.reduce((s, x) => s + x[k], 0) / days.length;
     const goal = S.settings.proteinGoal || 0, hit = days.filter(d => goal && protTotal(d) >= goal).length;
-    return `<div class="stats stats2" style="margin-top:16px">
+    return `<h3 class="mini-h">Im Schnitt, letzte 7 Tage</h3><div class="stats stats2">
       <div class="stat"><div class="stat-val">${Math.round(days.reduce((s, d) => s + protTotal(d), 0) / days.length)} g</div><div class="stat-label">Eiweiß im Schnitt, Ziel an ${hit} von ${days.length} Tagen erreicht</div></div>
       <div class="stat"><div class="stat-val">${n0(avg('kcal'), 0)}</div><div class="stat-label">kcal im Schnitt${T0.some(x => x.inc) ? ', manche Tage unvollständig' : ''}</div></div>
       <div class="stat"><div class="stat-val">${n0(avg('fib'), 0)} g</div><div class="stat-label">Ballaststoffe im Schnitt, Orientierung 30 g</div></div>
       <div class="stat"><div class="stat-val">${n0(Math.round(avg('fvPortions') * 2) / 2)}</div><div class="stat-label">Portionen Obst und Gemüse, Orientierung 5</div></div></div>
-      <p class="small muted" style="margin-top:6px">Letzte 7 Tage, gezählt werden nur Tage mit Einträgen (${days.length}).</p>`;
+      <p class="small muted">Gezählt werden nur Tage mit Einträgen (${days.length}).</p>`;
   }
-  function ownLists() {
-    const F0 = S.nutrition.foods, M0 = S.nutrition.meals;
-    return `<div class="two-col" style="margin-top:22px">
-      <div class="panel"><div class="sec-head"><h2 class="sec-title">Meine Lebensmittel</h2><button class="btn sm quiet" data-a="nf.newFood">${ic('plus')}Anlegen</button></div>
-        ${F0.length ? `<ul class="checklist">${F0.map(f => `<li><div class="check-body"><div class="check-name">${esc(f.name)}</div><div class="check-meta">${n0(f.dp, 0)} g je Portion: ${n0(f.p * f.dp / 100)} g Eiweiß, ${n0(f.kcal * f.dp / 100, 0)} kcal${f.alias ? '. Auch: ' + esc(f.alias) : ''}</div></div><button class="btn sm ghost" data-a="nf.editFood" data-id="${f.id}">Bearbeiten</button></li>`).join('')}</ul>`
-          : '<p class="small ink2">Für alles, was die App nicht kennt oder genauer sein soll, etwa dein Proteinpulver oder ein Lieblingsgericht. Die Werte stehen auf der Packung; danach erkennt die App es beim Eintippen.</p>'}</div>
-      <div class="panel"><h2 class="sec-title" style="margin-bottom:6px">Meine Mahlzeiten</h2>
-        ${M0.length ? `<ul class="checklist">${M0.map(m => `<li><div class="check-body"><div class="check-name">${esc(m.name)}</div><div class="check-meta">${esc(m.items.map(i => i.name).join(', '))}: ${gText(m.items.reduce((s, i) => s + (i.p || 0), 0))} Eiweiß</div></div><button class="icon-btn" data-a="nf.mealDel" data-id="${m.id}" aria-label="${esc(m.name)} löschen">${ic('trash')}</button></li>`).join('')}</ul>`
-          : '<p class="small ink2">Isst du etwas öfter gleich, etwa dein Frühstück? Tippe in der Liste bei der Mahlzeit auf „Merken“. Dann trägst du alles mit einem Tipp ein oder schreibst einfach den Namen.</p>'}</div></div>`;
-  }
+  const ownFoods = () => `${S.nutrition.foods.length ? `<ul class="checklist">${S.nutrition.foods.map(f => `<li><div class="check-body"><div class="check-name">${esc(f.name)}</div><div class="check-meta">${n0(f.dp, 0)} g je Portion: ${n0(f.p * f.dp / 100)} g Eiweiß, ${n0(f.kcal * f.dp / 100, 0)} kcal${f.alias ? '. Auch: ' + esc(f.alias) : ''}</div></div><button class="btn sm quiet" data-a="nf.editFood" data-id="${f.id}">Bearbeiten</button></li>`).join('')}</ul>`
+    : '<p class="small muted">Für alles, was die App nicht kennt, etwa dein Proteinpulver. Die Werte stehen auf der Packung.</p>'}<button class="btn sm quiet" data-a="nf.newFood">${ic('plus')}Anlegen</button>`;
+  const ownMeals = () => S.nutrition.meals.length ? `<ul class="checklist">${S.nutrition.meals.map(m => `<li><div class="check-body"><div class="check-name">${esc(m.name)}</div><div class="check-meta">${esc(m.items.map(i => i.name).join(', '))}: ${gText(m.items.reduce((s, i) => s + (i.p || 0), 0))} Eiweiß</div></div><button class="icon-btn" data-a="nf.mealDel" data-id="${m.id}" aria-label="${esc(m.name)} löschen">${ic('trash')}</button></li>`).join('')}</ul>`
+    : '<p class="small muted">Isst du etwas öfter gleich? Tipp bei der Mahlzeit auf „Merken“, dann trägst du sie mit einem Tipp ein.</p>';
   function viewNutrition() {
-    const t = E.today(), d = ui.nDate || t;
-    const auto = FD.slotAt(nowHM()), sl = ui.nSlot || (d === t ? auto : 'abend');
+    const t = E.today(), d = ui.nDate || t, auto = FD.slotAt(nowHM()), sl = ui.nSlot || (d === t ? auto : 'abend');
     const days = [[E.addDays(t, -2), E.WD_LONG[E.weekday(E.addDays(t, -2))]], [E.addDays(t, -1), 'Gestern'], [t, 'Heute']];
-    return `<div class="row wrap" style="gap:10px;margin-bottom:16px">${seg('Tag', days, d, { a: 'nf.date' })}<span class="grow"></span><button class="btn sm ghost" data-a="nf.csv">${ic('download')}Als Tabelle speichern</button></div>
-      <div class="two-col"><div>
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:10px">Was hast du gegessen?</h2>
-          ${foodBox(d, 'page')}
-          <div class="hrow" style="margin-top:8px"><span class="hlbl">Mahlzeit</span>${seg('Mahlzeit', FD.SLOTS.map(s => [s[0], s[1]]), sl, { a: 'nf.slot' })}</div>
-          <details class="how"><summary>Nur Eiweiß schätzen</summary><p class="how-text">Wenn du nicht weißt, was drin war, etwa im Restaurant.</p>
-            <div class="row wrap" style="margin-top:8px">${[10, 20, 30].map(x => `<button class="btn sm quiet" data-a="protein.add" data-v="${x}" data-d="${d}">+${x} g</button>`).join('')}<button class="btn sm ghost" data-a="protein.edit" data-d="${d}">Tagessumme korrigieren</button></div></details></div>
-        ${mealList(d)}
-      </div><div>${dayBalance(d)}${avgTiles()}<div style="margin-top:16px">${weekCharts()}</div></div></div>
-      ${ownLists()}
-      <p class="small muted" style="margin-top:16px">Die Nährwerte sind Durchschnittswerte aus Nährwerttabellen (${FD.count} Lebensmittel und Gerichte, offline in der App). Für Verpacktes stehen die genauen Werte auf der Packung; leg es dann als eigenes Lebensmittel an. Was du isst, bleibt auf diesem Gerät.</p>`;
+    const T = FD.totals(nlog(d)), g = protTotal(d), goal = S.settings.proteinGoal || 0, rest = !goal ? '' : g >= goal ? ', Ziel geschafft' : ', noch ' + (goal - g) + ' g';
+    return `<section class="hero nf-hero">${foodBox(d, 'page')}
+        ${g || T.n ? `<p class="page-sub nf-now"><span class="num">${g} g</span> Eiweiß${rest}${T.n && T.kcal ? ', ' + kcalText(T) : ''}</p>` : ''}${seg('Tag', days, d, { a: 'nf.date' })}</section>
+      ${mealList(d)}
+      <div class="rows">${more('nf-slot', 'Eintragen als', FD.SLOT_NAME[sl], () => seg('Mahlzeit', FD.SLOTS.map(s => [s[0], s[1]]), sl, { a: 'nf.slot' }))}
+        ${more('nf-bal', 'Tagesbilanz', T.n ? kcalText(T) : '', () => dayBalance(d))}
+        ${more('nf-week', 'Letzte 14 Tage', '', () => weekCharts() + avgTiles())}
+        ${more('nf-foods', 'Meine Lebensmittel', S.nutrition.foods.length ? String(S.nutrition.foods.length) : '', ownFoods)}
+        ${more('nf-meals', 'Meine Mahlzeiten', S.nutrition.meals.length ? String(S.nutrition.meals.length) : '', ownMeals)}
+        ${more('nf-prot', 'Nur Eiweiß eintragen', '', () => `<div class="row wrap">${[10, 20, 30].map(x => `<button class="btn sm quiet" data-a="protein.add" data-v="${x}" data-d="${d}">+${x} g</button>`).join('')}<button class="btn sm quiet" data-a="protein.edit" data-d="${d}">Tagessumme korrigieren</button></div>`)}
+        <button class="fold-head row-btn" data-a="nf.csv"><span class="fold-main"><span class="fold-title">Als Tabelle speichern</span></span></button></div>
+      <p class="small muted page-foot">Durchschnittswerte für ${FD.count} Lebensmittel und Gerichte. Was du isst, bleibt auf diesem Gerät.</p>`;
   }
 
   // ---------- Dialogs ----------

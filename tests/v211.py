@@ -63,11 +63,11 @@ async def main():
             b, ctx, pg, errs = await setup(p, w, h, mobile=mobile, dark=dark)
             await trip_routes(ctx)
             await pg.clock.set_fixed_time(AT)
-            await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+            await pg.goto(URL); await pg.wait_for_selector('.day-list')
             # Ein Medikament im Zeitraum und eine Hose in der Wäsche (zählt für die Reise trotzdem)
             await pg.evaluate("""(() => { const S = window.HaltungDebug.state; S.health.meds = [{ id: 'm1', name: 'Beispielmittel', dose: '1 Tablette', times: ['08:00', '20:00'], start: '%s', end: null, note: '', by: '' }];
               S.trips = []; localStorage.setItem('haltung.v1', JSON.stringify(S)); })()""" % D(-3))
-            await pg.reload(); await pg.wait_for_selector('.fold-head')
+            await pg.reload(); await pg.wait_for_selector('.day-list')
             # 1. Reiter Reisen: leer, Reise planen
             await go(pg, '#/outfit/reisen')
             assert await pg.get_attribute('.tabs a[href="#/outfit/reisen"]', 'aria-current') == 'page'
@@ -81,7 +81,7 @@ async def main():
             await pg.click('#dlg button[data-a="trip.save"]'); await pg.wait_for_selector('.trip-daylist')
             await pg.wait_for_function("document.querySelectorAll('.trip-day .trip-wx svg').length >= 5", timeout=5000)
             assert CALLS and CALLS[-1] == ('vorhersage', D(3), D(7)), CALLS
-            assert await text(pg, '.trip-head .page-title') == 'Städtetrip'
+            assert await text(pg, '.trip-head .plan-name') == 'Städtetrip'
             assert '4 Nächte, Musterstadt (Hessen)' in await text(pg, '.trip-head .page-sub')
             assert await pg.locator('.trip-day').count() == 5
             assert (await text(pg, '.trip-src')).startswith('Vorhersage von Open-Meteo für das Ziel.')
@@ -115,9 +115,9 @@ async def main():
             st = await pg.evaluate(ST)
             assert st['trips'][0]['occ'] == {D(4): 'termin'} and st['trips'][0]['wx']['kind'] == 'vorhersage' and len(st['trips'][0]['wx']['days']) == 5, st['trips'][0]['occ']
             # 3. Heute: Hinweis mit Weg zur Packliste
-            await go(pg, '#/heute'); await pg.wait_for_selector('.trip-note')
-            tn = await text(pg, '.trip-note p'); assert tn == f'Städtetrip in 3 Tagen: 1 von {total} gepackt.', tn
-            await pg.click('.trip-note button[data-a="trip.open"]'); await pg.wait_for_selector('.trip-daylist')
+            await go(pg, '#/heute'); await pg.wait_for_selector('[data-row="trip"]')
+            tn = await text(pg, '[data-row="trip"] .day-name'); assert tn == f'Städtetrip in 3 Tagen1 von {total} gepackt', tn
+            await pg.click('[data-row="trip"] button[data-a="trip.open"]'); await pg.wait_for_selector('.trip-daylist')
             assert await pg.evaluate('location.hash') == '#/outfit/reisen'
             # 4. Zurück zur Liste, zweite Reise in 60 Tagen: Vorjahreswerte, Arbeitsreise mit Laptop
             await pg.click('button[data-a="trip.back"]'); await pg.wait_for_selector('.trip-card')
@@ -133,13 +133,13 @@ async def main():
             except Exception:
                 print('DEBUG', CALLS, await text(pg, '.trip-src'), await pg.evaluate("JSON.stringify(window.HaltungDebug.state.trips.map(t => [t.from, t.to, t.loc, t.wx && t.wx.kind]))")); raise
             assert CALLS[-1][0] == 'vorjahr', CALLS
-            assert await text(pg, '.trip-head .page-title') == 'Musterstadt'
+            assert await text(pg, '.trip-head .plan-name') == 'Musterstadt'
             assert '(Vorjahr)' in await text(pg, '.trip-day .trip-wx')
             assert 'Laptop und Unterlagen' in await pg.inner_text('.trip-group:last-of-type')
             # 5. Bearbeiten (Name), dann löschen
             await pg.click('button[data-a="trip.edit"]'); await pg.wait_for_selector('#trip-form')
             await pg.fill('#trip-form input[name="name"]', 'Messe'); await pg.click('#dlg button[data-a="trip.save"]'); await pg.wait_for_timeout(300)
-            assert await text(pg, '.trip-head .page-title') == 'Messe'
+            assert await text(pg, '.trip-head .plan-name') == 'Messe'
             await pg.click('button[data-a="trip.del"]'); await pg.wait_for_selector('#dlg button[data-a="confirm.ok"]'); await pg.click('#dlg button[data-a="confirm.ok"]'); await pg.wait_for_timeout(300)
             assert await pg.locator('.trip-card').count() == 1
             assert len((await pg.evaluate(ST))['trips']) == 1

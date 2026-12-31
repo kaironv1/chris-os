@@ -39,15 +39,15 @@ def real_errors(errs):
 
 
 async def open_checkin(pg):
-    await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.fold-head')
+    await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.day-list')
     if not await pg.locator('.schips button[data-k="schnupfen_anflug"]').count():
-        await pg.click('[data-fold="checkin"] .fold-head, #fold-checkin .fold-head, .fold-head:has-text("Wie geht")'); await pg.wait_for_timeout(150)
+        await pg.click('[data-a="day.checkin"]'); await pg.wait_for_timeout(150)
     await pg.wait_for_selector('.schips button[data-k="schnupfen_anflug"]')
 
 
 async def main_part(p, dark=False):
     b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True, dark=dark)
-    await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.fold-head')
+    await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.day-list')
     await pg.evaluate(CLEAN); await pg.reload()
     await open_checkin(pg)
     assert await pg.evaluate(LEVEL) == 'ruhig'
@@ -65,14 +65,13 @@ async def main_part(p, dark=False):
     day = await pg.evaluate(TODAY)
     assert day['sym'].get('lippenherpes') == 1, day
     assert await pg.evaluate(LEVEL) == 'ruhig'
-    assert await pg.locator('.warn-mini').count() == 0
-    # Schnupfen im Anflug: Achtung in der Kopfzeile und im Check-in
+    assert await pg.locator('.day-alert').count() == 0
+    # Schnupfen im Anflug: Achtung oben auf Heute, mit dem Weg zu den Mustern
     await pg.click('.schips button[data-k="schnupfen_anflug"]'); await pg.wait_for_timeout(200)
     assert await pg.evaluate(LEVEL) == 'achtung'
-    pill = await pg.get_attribute('.day-pill.wp', 'title')
-    assert pill == 'Frühwarnung: Achtung', pill
-    mini = await pg.inner_text('.warn-mini')
-    assert 'Achtung' in mini and 'Schnupfen im Anflug leicht' in mini and 'Lippenherpes' not in mini, mini
+    t = await pg.inner_text('.day-alert.wp-warn')
+    assert t.startswith('Achtung:') and 'Schnupfen im Anflug leicht' in t and 'Lippenherpes' not in t, t
+    assert await pg.get_attribute('.day-alert a', 'href') == '#/gesundheit/muster'
     await fits(pg, 'Heute mit Achtung')
     await pg.screenshot(path=str(SHOTS / 'heute.png'), full_page=True)
     # Zweimal mehr antippen: stark; noch einmal: wieder aus

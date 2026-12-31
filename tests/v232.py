@@ -7,7 +7,7 @@ stumm. Einheit zusammenstellen, Minuten je Zone, Schwerpunkte, alle Übungen. Hi
 Abend. Web-Build: Der Timer öffnet ohne Fingerabdruck, alles andere sperrt. Hell, dunkel und am Laptop, ohne Konsolenfehler."""
 import asyncio, datetime, json, pathlib, re, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup, URL
+from run import async_playwright, setup, pick_plan, URL
 from serve_web import serve
 from v225 import OVER
 
@@ -73,17 +73,19 @@ async def clock(pg):
     m, s = (await pg.inner_text('[data-pl-time]')).split(':'); return int(m) * 60 + int(s)
 
 
+DEHN = '[data-row="stretch"]'
+
+
 async def abend(p):
-    """Karte auf Heute: wann sie kommt, was sie sagt, Kürzer, Anderes, Heute nicht."""
-    b, pg, errs = await fresh(p, at(21))
-    t = await pg.inner_text('.mob-card')
-    assert 'Vor dem Schlafen: Hüftbeuger und Brust' in t and 'Dein Krafttraining bringt beide kaum in die Länge.' in t and 'nicht gedehnt' in t and 'Los geht’s, 10 Minuten' in t, t
+    """Zeile „Dehnen“ auf Heute (bis 2.34 eine Karte): wann sie kommt, was sie sagt, Kürzer, Anderes, Heute nicht, Erledigt."""
+    b, pg, errs = await fresh(p, at(21)); da = lambda: pg.locator(DEHN).count()
+    t = await pg.inner_text(DEHN)
+    assert '10 Minuten, Hüftbeuger und Brust' in t and 'Dein Krafttraining bringt beide kaum in die Länge.' in t and 'nicht gedehnt' in t and 'Starten' in t, t
     await fits(pg, 'Heute mit Vorschlag'); await shot(pg, 'heute')
-    assert await pg.evaluate("document.querySelector('.mob-card').getBoundingClientRect().top < document.querySelector('.today-grid').getBoundingClientRect().top")
-    for want in ('5', '3', '10'):
-        await pg.click('.mob-card [data-a="mob.less"]'); assert f'Los geht’s, {want} Minuten' in await pg.inner_text('.mob-card'), want
+    for want, noch in (('5', 'Kürzer'), ('3', 'Länger'), ('10', 'Kürzer')):
+        await pg.click(DEHN + ' [data-a="mob.less"]'); t = await pg.inner_text(DEHN); assert f'{want} Minuten, ' in t and noch in t, (want, t)
     # Anderes: Zone dazu, andere Übungen, gleich aus dem Fenster starten
-    await pg.click('.mob-card [data-a="mob.other"]'); await pg.wait_for_selector('#mob-dlg'); await fits(pg, 'Anderes')
+    await pg.click(DEHN + ' [data-a="mob.other"]'); await pg.wait_for_selector('#mob-dlg'); await fits(pg, 'Anderes')
     assert await pg.locator('#mob-dlg [data-a="st.zone"][aria-pressed="true"]').all_inner_texts() == ['Hüftbeuger', 'Brust']
     await pg.click('#mob-dlg [data-a="st.zone"][data-v="nacken"]'); await pg.click('#mob-dlg [data-a="st.zone"][data-v="brust"]'); await pg.click('#mob-dlg [data-a="st.zone"][data-v="hueft"]'); await pg.wait_for_timeout(60)
     names = await pg.locator('#mob-dlg .mob-strip li').all_inner_texts(); assert any('Nacken seitlich' in x for x in names) and not any('Hüftbeuger' in x for x in names), names
@@ -91,16 +93,19 @@ async def abend(p):
     await pg.click('#mob-dlg .mob-back'); assert await pg.locator('#mob-dlg [data-a="st.zone"][aria-pressed="true"]').all_inner_texts() == ['Hüftbeuger', 'Brust']
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(80)
     # Heute nicht, mit Rückgängig; gilt auch nach Mitternacht noch für diesen Abend, am nächsten Tag nicht mehr
-    await pg.click('.mob-card [data-a="mob.hide"]'); await pg.wait_for_timeout(60); assert await pg.locator('.mob-card').count() == 0
-    await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(60); assert await pg.locator('.mob-card').count() == 1
-    await pg.click('.mob-card [data-a="mob.hide"]'); await pg.clock.set_system_time(at(0, 30, 31)); await pg.evaluate(f'{D}.render()'); assert await pg.locator('.mob-card').count() == 0
-    await pg.clock.set_system_time(at(18, 5, 31)); await pg.evaluate(f'{D}.render()'); assert await pg.locator('.mob-card').count() == 1
+    await pg.click(DEHN + ' [data-a="mob.hide"]'); await pg.wait_for_timeout(60); assert await da() == 0
+    await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(60); assert await da() == 1
+    await pg.click(DEHN + ' [data-a="mob.hide"]'); await pg.clock.set_system_time(at(0, 30, 31)); await pg.evaluate(f'{D}.render()'); assert await da() == 0
+    await pg.clock.set_system_time(at(18, 5, 31)); await pg.evaluate(f'{D}.render()'); assert await da() == 1
+    # Ohne Timer gedehnt: der Kreis trägt die vorgeschlagene Einheit ein, Rückgängig nimmt sie wieder heraus
+    n = len(await st(pg, '.training.routineLog')); await pg.click(DEHN + ' .day-tick'); await pg.wait_for_timeout(60); L = await st(pg, '.training.routineLog')
+    assert await da() == 0 and len(L) == n + 1 and L[-1]['kind'] == 'abend' and L[-1]['z']['hueft'] == [90, 90] and 9 <= L[-1]['min'] <= 11, L[-1]
+    await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(60); assert await da() == 1 and len(await st(pg, '.training.routineLog')) == n
     # Kurz vor der Bettzeit von selbst kürzer
     await change(pg, "S.health.profile.bed = '23:00'"); await pg.clock.set_system_time(at(22, 50, 31)); await pg.evaluate(f'{D}.render()')
-    t = await pg.inner_text('.mob-card'); assert 'Los geht’s, 5 Minuten' in t and 'Kurz vor deiner Bettzeit reichen 5 Minuten.' in t, t
-    # Tagsüber nur ein Satz in der Trainingskachel
-    await pg.clock.set_system_time(at(14, 0, 31)); await pg.evaluate(f'{D}.render()'); assert await pg.locator('.mob-card').count() == 0
-    assert 'Heute Abend vor dem Schlafen: Hüftbeuger und Brust, 10 Minuten.' in await pg.inner_text('.mob-line'); await fits(pg, 'Heute am Tag')
+    t = await pg.inner_text(DEHN); assert '5 Minuten, ' in t and 'Kurz vor deiner Bettzeit reichen 5 Minuten.' in t, t
+    # Tagsüber steht nichts davon auf Heute
+    await pg.clock.set_system_time(at(14, 0, 31)); await pg.evaluate(f'{D}.render()'); assert await da() == 0; await fits(pg, 'Heute am Tag')
     # Wann nichts kommt
     await pg.clock.set_system_time(at(20, 0, 31)); keep = json.dumps(await st(pg))
     for what, js in {'schon gedehnt': "S.training.routineLog.push({ date: t, id: 'dehnen', kind: 'abend', min: 10, z: { hueft: [90, 90] } })",
@@ -108,22 +113,22 @@ async def abend(p):
                      'kein Wochenziel': "S.settings.goals.routine = 0",
                      'Warnung Arzt': "S.health.days[t] = { sym: { atemnot: 2 } }",
                      'im Training': "S.training.active = { id: 'x', plan: 'A', name: 'A', date: t, start: Date.now(), warm: {}, entries: [] }"}.items():
-        await change(pg, js); assert await pg.locator('.mob-card').count() == 0, what
-        await change(pg, f"Object.keys(S).forEach(k => delete S[k]); Object.assign(S, {keep})"); assert await pg.locator('.mob-card').count() == 1, what
+        await change(pg, js); assert await da() == 0, what
+        await change(pg, f"Object.keys(S).forEach(k => delete S[k]); Object.assign(S, {keep})"); assert await da() == 1, what
     # Läuft das Experiment „Abends 10 Minuten dehnen“, kommt der Vorschlag jeden Abend, bis der Tag erfüllt ist, und bleibt bei zehn Minuten
     await change(pg, "for (let i = 0; i < S.settings.goals.routine; i++) S.training.routineLog.push({ date: E.weekStart(t), id: 'dehnen', min: 10 }); S.health.exps.push({ id: 'x1', tpl: 'dehnen', rule: 'Abends 10 Minuten dehnen', at: null, free: false, when: 'abend', measures: ['sleepQ'], days: 14, start: t, end: E.addDays(t, 13), stopped: null, log: {} })")
-    t = await pg.inner_text('.mob-card'); assert 'Zählt für dein Experiment.' in t and '10 Minuten' in t, t; await pg.clock.set_system_time(at(22, 50, 31)); await pg.evaluate(f'{D}.render()'); assert 'Los geht’s, 10 Minuten' in await pg.inner_text('.mob-card')
-    await change(pg, "S.training.routineLog.push({ date: t, id: 'dehnen', kind: 'abend', min: 10 })"); assert await pg.locator('.mob-card').count() == 0
+    t = await pg.inner_text(DEHN); assert 'Zählt für dein Experiment.' in t and '10 Minuten, ' in t, t; await pg.clock.set_system_time(at(22, 50, 31)); await pg.evaluate(f'{D}.render()'); assert '10 Minuten, ' in await pg.inner_text(DEHN)
+    await change(pg, "S.training.routineLog.push({ date: t, id: 'dehnen', kind: 'abend', min: 10 })"); assert await da() == 0
     await pg.clock.set_system_time(at(20, 0, 31)); await change(pg, f"Object.keys(S).forEach(k => delete S[k]); Object.assign(S, {keep})")
     # Was wehtut, bleibt aus; bei Schonung nur sanft
-    await change(pg, "S.health.days[t] = { sym: { 'bm:schulter_l': 2 } }"); t = await pg.inner_text('.mob-card'); assert 'Brust bleibt heute aus, weil es dort wehtut.' in t and 'Vor dem Schlafen: Hüftbeuger und Brustwirbelsäule' in t, t; await fits(pg, 'Heute, Schulter tut weh')
+    await change(pg, "S.health.days[t] = { sym: { 'bm:schulter_l': 2 } }"); t = await pg.inner_text(DEHN); assert 'Brust bleibt heute aus, weil es dort wehtut.' in t and 'Hüftbeuger und Brustwirbelsäule' in t, t; await fits(pg, 'Heute, Schulter tut weh')
     assert not errs, errs; await b.close()
 
 
 async def ablauf(p):
     """Eine ganze Einheit: Umlagern, Ansage, Bildschirm an, Eintrag, Abschluss."""
     b, pg, errs = await fresh(p, at(21))
-    await pg.click('.mob-card [data-a="mob.go"]'); await pg.wait_for_selector('.player'); await pg.wait_for_timeout(50)
+    await pg.click(DEHN + ' [data-a="mob.go"]'); await pg.wait_for_selector('.player'); await pg.wait_for_timeout(50)
     assert await pg.inner_text('.pl-name') == 'Brustdehnung im Türrahmen' and await pg.inner_text('.mob-side') == 'Linker Unterarm am Rahmen' and await pg.inner_text('[data-pl-word]') == 'Gleich geht’s los' and await clock(pg) == 12
     assert await pg.evaluate('window.__wake.on') == 1, 'Bildschirm bleibt an'; assert not await pg.evaluate(f"{D}.state.training.active")
     a = await pg.evaluate("document.querySelector('.mob-stage svg').innerHTML"); await run(pg, 2); assert a != await pg.evaluate("document.querySelector('.mob-stage svg').innerHTML"), 'Figur bewegt sich'
@@ -135,9 +140,9 @@ async def ablauf(p):
     assert await said(pg) == ['Noch 10 Sekunden.', 'Seite wechseln. Rechter Unterarm am Rahmen. '] and await pg.evaluate('window.__vib') >= 2
     # Weggehen hält an, Zurückkommen läuft erst auf „Weiter“ weiter
     await run(pg, 15); held = (await st(pg, '.mob.active'))['held']['brust']; assert abs(held[0] - 45) < 0.5 and 5 < held[1] < 12, held
-    await go(pg, '#/heute', '.mob-card.live'); assert await pg.evaluate('window.__wake.on') == 0; await run(pg, 30); assert (await st(pg, '.mob.active'))['held']['brust'] == held, 'zählt nicht weiter'
-    assert 'Angefangen, 1 Minute gehalten.' in await pg.inner_text('.mob-card'); await fits(pg, 'Heute, angefangen'); await shot(pg, 'angefangen')
-    await pg.click('.mob-card.live a'); await pg.wait_for_selector('.player'); assert 'Weiter' in await pg.inner_text('.pl-main')
+    await go(pg, '#/heute', DEHN); assert await pg.evaluate('window.__wake.on') == 0; await run(pg, 30); assert (await st(pg, '.mob.active'))['held']['brust'] == held, 'zählt nicht weiter'
+    assert 'angefangen, 1 Minute gehalten' in await pg.inner_text(DEHN) and 'Fortsetzen' in await pg.inner_text(DEHN); await fits(pg, 'Heute, angefangen'); await shot(pg, 'angefangen')
+    await pg.click(DEHN + ' a.day-act'); await pg.wait_for_selector('.player'); assert 'Weiter' in await pg.inner_text('.pl-main')
     # Neu laden: alles noch da; Handy weggelegt hält ebenfalls an
     before = await clock(pg); await pg.reload(); await pg.wait_for_selector('.player'); assert await clock(pg) == before
     await pg.click('.pl-main'); await run(pg, 3); assert await clock(pg) < before
@@ -156,7 +161,7 @@ async def ablauf(p):
     await pg.click('[data-a="mob.feel"][data-v="locker"]'); await pg.wait_for_timeout(50); assert 'Beim nächsten Mal kommt bei Brust und Hüftbeuger die nächste Stufe.' in await pg.inner_text('.done-card') and (await st(pg, '.mob.level')) == {'brust': 2, 'hueft': 2}; await fits(pg, 'Abschluss mit Antwort'); await shot(pg, 'fertig')
     await pg.click('[data-a="mob.feel"][data-v="passt"]'); await pg.wait_for_timeout(50); lv = await st(pg, '.mob.level'); assert not [k for k, v in lv.items() if v == 2], ('umentschieden', lv); assert (await st(pg, '.training.routineLog'))[-1]['feel'] == 'passt'
     # Heute, Verlauf, Experiment
-    await go(pg, '#/heute', '.mob-line'); assert await pg.locator('.mob-card').count() == 0 and 'Heute gedehnt: Brust und Hüftbeuger.' in await pg.inner_text('.mob-line')
+    await go(pg, '#/heute', '.day-done'); assert await pg.locator(DEHN).count() == 0 and re.search(r'Dehnen, \d+ Minuten', await pg.inner_text('.day-done'))
     await go(pg, '#/training/verlauf', '.checklist'); assert '10 Min., Brust, Hüftbeuger' in await pg.inner_text('.checklist li >> nth=0'); await fits(pg, 'Verlauf')
     assert not errs, errs; await b.close()
 
@@ -190,21 +195,21 @@ async def aendern(p):
     await pg.click('[data-a="st.start"]'); await pg.wait_for_selector('.player'); await run(pg, 12 + 45 + 5 + 40); await pg.reload(); await pg.wait_for_selector('.player'); assert not await st(pg, '.training.routineLog')
     await pg.clock.set_system_time(at(23, 30)); await pg.reload(); await pg.wait_for_selector('#toast.show, #toast:not(:empty)'); L = await st(pg, '.training.routineLog'); assert len(L) == 1 and L[0]['date'] == '2026-12-30' and L[0]['z']['hueft'][0] == 45 and (await st(pg, '.mob.active')) is None, L
     # Nur eintragen
-    await go(pg, '#/training', '[data-a="pl.preset"][data-k="haltung"]'); await pg.click('[data-a="pl.preset"][data-k="haltung"]'); await pg.wait_for_selector('.player'); assert 'Los geht’s' in await pg.inner_text('.pl-main') and await pg.evaluate('window.__wake.on') == 0; await fits(pg, 'Haltungsroutine')
+    await go(pg, '#/training/zuhause', '[data-a="pl.preset"][data-k="haltung"]'); await pg.click('[data-a="pl.preset"][data-k="haltung"]'); await pg.wait_for_selector('.player'); assert 'Los geht’s' in await pg.inner_text('.pl-main') and await pg.evaluate('window.__wake.on') == 0; await fits(pg, 'Haltungsroutine')
     await pg.click('[data-a="pl.log"]'); await pg.wait_for_selector('.done-card'); assert (await st(pg, '.training.routineLog'))[-1]['id'] == 'haltung'
     # Abhaken ohne Timer: nur das Angehakte zählt für die Zonen, ohne Haken alles
-    await go(pg, '#/training', '[data-a="routine.open"]'); await pg.click('[data-a="routine.open"]'); await pg.click('#routine-list li:has-text("Hüftbeuger") .check'); await pg.click('#routine-list li:has-text("Glute Bridge") .check'); await pg.click('[data-a="routine.save"]'); await pg.wait_for_timeout(60)
+    await go(pg, '#/training/zuhause', '[data-a="routine.open"]'); await pg.click('[data-a="routine.open"]'); await pg.click('#routine-list li:has-text("Hüftbeuger") .check'); await pg.click('#routine-list li:has-text("Glute Bridge") .check'); await pg.click('[data-a="routine.save"]'); await pg.wait_for_timeout(60)
     e = (await st(pg, '.training.routineLog'))[-1]; assert e['id'] == 'haltung' and e['z'] == {'hueft': [30, 30]} and e['k'] == 48, e
     await pg.click('[data-a="routine.open"]'); await pg.click('[data-a="routine.save"]'); await pg.wait_for_timeout(60); e = (await st(pg, '.training.routineLog'))[-1]; assert e['z'] == {'hueft': [30, 30], 'brust': [30, 30]} and e['min'] >= 5, e
     # Einträge von früher haben keine Zonen: Die App sagt das, statt „nicht gedehnt“ zu behaupten
     await change(pg, "S.training.routineLog = [{ date: E.addDays(t, -2), id: 'dehnen', kind: 'abend', min: 10 }]"); await go(pg, '#/training/zuhause', '#mob-zones'); assert 'Eine Einheit aus den letzten 7 Tagen fehlt hier' in await pg.inner_text('#mob-zones')
-    await go(pg, '#/heute', '.mob-card'); assert 'nicht gedehnt' not in await pg.inner_text('.mob-card')
+    await go(pg, '#/heute', DEHN); assert 'nicht gedehnt' not in await pg.inner_text(DEHN)
     assert not errs, errs; await b.close()
 
 
 async def buero(p):
     """Im Büro stumm, nur Vibration; Ansage dort auf Wunsch. Ohne Stimme auf dem Gerät ein klarer Hinweis, nie eine aus dem Netz."""
-    b, pg, errs = await fresh(p, at(11), hash='#/training')
+    b, pg, errs = await fresh(p, at(11), hash='#/training/zuhause')
     await pg.click('[data-a="pl.preset"][data-k="buero"]'); await pg.wait_for_selector('.player'); assert await pg.get_attribute('[data-a="mob.voice"]', 'aria-pressed') == 'false'
     await pg.evaluate(f'{D}.state.settings.sound = false'); await pg.click('.pl-main'); await run(pg, 60); assert not await said(pg) and await pg.evaluate('window.__vib') >= 2, 'stumm, aber spürbar, auch ohne Ton in der Pause'; await fits(pg, 'Büro-Pause'); await shot(pg, 'buero')
     await pg.click('[data-a="mob.voice"]'); assert await said(pg) == ['Ansage an.']; await run(pg, 40); assert await said(pg); assert (await st(pg, '.mob.prefs')) == {}, 'gilt nur hier'
@@ -216,7 +221,7 @@ async def buero(p):
     await go(pg, '#/training/zuhause', '#mob-build'); await said(pg); await pg.click('[data-a="mob.test"]'); assert (await said(pg))[0].startswith('So klingt die Ansage.')
     await pg.evaluate("window.__voices = window.__voices.slice(0, 2)"); await pg.click('[data-a="mob.test"]'); assert 'nur Stimmen aus dem Netz' in await pg.inner_text('#toast') and not await said(pg)
     await pg.evaluate("window.__voices = window.__voices.slice(0, 1)"); await pg.click('[data-a="mob.test"]'); assert 'keine deutsche Stimme' in await pg.inner_text('#toast') and not await said(pg)
-    await pg.click('#mob-build [data-a="mob.voice"]'); assert (await st(pg, '.mob.prefs'))['voice'] is False and 'Ansage aus' in await pg.inner_text('#mob-build')
+    await pg.click('.mob-set [data-a="mob.voice"]'); assert (await st(pg, '.mob.prefs'))['voice'] is False and 'Ansage aus' in await pg.inner_text('.mob-set') and await pg.inner_text('[data-fold="mob-set"] .fold-state') == 'aus'
     await pg.click('[data-a="mob.gap"]'); assert (await st(pg, '.mob.prefs'))['gap'] == 'lang'; await pg.click('[data-a="st.start"]'); await pg.wait_for_selector('.player'); assert await clock(pg) == 22, 'mehr Zeit zum Umlagern'
     assert not errs, errs; await b.close()
 
@@ -235,7 +240,7 @@ async def zuhause(p, dark):
     for art, has in (('bewegen', 'Weltbeste Dehnung'), ('buero', 'Hüftbeuger in Schrittstellung'), ('halten', 'Hüftbeuger im Halbkniestand')):
         await pg.click(f'#mob-build [data-a="st.art"][data-v="{art}"]'); await pg.wait_for_timeout(40); assert has in (await pg.inner_text('#mob-build .mob-strip')).replace('\u00ad', ''), art
         for m in await pg.locator('#mob-build [data-a="st.min"]').all_inner_texts():
-            await pg.click(f'#mob-build [data-a="st.min"][data-v="{m}"]'); await pg.wait_for_timeout(20); got = int(re.search(r'starten, (\d+) Min', await pg.inner_text('#mob-build [data-a="st.start"]')).group(1)); assert abs(got - int(m)) <= 1, (art, m, got); await fits(pg, f'Einheit {art} {m}')
+            await pg.click(f'#mob-build [data-a="st.min"][data-v="{m}"]'); await pg.wait_for_timeout(20); got = int(re.search(r'Starten, (\d+) Min', await pg.inner_text('#mob-build [data-a="st.start"]')).group(1)); assert abs(got - int(m)) <= 1, (art, m, got); await fits(pg, f'Einheit {art} {m}')
     await pg.locator('#mob-build').screenshot(path=str(SHOTS / f'einheit{tag}.png'))
     # Schwerpunkte: höchstens zwei, gelten danach im Vorschlag
     await pg.click('[data-a="mob.focus"]'); await pg.wait_for_selector('.zn-pick'); await fits(pg, 'Schwerpunkte'); await pg.click('.zn-pick [data-v="nacken"]'); await pg.click('.zn-pick [data-v="wade"]'); assert await pg.locator('.zn-pick [aria-pressed="true"]').count() == 2; await shot(pg, 'schwerpunkte' + tag)
@@ -255,7 +260,7 @@ async def zuhause(p, dark):
 async def training(p):
     """Zusammenfassung nach dem Krafttraining zeigt auf den Abend; „Gleich jetzt“ startet sofort. Alte Zusammenfassungen ohne."""
     b, pg, errs = await fresh(p, at(17), hash='#/training')
-    await pg.click('[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.exb'); assert await pg.evaluate('window.__wake.on') == (1 if await st(pg, '.settings.wakeLock') else 0)
+    await pick_plan(pg, 'A'); await pg.click('[data-a="session.start"][data-plan="A"]'); await pg.wait_for_selector('.exb'); assert await pg.evaluate('window.__wake.on') == (1 if await st(pg, '.settings.wakeLock') else 0)
     await pg.click('#ex-0 [data-a="set.done"][data-s="0"]'); await pg.wait_for_timeout(60); await pg.click('.session-head button[data-a="session.finish"]'); await pg.wait_for_selector('#dlg .mob-after')
     t = await pg.inner_text('#dlg .mob-after'); assert 'Vor dem Schlafen: Hüftbeuger und Brust, 10 Minuten.' in t and 'Gleich jetzt' in t, t; await fits(pg, 'Zusammenfassung')
     await pg.click('#dlg [data-a="mob.go"]'); await pg.wait_for_selector('.player'); assert 'Pause' in await pg.inner_text('.pl-main') and not await pg.evaluate("document.querySelector('#dlg').open")
@@ -267,7 +272,7 @@ async def training(p):
 async def laptop(p):
     for dark in (False, True):
         b, pg, errs = await fresh(p, at(21), dark=dark, w=1440, h=900, mobile=False); t = '-dunkel' if dark else ''
-        await pg.wait_for_selector('.mob-card'); await fits(pg, 'Heute am Laptop', 1440); await shot(pg, 'laptop-heute' + t)
+        await pg.wait_for_selector(DEHN); await fits(pg, 'Heute am Laptop', 1440); await shot(pg, 'laptop-heute' + t)
         await go(pg, '#/training/zuhause', '#mob-build'); await fits(pg, 'Zuhause am Laptop', 1440); await shot(pg, 'laptop-zuhause' + t)
         await pg.click('[data-a="st.start"]'); await pg.wait_for_selector('.player'); await run(pg, 3); await fits(pg, 'Timer am Laptop', 1440)
         # Wer Bewegung im System reduziert hat, sieht die Endstellung ohne Animation

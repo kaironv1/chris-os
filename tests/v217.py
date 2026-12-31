@@ -5,10 +5,10 @@ im Verlauf, Pausenende meldet sich bei verstecktem Bildschirm als Benachrichtigu
 Trainer-Seite bei 360 px: Vorschläge annehmen und ablehnen, Satzvolumen, Ernährung mit Wochenplan, Einkaufsliste und
 „Gegessen“, KI-Trainer mit Paket für die Claude-App, Antwort einfügen und übernehmen, direkte Frage (abgefangen),
 nur Trainingsdaten, Import aus Text. Erinnerungen: Zahl im Menü = offene Punkte, fällige Vorsorge erledigt oder
-später. Web-Build: Trainingsmodus öffnet ohne Fingerabdruck, alles andere sperrt. Ohne Konsolenfehler."""
+später (seit 2.35 als Zeilen auf Heute statt Zahlen im Menü). Web-Build: Trainingsmodus öffnet ohne Fingerabdruck, alles andere sperrt. Ohne Konsolenfehler."""
 import asyncio, datetime, json, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup, URL
+from run import async_playwright, setup, pick_plan, URL
 from serve_web import serve
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -61,7 +61,8 @@ async def app(p):
     # 1. Gym-Plan: Hinweis auf Vorschläge, Beinstrecker über die Suche hinzufügen
     assert await pg.locator('a[href="#/training/trainer"]').count() >= 1
     tabs = await pg.eval_on_selector_all('nav.tabs[aria-label="Training"] a', 'els => els.map(e => e.textContent)')
-    assert tabs[:3] == ['Gym-Plan', 'Trainer', 'Zuhause und Dehnen'], tabs
+    assert tabs == ['Plan', 'Dehnen', 'Trainer', 'Essen', 'Verlauf', 'Fortschritt'], tabs
+    await pick_plan(pg, 'A')
     await pg.click('[data-a="plan.add"][data-plan="A"]'); await pg.wait_for_selector('#pick-list')
     await wide(pg, 'Auswahl', bad)
     await pg.fill('#pick-q', 'beinstre'); await pg.wait_for_timeout(150)
@@ -71,7 +72,7 @@ async def app(p):
     assert (await plan_ids(pg))[-1] == 'legext'
     assert 'Beinstrecker zu Ganzkörper A hinzugefügt' in await pg.inner_text('#toast')
     # Katalog-Gerät per Muskel-Filter, ausblenden
-    await pg.click('[data-a="plan.add"][data-plan="B"]'); await pg.wait_for_selector('#pick-list')
+    await pick_plan(pg, 'B'); await pg.click('[data-a="plan.add"][data-plan="B"]'); await pg.wait_for_selector('#pick-list')
     await pg.click('.pick-grp [data-v="brust"]'); await pg.wait_for_timeout(120)
     names = await pg.eval_on_selector_all('#pick-list .pick-name', 'els => els.map(e => e.textContent)')
     assert 'Butterfly' in names and 'Cable Crossover' in names and 'Beinpresse horizontal' not in names, names
@@ -92,7 +93,7 @@ async def app(p):
     assert last.startswith('u_') and s['training']['exercises'][last]['name'] == 'Nackenmaschine' and s['training']['exercises'][last]['start'] == 25
 
     # 2. Übung bearbeiten: Pause, Sätze, Wiederholungen; ersetzen über Variante; verschieben; herausnehmen mit Rückgängig
-    await pg.click('[data-a="ex.edit"][data-plan="A"][data-i="0"]'); await pg.wait_for_selector('#ex-form')
+    await pick_plan(pg, 'A'); await pg.click('[data-a="ex.edit"][data-plan="A"][data-i="0"]'); await pg.wait_for_selector('#ex-form')
     await wide(pg, 'Übung bearbeiten', bad)
     await pg.fill('#ex-form input[name="rest"]', '150'); await pg.fill('#ex-form input[name="sets"]', '4')
     await pg.fill('#ex-form input[name="repMin"]', '6'); await pg.fill('#ex-form input[name="repMax"]', '10')
@@ -161,7 +162,7 @@ async def app(p):
     assert 'pain:legpress' in (await st(pg))['coach']['declined']
     assert await pg.locator('.vol-row').count() >= 8
     need = await pg.inner_text('#view')
-    assert 'Was ich regelmäßig von dir brauche' in need and 'Reserve nach jedem Satz' in need
+    assert 'Was ich von dir brauche' in need and 'Reserve nach jedem Satz' in need
 
     # 5. Ernährung: Ziele übernehmen, Wochenplan, Tage, Einkaufsliste, Gegessen
     await pg.click('[data-a="food.adopt"]'); await pg.wait_for_timeout(150)
@@ -232,25 +233,23 @@ async def app(p):
     s = await st(pg); imp = [x for x in s['training']['sessions'] if x.get('imported')]
     assert len(imp) == 1 and imp[0]['date'] == iso(-40) and len(imp[0]['entries']) == 2
 
-    # 9. Erinnerungen: die Zahl im Menü zeigt die fällige Vorsorge; Erledigt und Später räumen sie
+    # 9. Erinnerungen: fällige Vorsorge und Folgepunkte sind Zeilen auf Heute; Erledigt und Später räumen sie
     await go(pg, '#/heute', 400)
-    badge = lambda: pg.evaluate("document.querySelector('.tabbar [data-badge=\"gesundheit\"]').textContent")
-    hidden = lambda: pg.evaluate("document.querySelector('.tabbar [data-badge=\"gesundheit\"]').classList.contains('hidden')")
+    rows = lambda: pg.eval_on_selector_all('.day-row[data-row]', "els => els.map(e => e.dataset.row).filter(k => /^(vs|fu)-/.test(k))")
     s = await st(pg)
-    open_fu = sum(1 for f in s['health']['followups'] if not f.get('done') and f['by'] <= iso(7))
-    assert int(await badge()) == 1 + open_fu, await badge()
+    open_fu = [f['id'] for f in s['health']['followups'] if not f.get('done') and f['by'] <= iso(7)]
+    assert 'vs-zahn' in await rows() and len(await rows()) == 1 + min(1, len(open_fu)), await rows()
     await pg.click('[data-a="vs.done"][data-id="zahn"]'); await pg.wait_for_timeout(150)
     assert (await st(pg))['health']['vorsorge'][2]['last'] == iso(0)
-    for f in s['health']['followups']:
-        if not f.get('done') and f['by'] <= iso(7):
-            await pg.click(f'[data-a="fu.done"][data-id="{f["id"]}"]'); await pg.wait_for_timeout(150)
-    assert await hidden(), await badge()
+    for f in open_fu:  # einer nach dem anderen
+        await pg.click(f'[data-a="fu.done"][data-id="{f}"]'); await pg.wait_for_timeout(150)
+    assert await rows() == [], await rows()
     await pg.click('#toast [data-a="toast.undo"]') if await pg.locator('#toast [data-a="toast.undo"]').count() else None
     await pg.evaluate("(() => { const S = window.HaltungDebug.state; S.health.vorsorge.find(v => v.id === 'zahn').last = '2026-01-01'; localStorage.setItem('haltung.v1', JSON.stringify(S)); })()")
     await pg.reload(); await pg.wait_for_timeout(400)
-    assert not await hidden()
+    assert 'vs-zahn' in await rows()
     await pg.click('[data-a="vs.snooze"][data-id="zahn"]'); await pg.wait_for_timeout(150)
-    assert await hidden() and (await st(pg))['health']['vorsorge'][2]['snooze'] == iso(28)
+    assert 'vs-zahn' not in await rows() and (await st(pg))['health']['vorsorge'][2]['snooze'] == iso(28)
     await wide(pg, 'Heute', bad)
 
     await go(pg, '#/einstellungen', 300)

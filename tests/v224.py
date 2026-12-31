@@ -202,7 +202,7 @@ async def gh_part(p, dark=False):
     await pg.goto(URL + '#/einstellungen'); await pg.wait_for_selector('#gh-box')
     await pg.evaluate(PREP_GH + f"('{D(0)}', '{D(1)}')"); await pg.reload(); await pg.wait_for_selector('#gh-box')
     box = pg.locator('#gh-box')
-    assert 'Google Health (Test)' in await box.inner_text()
+    assert await pg.inner_text('[data-fold="set-google"] .fold-state') == 'im Test'
     # 1. Zugriff prüfen ohne Anmeldung
     await pg.click('[data-a="gh.probe"]'); await pg.wait_for_timeout(300)
     assert 'Klappt' in await pg.locator('#gh-probe').inner_text(), await pg.locator('#gh-probe').inner_text()

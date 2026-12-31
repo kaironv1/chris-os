@@ -6,7 +6,7 @@ Vorher: python3 build.py. Ziel: keine Konsolenfehler und keine CSP-Verstöße.""
 import asyncio, json, pathlib, re, shutil, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from playwright.async_api import async_playwright
-from run import fixture, env_routes
+from run import fixture, env_routes, UNFOLD
 from serve_web import serve
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -48,6 +48,7 @@ async def make_backup(p):
     """Backup wie auf dem PC: Test-Build öffnen, Foto an ein Teil hängen, Backup speichern."""
     b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
     ctx = await b.new_context(accept_downloads=True)
+    await ctx.add_init_script(UNFOLD)
     await routes(ctx)
     pg = await ctx.new_page()
     await pg.goto((ROOT / 'dist' / 'haltung.html').as_uri())
@@ -79,6 +80,7 @@ async def main():
             ctx = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, accept_downloads=True)
             await routes(ctx)
             await ctx.add_init_script(CSP_SPY)
+            await ctx.add_init_script(UNFOLD)
             errs = []
             def watch(page, tag):
                 page.on('console', lambda m: errs.append(f'{tag} {m.type}: {m.text}') if m.type == 'error' else None)

@@ -3,7 +3,7 @@ from urllib.parse import urlparse, parse_qs
 from playwright.async_api import async_playwright
 URL = (__import__('pathlib').Path(__file__).resolve().parent.parent / 'dist' / 'haltung.html').as_uri()
 UV = [1.1, 1.0, 0.9]
-UNFOLD = "try { sessionStorage.setItem('chrisos.open', JSON.stringify({ outfit: true, checkin: true, reminders: true, training: true })); } catch (e) {}"
+UNFOLD = "try { sessionStorage.setItem('chrisos.open', JSON.stringify({ '*': true })); } catch (e) {}"
 def fixture(base_temp, rain_peak):
     d0 = datetime.date.today()
     times, t, a, p = [], [], [], []
@@ -61,10 +61,15 @@ async def env_routes(ctx, today=None, aq=None, wx=None, log=None):
     await ctx.route('https://air-quality-api.open-meteo.com/**', answer)
     await ctx.route('https://archive-api.open-meteo.com/**', answer)
     await ctx.route('https://api.open-meteo.com/**', forecast)
+async def pick_plan(pg, k):
+    """Der Reiter Plan zeigt einen Plan (2.35); einen anderen wählt man unter „Anderer Plan“."""
+    if not await pg.locator(f'.plan-card[data-plan="{k}"]').count():
+        if not await pg.locator('[data-a="plan.pick"]').count(): await pg.click('.hero-acts [data-k="pick"]')
+        await pg.click(f'[data-a="plan.pick"][data-plan="{k}"]'); await pg.wait_for_selector(f'.plan-card[data-plan="{k}"]')
 async def setup(p, w=1440, h=900, dark=False, mobile=False, unfold=True):
     b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
     ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, color_scheme='dark' if dark else 'light', has_touch=mobile, is_mobile=mobile, accept_downloads=True)
-    if unfold:  # Heute: alle Kacheln offen, damit die Tests an ihre Inhalte kommen (Standard in der App: zu)
+    if unfold:  # alle Zeilen aufgeklappt (Schlüssel „*“), damit die Tests an ihre Inhalte kommen (Standard in der App: zu)
         await ctx.add_init_script(UNFOLD)
     async def wx(route):
         u = route.request.url

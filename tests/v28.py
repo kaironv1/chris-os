@@ -6,7 +6,7 @@ gebremst. Web-Build unter der CSP. Handy und PC, hell und dunkel, ohne Konsolenf
 import asyncio, datetime, json, math, pathlib, re, shutil, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from playwright.async_api import async_playwright
-from run import setup, URL, env_routes, fixture
+from run import setup, URL, UNFOLD, env_routes, fixture
 from serve_web import serve
 
 SHOT = pathlib.Path(__file__).resolve().parent
@@ -63,7 +63,6 @@ REVIEW = {
     'Eiweiß': 'Ziel von 130 g an 3 von 5 Tagen mit Einträgen erreicht, im Schnitt 129 g; in der Vorwoche 100 g.',
     'Outfit': 'An 4 Tagen ein Outfit als getragen markiert, in der Vorwoche an 3 Tagen.',
 }
-SUM = 'Schlaf 7,1 h, Beschwerden an 3 Tagen, Kraft 2 von 2, Eiweiß-Ziel an 3 Tagen, Outfit an 4 Tagen'
 
 
 async def until(pg, expr, timeout=15000):
@@ -84,17 +83,17 @@ async def overflow(pg, w):
     return await pg.evaluate('document.documentElement.scrollWidth') <= w
 
 
-async def prepare(p, w, h, mobile=False, dark=False, old=None):
+async def prepare(p, w, h, mobile=False, dark=False, old=None, unfold=False):
     """Kontext mit Montag 8:30, eigenen Antworten für Wetter, Pollen und Luft, Testdaten gespeichert und neu geladen."""
-    b, ctx, pg, errs = await setup(p, w, h, mobile=mobile, dark=dark, unfold=False)
+    b, ctx, pg, errs = await setup(p, w, h, mobile=mobile, dark=dark, unfold=unfold)
     reqs = []
     await env_routes(ctx, today=MON, aq=aq, wx=wx, log=reqs)
     await pg.clock.set_fixed_time(AT)
-    await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+    await pg.goto(URL); await pg.wait_for_selector('.day-list')
     await until(pg, f"{ST}.env && {ST}.env.at")
     first = list(reqs)
     await pg.evaluate(SYNTH + f"({old or 0})")
-    await pg.reload(); await pg.wait_for_selector('.fold-head')
+    await pg.reload(); await pg.wait_for_selector('.day-list')
     await until(pg, f"Object.keys({ST}.env.days).length >= 62")
     return b, ctx, pg, errs, reqs, first
 
@@ -114,41 +113,43 @@ async def main():
         assert d9['p'] == 1006 and d2['pol']['bi'] == 3, (d9, d2)
         assert loc == '50.21,8.60', loc
         assert changed is None, 'leise gespeichert: kein neuer Datenstand ' + str(changed)
-        line = await pg.inner_text('.page-sub .env-line')
+        line = await pg.inner_text('.day-alert.env-line')
         assert line == 'Pollen: Birke stark', line
-        # Rückblick zugeklappt mit Zusammenfassung und Kalenderwoche
-        assert await pg.locator('[data-fold="review"]').count() == 1
-        assert await pg.get_attribute('button.fold-head[data-k="review"]', 'aria-expanded') == 'false'
-        sm = await pg.inner_text('[data-fold="review"] .fold-sum')
-        assert sm == SUM, sm
-        assert await pg.inner_text('[data-fold="review"] .fold-badge') == f'KW {KW}'
-        assert await pg.locator('#view .ledger > section').count() == 3, 'Rückblick steht über den Kacheln, nicht darin'
-        await pg.click('button.fold-head[data-k="review"]'); await pg.wait_for_timeout(150)
+        # Rückblick als Zeile auf Heute (2.35), „Ansehen“ klappt ihn auf
+        rv = '[data-row="review"]'
+        assert await pg.locator(rv).count() == 1 and await pg.locator('.rv-list').count() == 0
+        assert (await pg.inner_text(rv + ' .day-name')).strip() == 'Wochenrückblick'
+        await pg.click(rv + ' .day-act'); await pg.wait_for_timeout(150)
         rows = await pg.evaluate("[...document.querySelectorAll('.rv-list li')].map(li => [li.querySelector('.rv-k').textContent, li.querySelector('.rv-t').textContent])")
         assert dict(rows) == REVIEW and [r[0] for r in rows] == list(REVIEW), rows
-        hint = await pg.inner_text('[data-fold="review"] .rv-hint')
+        hint = await pg.inner_text(rv + ' .rv-hint')
         assert hint == 'Aus deinen Verläufen: Tage mit Gereizte Augen hatten oft auch „Birkenpollen mäßig oder stärker“ (an 15 von 15). Ein Hinweis, kein Beweis.', hint
-        assert 'verglichen mit der Woche davor' in await pg.inner_text('#fold-review')
+        txt = await pg.inner_text(rv)
+        assert 'verglichen mit der Woche davor' in txt and f'KW {KW}' in txt, txt
         assert await overflow(pg, 390), 'Rückblick ragt nicht heraus'
         await pg.screenshot(path=str(SHOT / 'w_heute_handy.png'), full_page=True)
         # Dienstag noch da, Donnerstag weg; wieder Montag: ausblenden bleibt nach dem Neuladen
         for days, seen in ((1, True), (2, True), (3, False), (6, False), (0, True)):
             await pg.clock.set_fixed_time(AT + datetime.timedelta(days=days))
-            await pg.reload(); await pg.wait_for_selector('.fold-head')
-            assert (await pg.locator('[data-fold="review"]').count() == 1) == seen, (days, seen)
-        if await pg.get_attribute('button.fold-head[data-k="review"]', 'aria-expanded') == 'false':  # bleibt in der Sitzung offen
-            await pg.click('button.fold-head[data-k="review"]'); await pg.wait_for_timeout(150)
-        await pg.click('#fold-review button[data-a="dismiss"]'); await pg.wait_for_timeout(150)
-        assert await pg.locator('[data-fold="review"]').count() == 0
-        await pg.reload(); await pg.wait_for_selector('.fold-head')
-        assert await pg.locator('[data-fold="review"]').count() == 0, 'ausgeblendet bleibt ausgeblendet'
+            await pg.reload(); await pg.wait_for_selector('.day-list')
+            assert (await pg.locator(rv).count() == 1) == seen, (days, seen)
+        assert await pg.locator(rv + ' .rv-list').count() == 1, 'bleibt in der Sitzung offen'
+        await pg.click(rv + ' button[data-a="dismiss"]'); await pg.wait_for_timeout(150)
+        assert await pg.locator(rv).count() == 0
+        await pg.reload(); await pg.wait_for_selector('.day-list')
+        assert await pg.locator(rv).count() == 0, 'ausgeblendet bleibt ausgeblendet'
         assert await pg.evaluate(f"{ST}.meta.dismissed['review:' + window.HaltungDebug.E.addDays(window.HaltungDebug.E.weekStart(window.HaltungDebug.E.today()), -7)]") is True
+        # Abgeschaltet (Einstellungen, Bereiche): auch ohne „Ausblenden“ kein Rückblick
+        await pg.evaluate("(() => { const S = window.HaltungDebug.state; S.meta.dismissed = {}; window.HaltungDebug.render(); })()"); assert await pg.locator(rv).count() == 1
+        await pg.evaluate("(() => { const S = window.HaltungDebug.state; S.settings.areas = { rueckblick: false }; window.HaltungDebug.render(); })()"); assert await pg.locator(rv).count() == 0
+        await pg.evaluate("(() => { const S = window.HaltungDebug.state; S.settings.areas = {}; window.HaltungDebug.render(); })()")
+        await pg.evaluate(UNFOLD); await pg.reload(); await pg.wait_for_selector('.day-list')
         print('Rückblick und Pollenhinweis am Handy ok')
 
         # 2. Verläufe am Handy: Panel Wetter, Pollen und Luft, Zusammenhänge, Detail, Jahr
         await pg.evaluate("location.hash = '#/gesundheit/verlauf'"); await pg.wait_for_selector('.tr-env .chart svg')
         env_txt = await pg.inner_text('.tr-env')
-        for s in ('Wetter, Pollen und Luft', 'an deinem Wohnort, je Tag', 'Beschwerden', 'Temperatur', 'Luftdruck', 'Pollen', 'Luftqualität'):
+        for s in ('Beschwerden', 'Temperatur', 'Luftdruck', 'Pollen', 'Luftqualität'):
             assert s in env_txt, (s, env_txt)
         lines = await pg.evaluate("[...document.querySelectorAll('.tr-env-sum li')].map(li => li.textContent)")
         assert re.fullmatch(r'Temperatur von \d+ bis \d+ °C, an 4 Tagen fiel der Luftdruck um 5 hPa oder mehr\.', lines[0]), lines
@@ -177,12 +178,12 @@ async def main():
         await pg.locator('.tr-env').screenshot(path=str(SHOT / 'w_umwelt_handy.png'))
         # Detail: gereizte Augen mit Birkenpollen und Tagestemperatur
         await pg.click('button[data-a="tr.sym"][data-k="augen"]'); await pg.wait_for_timeout(200)
-        det = await pg.evaluate("document.querySelector('.tr-det').closest('.panel').textContent")
+        det = await pg.evaluate("document.querySelector('.tr-one').textContent")
         assert 'Birkenpollen mäßig oder stärker' in det and 'Tagestemperatur' in det and 'Wetter, Pollen und Luft mit den Tagen ohne' not in det, det
         # Jahr: Wochen statt Tage, ohne Archiv-Abfrage (alle Check-ins sind jünger als 92 Tage)
         n = len(reqs)
         await pg.click('button[data-a="tr.range"][data-v="365"]'); await pg.wait_for_timeout(300)
-        assert 'an deinem Wohnort, je Woche' in await pg.inner_text('.tr-env .sec-head')
+        assert 'je Woche' in await pg.get_attribute('.chart[data-id="trenv"]', 'aria-label')
         assert await pg.locator('.chart[data-id="trenv"] svg').count() == 1
         await pg.wait_for_timeout(300)
         assert len(reqs) == n and not any('archive-api' in u for u in reqs), reqs[n:]
@@ -192,15 +193,14 @@ async def main():
 
         # 3. PC hell und dunkel
         for dark in (False, True):
-            b, ctx, pg, errs, reqs, first = await prepare(p, 1440, 900, dark=dark)
+            b, ctx, pg, errs, reqs, first = await prepare(p, 1440, 900, dark=dark, unfold=True)
             await pg.evaluate("location.hash = '#/gesundheit/verlauf'"); await pg.wait_for_selector('.tr-env .chart svg')
             await pg.locator('.chart[data-id="trenv"]').scroll_into_view_if_needed()
             box = await pg.locator('.chart[data-id="trenv"]').bounding_box()
             await pg.mouse.move(box['x'] + box['width'] - 8, box['y'] + 80); await pg.wait_for_timeout(100)
             assert 'Pollen: Birke stark' in await pg.inner_text('.chart[data-id="trenv"] .tip')
             await pg.locator('.tr-env').screenshot(path=str(SHOT / f'w_umwelt_pc{"_dunkel" if dark else ""}.png'))
-            await pg.evaluate("location.hash = '#/heute'"); await pg.wait_for_selector('[data-fold="review"]')
-            await pg.click('button.fold-head[data-k="review"]'); await pg.wait_for_timeout(150)
+            await pg.evaluate("location.hash = '#/heute'"); await pg.wait_for_selector('[data-row="review"] .rv-list')
             await pg.screenshot(path=str(SHOT / f'w_heute_pc{"_dunkel" if dark else ""}.png'))
             await b.close()
             assert not errs, errs
@@ -230,7 +230,7 @@ async def main():
         await env_routes(ctx, today=MON, aq=aq, wx=wx)
         await ctx.route('https://air-quality-api.open-meteo.com/**', broken)
         await pg.clock.set_fixed_time(AT)
-        await pg.goto(URL); await pg.wait_for_selector('.fold-head')
+        await pg.goto(URL); await pg.wait_for_selector('.day-list')
         await until(pg, f"(() => {{ const S = {ST}, E = window.HaltungDebug.E; const x = S.env.days[E.today()]; return x && x.tm != null; }})()")
         assert len(aqlog) == 1
         assert await pg.evaluate(f"{ST}.env.at") is None, 'unvollständig: gilt nicht als frisch'

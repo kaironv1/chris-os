@@ -1,7 +1,7 @@
-  // ---------- Reminders as push messages (2.34) – inserted into app.js at build time ----------
+  // ---------- Reminders as push messages (2.34, medicines and appointments since 2.35) – inserted into app.js at build time ----------
   // Switching on: permission, a key pair made on this device, the delivery address from the browser's push service, the
   // times to the server (/api/push), then a test message as proof. What it is about stays in IndexedDB for the service worker.
-  // localStorage chrisos.push (not in the backup): { on, key, jwk, ep, times, tz, at }; S.remind (in the backup): list, care, key.
+  // localStorage chrisos.push (not in the backup): { on, key, jwk, ep, tz, at }; S.remind (in the backup): list, care, meds, appt, names, key.
   const RM = window.Remind, RM_KEY = 'chrisos.push', RM_RENEW = 30 * 864e5;
   const rm = { busy: '', err: '', timer: null, sent: '', checked: false, wait: null, last: null };
   IC.bell = '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.7a2.2 2.2 0 0 0 4 0"/>';
@@ -11,7 +11,15 @@
   const rmTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
   const rmB64 = b => btoa(String.fromCharCode.apply(null, Array.from(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const rmRaw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-  const rmPlan = () => RM.plan(S.remind, S.grooming.tasks.filter(t => (t.slot === 'rhythmus' || t.slot === 'vorsorge') && !t.off).map(t => ({ id: t.id, n: t.name, d: E.due(S, t, E.today()).date, e: t.every, w: !!t.weekend })));
+  // What the service worker needs to know: care, medicines from yesterday on, coming appointments, doses taken around today
+  function rmPlan() {
+    const t = E.today(), D = [E.addDays(t, -1), t, E.addDays(t, 1)];
+    return RM.plan(S.remind, S.grooming.tasks.filter(x => (x.slot === 'rhythmus' || x.slot === 'vorsorge') && !x.off).map(x => ({ id: x.id, n: x.name, d: E.due(S, x, t).date, e: x.every, w: !!x.weekend })),
+      S.health.meds.filter(m => !m.stopped && (!m.end || m.end >= D[0])).map(m => ({ id: m.id, n: m.name, T: m.times.slice(), a: m.start, b: m.end || '' })),
+      S.health.appts.filter(a => !a.done && a.date >= t).map(a => { const x = docById(a.doc) || {}; return { id: a.id, d: a.date, h: a.time || '', n: x.title || 'Arzttermin', w: x.name || '' }; }),
+      D.flatMap(d => medsDue(d).filter(x => x.done).map(x => d + ' ' + x.m.id + ' ' + x.t)));
+  }
+  const rmTimesNow = () => RM.times(rmPlan(), new Date());
   async function rmCall(body) {
     let r, j = {};
     try { r = await fetch('./api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { throw new Error('netz'); }
@@ -35,12 +43,22 @@
     const has = sub && sub.options && sub.options.applicationServerKey ? rmB64(new Uint8Array(sub.options.applicationServerKey)) : '';
     if (sub && has !== rmB64(pub)) { await sub.unsubscribe(); sub = null; }
     if (!sub) { try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pub }); } catch (e) { throw new Error(e && e.name === 'NotAllowedError' ? 'perm' : 'adresse'); } }
-    const body = { key: dev.key, k: dev.jwk, e: sub.endpoint, tz: rmTz(), times: RM.times(S.remind) };
+    const body = { key: dev.key, k: dev.jwk, e: sub.endpoint, tz: rmTz(), times: rmTimesNow() };
     await rmCall(Object.assign({ a: 'set' }, body, dev.ep && dev.ep !== body.e ? { old: dev.ep } : {}));
-    Object.assign(dev, { ep: body.e, tz: body.tz, times: body.times, at: Date.now() });
+    Object.assign(dev, { ep: body.e, tz: body.tz, at: Date.now() }); delete dev.times;
     rmPut(dev); await RM.kv('dev', () => ({ pub, body }));
   }
-  async function rmStore() { const js = JSON.stringify(rmPlan()); if (js !== rm.sent) { await RM.kv('plan', () => JSON.parse(js)); rm.sent = js; } }
+  async function rmStore() {
+    const js = JSON.stringify(rmPlan()); if (js === rm.sent) return; let late = '';
+    await RM.kv('plan', old => { const p = JSON.parse(js); late = RM.fresh(old, p, new Date()); return p; });
+    if (late) await RM.kv('last', v => !v || v.slot < late ? { at: v ? v.at : 0, slot: late } : undefined); // put in after its hour: not said again today
+    rm.sent = js;
+  }
+  // Ticked off in the app: its message on the phone goes, too
+  async function rmTidy() {
+    const reg = await navigator.serviceWorker.getRegistration(), t = E.today(), done = rmPlan().meds.done;
+    (reg ? await reg.getNotifications() : []).forEach(n => { const d = n.data || {}; if (d.meds ? d.meds.every(x => done.includes(x)) : d.ids && d.ids.every(id => (S.grooming.last[id] || '') >= t)) n.close(); });
+  }
   // A message to this device right now; true once the service worker has shown it
   async function rmTest() {
     const dev = rmDev();
@@ -56,6 +74,7 @@
     adresse: () => 'Google hat keine Zustelladresse vergeben. Prüfe die Internetverbindung und versuch es noch einmal.',
     netz: () => 'Der Server ist gerade nicht erreichbar. Prüfe die Internetverbindung und versuch es noch einmal.',
     belegt: () => 'Die Erinnerungen gehören schon zu einem anderen Gerät. Spiel das Backup von dort hier ein, oder schalte sie dort aus.',
+    unbekannt: () => 'Gerade ist keine Uhrzeit angemeldet. Leg eine tägliche Erinnerung an.',
     still: () => 'Angemeldet, aber die Testnachricht ist noch nicht da. Kommt in ein paar Minuten keine, tippe auf „Test senden“.'
   };
   const rmErr = e => { const m = String((e && e.message) || e); return RM_ERR[m] ? RM_ERR[m]() : 'Das hat nicht geklappt (' + m + '). Versuch es später noch einmal.'; };
@@ -65,7 +84,7 @@
     rm.busy = what; rm.err = ''; render();
     try { await fn(); } catch (e) { rm.err = rmErr(e); }
     rm.busy = ''; render();
-    if (rm.err && !document.querySelector('.rm-err')) toast(rm.err, null, { ms: 9000 }); // the card on Heute is already gone
+    if (rm.err && !document.querySelector('.rm-err')) toast(rm.err, null, { ms: 9000 }); // the row on Heute is already gone
   }
   const rmOn = () => rmRun('on', async () => {
     if (await Notification.requestPermission() !== 'granted') throw new Error('perm');
@@ -78,7 +97,7 @@
   const rmOff = () => rmRun('off', async () => {
     const dev = rmDev();
     try { await rmCall({ a: 'off', key: dev.key, e: dev.ep }); } catch (e) { if (e.message === 'netz') throw e; }
-    rmPut(Object.assign(dev, { on: false, ep: '', times: [] }));
+    rmPut(Object.assign(dev, { on: false, ep: '' }));
     S.meta.dismissed.push = true; save(true); // switched off on purpose: Heute does not offer it again
     try { const sub = await (await rmWorker()).pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* already gone */ }
     toast('Erinnerungen sind aus.');
@@ -89,8 +108,9 @@
     clearTimeout(rm.timer); rm.timer = null;
     const dev = rmDev(); if (!S || !rmCan() || !dev.on || rm.busy) return;
     try {
-      await rmStore();
-      let stale = RM.times(S.remind).join() !== (dev.times || []).join() || rmTz() !== dev.tz || Date.now() - dev.at > RM_RENEW;
+      await rmStore(); await rmTidy();
+      const known = ((await RM.kv('dev')) || {}).body || {}; // the service worker registers new times, too
+      let stale = rmTimesNow().join() !== (known.times || []).join() || rmTz() !== dev.tz || Date.now() - dev.at > RM_RENEW;
       if (!rm.checked) {
         if (Notification.permission !== 'granted') { rmPut(Object.assign(dev, { on: false })); render(); return; } // withdrawn in the settings of the phone
         const sub = await (await rmWorker()).pushManager.getSubscription();
@@ -105,13 +125,21 @@
     let box = null;
     try { await RM.kv('inbox', L => { box = L; return L ? null : undefined; }); } catch (e) { return; }
     if (!box || !S) return;
-    const done = [];
-    box.forEach(x => (x.ids || []).forEach(id => {
-      const t = S.grooming.tasks.find(y => y.id === id), last = S.grooming.last[id];
-      if (!t || (last && last >= x.day)) return;
-      S.grooming.last[id] = x.day; if (S.grooming.skip) delete S.grooming.skip[id]; done.push(t.name);
-    }));
-    if (done.length) { save(); render(); toast(done.length === 1 ? done[0] + ' erledigt' : done.length + ' Pflege-Punkte erledigt'); }
+    const done = [], took = [];
+    box.forEach(x => {
+      (x.ids || []).forEach(id => {
+        const t = S.grooming.tasks.find(y => y.id === id), last = S.grooming.last[id];
+        if (!t || (last && last >= x.day)) return;
+        careSet(id, x.day); done.push(t.name);
+      });
+      (x.meds || []).forEach(k => {
+        const day = k.slice(0, 10), t = k.slice(-5), m = S.health.meds.find(y => y.id === RM.medOf(k)); if (!m) return;
+        const I0 = S.health.intake, D = I0[day] = I0[day] || {}, one = D[m.id] = D[m.id] || {}; if (one[t]) return;
+        one[t] = x.at; const skip = ((S.health.medSkip || {})[day] || {})[m.id]; if (skip) delete skip[t]; took.push(m.name);
+      });
+    });
+    if (!done.length && !took.length) return;
+    save(); render(); toast([took.length ? listDe(took) + ' genommen' : '', done.length === 1 ? done[0] + ' erledigt' : done.length ? done.length + ' Pflege-Punkte erledigt' : ''].filter(Boolean).join(', '));
   }
   async function rmLast() { try { rm.last = await RM.kv('last'); } catch (e) { rm.last = null; } if (route().top === 'einstellungen' && !ui.vault.on) render(); }
   function rmStart() {
@@ -135,25 +163,27 @@
   }
 
   // ---------- Views ----------
-  const rmLines = r => r.list.map(x => [RM.show(x.t), x.text]).concat(r.care.on ? [[RM.show(r.care.t), 'Pflege, wenn etwas ansteht']] : []).sort((a, b) => a[0].length - b[0].length || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  // Heute, only on the main device and only until it is switched on or closed
-  function remindCard() {
-    if (!rmCan() || !isMain() || rmDev().on || S.meta.dismissed.push) return '';
-    return `<section class="note info rm-card" aria-label="Erinnerungen aufs Handy">${ic('bell')}<div class="grow"><b>Erinnerungen aufs Handy</b><ul class="rm-list">${rmLines(S.remind).map(([t, x]) => `<li><span class="num">${t}</span>${esc(x)}</li>`).join('')}</ul>${rm.err ? `<p class="rm-err">${esc(rm.err)}</p>` : ''}</div><button class="icon-btn" data-a="dismiss" data-k="push" aria-label="Hinweis schließen">${ic('x')}</button><div class="rm-acts"><button class="btn sm" data-a="rm.on"${rm.busy ? ' disabled' : ''}>${rm.busy ? 'Einen Moment …' : 'Einschalten'}</button><a class="btn sm quiet" href="#/einstellungen">Zeiten ändern</a></div></section>`;
-  }
+  const rmLines = r => r.list.map(x => [RM.show(x.t), x.text]).concat(r.care.on ? [[RM.show(r.care.t), 'Pflege, wenn etwas ansteht']] : []).sort((a, b) => a[0].length - b[0].length || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .concat(r.appt.on ? [[RM.show(RM.apptTime(r)), 'Arzttermine vom nächsten Tag']] : [], r.meds.on ? [['', 'Medikamente zu ihrer Uhrzeit']] : []);
+  const rmOnHere = () => rmCan() && !!rmDev().on;
+  const rmMeds = () => rmOnHere() && S.remind.meds.on; // medicines come as messages: no calendar file needed
+  const remindState = () => rmOnHere() ? 'an' : 'aus';
   function remindPanel() {
-    const r = S.remind, dev = rmDev(), on = rmCan() && !!dev.on;
-    const last = rm.last && rm.last.at ? ' Zuletzt angekommen: ' + stamp(rm.last.at) + '.' : '';
-    const state = !rmCan() ? (WEB ? 'Dieser Browser kann keine Push-Nachrichten empfangen. Am Handy geht es in Chrome.' : 'Geht nur in der Version aus dem Netz, nicht in dieser Datei.') : on ? 'An. ' + rmNext() + last : 'Aus. Eingeschaltet kommen sie auch, wenn die App zu ist.';
-    const btn = !rmCan() ? '' : on ? `<div class="row wrap"><button class="btn sm quiet" data-a="rm.test"${rm.busy ? ' disabled' : ''}>${rm.busy === 'test' ? 'Einen Moment …' : 'Test senden'}</button><button class="btn sm ghost" data-a="rm.off"${rm.busy ? ' disabled' : ''}>Ausschalten</button></div>` : `<button class="btn sm" data-a="rm.on"${rm.busy ? ' disabled' : ''}>${rm.busy ? 'Einen Moment …' : 'Einschalten'}</button>`;
-    return `<div class="panel rm-panel" id="rm-panel"><h2 class="sec-title" style="margin-bottom:6px">Erinnerungen</h2><div class="settings-list">
-        <div><p class="hint grow">${esc(state)}</p>${btn}</div>
+    const r = S.remind, on = rmOnHere(), last = rm.last && rm.last.at ? ' Zuletzt angekommen: ' + stamp(rm.last.at) + '.' : '';
+    const state = !rmCan() ? (WEB ? 'Dieser Browser kann keine Push-Nachrichten empfangen. Am Handy geht es in Chrome.' : 'Geht nur in der Version aus dem Netz, nicht in dieser Datei.') : on ? rmNext() + last : 'Eingeschaltet kommen sie auch, wenn die App zu ist.';
+    const btn = !rmCan() ? '' : on ? `<div class="row wrap"><button class="btn sm quiet" data-a="rm.test"${rm.busy ? ' disabled' : ''}>${rm.busy === 'test' ? 'Einen Moment …' : 'Test senden'}</button><button class="btn sm quiet" data-a="rm.off"${rm.busy ? ' disabled' : ''}>Ausschalten</button></div>` : `<button class="btn sm" data-a="rm.on"${rm.busy ? ' disabled' : ''}>${rm.busy ? 'Einen Moment …' : 'Einschalten'}</button>`;
+    return `<div class="settings-list" id="rm-panel">
+        <div><p class="hint grow">${esc(state.trim())}</p>${btn}</div>
         ${rm.err ? `<div><p class="rm-err">${esc(rm.err)}</p></div>` : ''}
         ${r.list.slice().sort((a, b) => a.t < b.t ? -1 : 1).map(x => `<div class="rm-row"><span class="num">${RM.show(x.t)}</span><span class="lbl grow">${esc(x.text)}</span><button class="icon-btn" data-a="rm.edit" data-id="${esc(x.id)}" aria-label="${esc(x.text)} ändern">${ic('edit')}</button></div>`).join('')}
         <div class="rm-row"><span class="num${r.care.on ? '' : ' muted'}">${r.care.on ? RM.show(r.care.t) : 'aus'}</span><span class="lbl grow">Pflege, wenn etwas ansteht</span><button class="icon-btn" data-a="rm.careOpen" aria-label="Erinnerung an die Pflege ändern">${ic('edit')}</button></div>
-        ${r.list.length < RM.MAX ? `<div><button class="btn sm ghost" data-a="rm.new">${ic('plus')}Erinnerung</button></div>` : ''}
-        <div><p class="hint">Der Server kennt nur Uhrzeiten, Zeitzone und die Zustelladresse dieses Geräts. Woran sie erinnern, setzt dein Handy selbst ein. Zugestellt wird über Google, wie bei jeder App.</p></div>
-      </div></div>`;
+        ${r.list.length < RM.MAX ? `<div><button class="btn sm quiet" data-a="rm.new">${ic('plus')}Tägliche Erinnerung</button></div>` : ''}
+        ${swRow('rm-meds', 'Medikamente', r.meds.on, 'data-a="rm.flag" data-k="meds"', 'zu ihrer Uhrzeit')}
+        ${swRow('rm-appt', 'Arzttermine', r.appt.on, 'data-a="rm.flag" data-k="appt"', 'am Vorabend um ' + RM.show(RM.apptTime(r)))}
+        ${swRow('rm-names', 'Namen zeigen', r.names, 'data-a="rm.flag" data-k="names"', 'Ausgeschaltet steht auf dem Sperrbildschirm nur „Medikament“ und „Arzttermin“.')}
+        ${RM.times(r).length ? '' : '<div><p class="hint">Ohne tägliche Erinnerung kommen Medikamente und Termine nur an, wenn die App am Tag davor offen war.</p></div>'}
+        <div><p class="hint">Der Server kennt nur Uhrzeiten, Zeitzone und die Zustelladresse dieses Geräts. Den Text setzt dein Handy selbst ein. Zugestellt wird über Google, wie bei jeder App.</p></div>
+      </div>`;
   }
   function remindDialog(id) {
     const x = S.remind.list.find(y => y.id === id) || { t: '08:00', text: '' };
@@ -176,6 +206,7 @@
     'rm.new': () => remindDialog(null),
     'rm.edit': el => remindDialog(el.dataset.id),
     'rm.careOpen': () => remindCareDialog(),
+    'rm.flag': el => { const r = S.remind, k = el.dataset.k; if (k === 'names') r.names = !r.names; else r[k].on = !r[k].on; save(); render(); },
     'rm.care': el => { const c = S.remind.care, v = el.dataset.v; c.on = !!v; if (RM.valid(v)) c.t = v; save(); closeDialog(); render(); },
     'rm.save': () => {
       const f = new FormData($('#rm-form')), text = String(f.get('text') || '').trim(), t = String(f.get('t') || '').slice(0, 5), r = S.remind;

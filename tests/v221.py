@@ -4,10 +4,10 @@ sie, der Hinweis steht über „Muskelwahl ändern“, „Nur heute“ beendet d
 360 px, ohne Konsolenfehler."""
 import asyncio, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup, URL
+from run import async_playwright, setup, pick_plan, URL
 
 W = 360
-FOLD = '[data-fold="checkin"]'
+FOLD = '[data-row="checkin"]'
 
 PREP = """(() => { const S = window.HaltungDebug.state; S.health.days = {}; S.training.sessions = []; S.training.active = null;
   delete S.coach.tuneKeep; localStorage.setItem('haltung.v1', JSON.stringify(S)); })()"""
@@ -27,7 +27,7 @@ async def wide(pg):
 
 async def discard(pg):
     await pg.evaluate("(() => { const S = window.HaltungDebug.state; S.training.active = null; localStorage.setItem('haltung.v1', JSON.stringify(S)); })()")
-    await pg.reload(); await pg.evaluate("location.hash = '#/training'"); await pg.wait_for_selector('.plan-card')
+    await pg.reload(); await pg.evaluate("location.hash = '#/training'"); await pg.wait_for_selector('.plan-card'); await pick_plan(pg, 'B')
 
 
 async def main():
@@ -37,8 +37,6 @@ async def main():
         await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector(FOLD)
         today = await pg.evaluate("window.HaltungDebug.E.today()")
         # 1. Heute: Ganztags vorgewählt, „Keine Beschwerden“ vor den Chips
-        if await pg.locator(f'{FOLD} .tzseg').count() == 0:
-            await pg.click(f'{FOLD} .fold-head'); await pg.wait_for_selector(f'{FOLD} .tzseg')
         assert await pressed(pg, f'{FOLD} .tzseg button') == ['ganz']
         order = await pg.evaluate(f"(() => {{ const n = document.querySelector('{FOLD} .none-chip'), c = document.querySelector('{FOLD} .schips'); return !!(n.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING); }})()")
         assert order, 'Keine Beschwerden steht vor den Chips'
@@ -50,13 +48,13 @@ async def main():
         assert x['none'] is True and 'tz' not in x, x
         assert await pg.get_attribute(f'{FOLD} .none-chip', 'aria-pressed') == 'true'
         # 2. Gesundheit: Ganzer Tag vorgewählt, großer Knopf ebenfalls da
-        await pg.evaluate("location.hash = '#/gesundheit'"); await pg.wait_for_selector('.tzlist')
-        assert await pressed(pg, '.tzlist .tzrow') == ['ganz']
+        await pg.evaluate("location.hash = '#/gesundheit'"); await pg.wait_for_selector('.hc-main')
+        assert await pressed(pg, '.tzseg button') == ['ganz'] and await pg.locator('.tzlist').count() == 0
         assert await pg.get_attribute('#view .none-chip', 'aria-pressed') == 'true'
         await wide(pg)
         # 3. Muskeln für 7 Tage merken
         await pg.evaluate("location.hash = '#/training'"); await pg.wait_for_selector('.plan-card')
-        await pg.click('[data-a="tune.open"][data-plan="B"]'); await pg.wait_for_selector('#tune-prev')
+        await pick_plan(pg, 'B'); await pg.click('[data-a="tune.open"][data-plan="B"]'); await pg.wait_for_selector('#tune-prev')
         assert await pressed(pg, '#dlg .tune-keep button') == ['0']
         await pg.click('#dlg [data-a="tune.set"][data-k="bizeps"][data-v="off"]'); await pg.wait_for_timeout(100)
         await pg.click('#dlg [data-a="tune.keep"][data-v="7"]'); await pg.wait_for_timeout(100)

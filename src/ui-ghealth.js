@@ -119,9 +119,10 @@
   function ghDone(rep) {
     ghCfgW().last = rep;
     ui.ghBusy = false;
+    if (rep.mode === 'test') foldSet('set-google', true); // the way back from Google can be a new window, its rows start closed
     save(); render();
     const bad = rep.steps.find(s => !s.ok), m = rep.merge;
-    if (bad) toast('Google Health: ' + GH_STEP[bad.k] + ' klappt nicht. Den Bericht findest du unter Einstellungen, Gesundheit.', null, { ms: 6000 });
+    if (bad) toast('Google Health: ' + GH_STEP[bad.k] + ' klappt nicht. Den Bericht findest du unter Einstellungen, Google Health.', null, { ms: 6000 });
     else toast(rep.mode === 'test' ? 'Google-Health-Test bestanden' + (m && m.filled ? ', ' + nightsWord(m.filled) + ' übernommen.' : '.') : m && (m.filled || m.updated) ? 'Von Google Health: ' + nightsWord(m.filled + m.updated) + ' Schlaf.' : 'Von Google Health geholt, nichts Neues.', null, { ms: 5000 });
   }
   const nightsWord = n => n === 1 ? 'eine Nacht' : n + ' Nächte';
@@ -159,8 +160,7 @@
   function ghSettings() {
     const c = ghCfg(), on = ghOn(), p = c.probe, ok = c.last && c.last.steps.every(s => s.ok);
     const probeTxt = ui.ghProbeBusy ? 'Prüfe …' : p ? (p.ok ? 'Klappt: Google antwortet dem Browser direkt.' : p.offline ? 'Kein Netz. Versuch es noch einmal.' : 'Blockiert: Der Browser darf Google Health nicht direkt fragen.') : 'Schritt 1, ohne Anmeldung, dauert eine Sekunde.';
-    return `<div style="display:block" id="gh-box"><span class="lbl">Google Health (Test)</span>
-      <p class="hint" style="margin-bottom:10px">Holt Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers direkt bei Google, ohne Server. Den Schlaf trägt die App nur an Tagen ohne eigenen Eintrag ein. Dafür fragt sie zusätzlich Google Health; deine übrigen Einträge bleiben auf dem Gerät.${ghWeb() ? '' : ' Geht nur in der App von der Web-Adresse.'}</p>
+    return `<div style="display:block" id="gh-box"><p class="hint" style="margin-bottom:10px">Holt Schlaf, Ruhepuls und Herzratenvariabilität deines Trackers direkt bei Google. Den Schlaf trägt die App nur an Tagen ohne eigenen Eintrag ein.${ghWeb() ? '' : ' Geht nur in der App von der Web-Adresse.'}</p>
       <div class="row wrap gh-row"><button class="btn sm quiet" data-a="gh.probe"${ui.ghProbeBusy ? ' disabled' : ''}>Zugriff prüfen</button><span class="small ${p && !ui.ghProbeBusy ? (p.ok ? 'ok-txt' : 'bad-txt') : 'muted'}" id="gh-probe">${esc(probeTxt)}</span></div>
       <label class="field gh-field"><span>Client-ID aus der Google Cloud (Anleitung in der Klärungsliste, A32)</span><input id="gh-id" data-c="gh.id" value="${esc(c.clientId || '')}" placeholder="….apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <p class="hint gh-uri">Für Google eintragen: Weiterleitungs-URI <code>${esc(ghRedirect())}</code>, JavaScript-Quelle <code>${esc(ghWeb() ? location.origin : '–')}</code></p>
@@ -176,6 +176,7 @@
   }
   // In the check-in under the sleep: where the value comes from, a different value from the tracker, or fetch it
   function ghSleepLine(d, x) {
+    if (!areaOn('google')) return '';
     const gh = x && x.gh;
     if (x && x.sleepGh && x.sleepH != null) return `<p class="gh-src small muted">${ic('cloud')}<span>Aus Google Health${gh && gh.start && gh.end ? ', ' + fmtTime(gh.start) + ' bis ' + fmtTime(gh.end) : ''}. Ein Tipp auf die Stunden ändert den Wert.</span></p>`;
     if (gh && gh.sleepH != null && x.sleepH != null && gh.sleepH !== x.sleepH) return `<p class="gh-src small muted">${ic('cloud')}<span>Laut Google Health ${n0(gh.sleepH)} h</span><button class="btn sm ghost" data-a="gh.use" data-d="${d}">Übernehmen</button></p>`;

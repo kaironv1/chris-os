@@ -35,7 +35,12 @@
    "run": 1,
    "routine": 3
   },
-  "sound": true
+  "sound": true,
+  "areas": {
+   "exp": true,
+   "inspiration": true,
+   "einkauf": true
+  }
  },
  "wardrobe": {
   "items": [

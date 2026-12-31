@@ -35,19 +35,20 @@
     const pic = ksThumb(it, ksViewIds(o));
     return `<li class="fig-row${pic ? ' pic' : ''}" data-slot="${p.slot}">${pic || figSwatch(it)}<div class="fig-text">${nameHtml}<span class="fig-meta">${esc(meta)}</span></div>${swap}</li>`;
   }
-  // Outfit-Vorschlag mit Umschalter; ohne Figur-Baustein bleiben die Kacheln
-  function outfitView(o, d, opts) {
-    opts = opts || {};
+  // Der Vorschlag als Bild: Figur, Fotos oder Kacheln (2.35 ohne Liste daneben, die steht unter „Teile tauschen“)
+  function outfitPic(o, d) {
     const mode = outfitMode();
-    const toggle = FIG ? `<div class="view-switch">${seg('Ansicht', [['figur', 'Figur']].concat(photoSet() ? [['fotos', 'Fotos']] : [], [['teile', 'Teile']]), mode, { a: 'o.view' })}</div>` : '';
-    if (mode === 'fotos') return toggle + photoBoard(o, d);
-    if (mode === 'teile') return toggle + layout(o, { big: opts.big, swapD: d });
-    // Teile an der Figur sind für Maus und Finger; per Tastatur und Vorlesefunktion bedient man die Liste daneben
+    if (mode === 'fotos') return photoBoard(o, d);
+    if (mode === 'teile') return layout(o, { big: true, swapD: d });
+    // Teile an der Figur sind für Maus und Finger; per Tastatur und Vorlesefunktion bedient man die Liste darunter
     const attr = (slot, it) => it && figSwappable(slot) ? `data-a="o.choose" data-d="${d}" data-k="${slot}"` : '';
     // A coat would hide the photographed pieces, so it waits next to the figure until asked for
     const coat = (o.outer || o.outerHint) && o.tops.some(t => ksCut(t, {})), bare = coat && !ui.figCoat, f = bare ? Object.assign({}, o, { outer: null, outerHint: null }) : o;
-    const coatBtn = coat ? `<button class="btn sm quiet fig-coat" data-a="fig.coat" aria-pressed="${!bare}">${bare ? 'Mit Jacke zeigen' : 'Ohne Jacke zeigen'}</button>` : '';
-    return `${toggle}<div class="fig-wrap${opts.big ? ' big' : ''}"><div class="fig-stage">${FIG.svg(f, { attr, photo: ksCut })}${coatBtn}</div><ul class="fig-list" aria-label="Teile des Outfits">${FIG.parts(o).map(p => figRow(o, d, p)).join('')}</ul></div>`;
+    return `<div class="fig-stage">${FIG.svg(f, { attr, photo: ksCut })}${coat ? `<button class="btn sm quiet fig-coat" data-a="fig.coat" aria-pressed="${!bare}">${bare ? 'Mit Jacke zeigen' : 'Ohne Jacke zeigen'}</button>` : ''}</div>`;
+  }
+  function fitParts(o, d) {
+    const view = FIG ? `<div class="hrow"><span class="hlbl">Ansicht</span>${seg('Ansicht', [['figur', 'Figur']].concat(photoSet() ? [['fotos', 'Fotos']] : [], [['teile', 'Teile']]), outfitMode(), { a: 'o.view' })}</div>` : '';
+    return `<ul class="fig-list" aria-label="Teile des Outfits">${FIG.parts(o).map(p => figRow(o, d, p)).join('')}</ul>${view}`;
   }
   Object.assign(A, {
     'fig.coat': () => { ui.figCoat = !ui.figCoat; render(); },

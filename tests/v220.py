@@ -1,11 +1,11 @@
-"""Version 2.20. Gesundheit: oben „Noch offen“, genau das, was die Zahl im Menü zählt, jede Dosis auch auslassen
-(mit Rückgängig); alles abgearbeitet, dann keine Box und keine Zahl. Pflege: Erinnerung verwerfen, diesmal auslassen
-(mit Rückgängig) oder ausschalten; ausgeschaltet nicht im Kalender-Dialog, wieder einschalten. Training: Muskeln
+"""Version 2.20. Offenes zur Gesundheit, seit 2.35 als Zeilen auf Heute statt Box und Zahl im Menü: jede Dosis auch
+auslassen (mit Rückgängig), alles abarbeiten. Pflege: diesmal auslassen (mit Rückgängig) oder ausschalten; ausgeschaltet
+nicht im Kalender-Dialog, wieder einschalten. Training: Muskeln
 anpassen mit Auslassen, Mehr und neuer Übung, der Plan bleibt; alles ausgelassen sperrt den Start. 360 px,
 ohne Konsolenfehler."""
 import asyncio, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run import async_playwright, setup, URL
+from run import async_playwright, setup, pick_plan, URL
 
 W = 360
 
@@ -23,8 +23,13 @@ async def st(pg):
     return await pg.evaluate("JSON.parse(localStorage.getItem('haltung.v1'))")
 
 
-async def badge(pg, k):
-    return await pg.evaluate(f"(() => {{ const b = document.querySelector('[data-badge=\"{k}\"]'); return b && !b.classList.contains('hidden') ? +b.textContent : 0; }})()")
+async def open_rows(pg):
+    """Offenes zur Gesundheit auf Heute: Vorsorge, Folgepunkte, Medikamente (seit 2.35 als Zeilen statt Box und Menü-Zahl)"""
+    return await pg.eval_on_selector_all('.day-row[data-row]', "els => els.map(e => e.dataset.row).filter(k => /^(vs|fu|med)-/.test(k))")
+
+
+async def has_care(pg, k):
+    return await pg.locator(f'.day-row[data-row="care-{k}"]').count() == 1
 
 
 async def wide(pg):
@@ -34,54 +39,52 @@ async def wide(pg):
 async def main():
     async with async_playwright() as p:
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True)
-        await pg.goto(URL + '#/gesundheit'); await pg.wait_for_selector('.page-title')
-        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('#health-open')
-        # 1. Box gleich Menü-Zahl
-        n = await pg.locator('#health-open li').count()
-        assert n >= 2 and n == await badge(pg, 'gesundheit'), (n, await badge(pg, 'gesundheit'))
-        assert f'Das zählt die {n} im Menü' in await pg.inner_text('#health-open')
+        await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.day-list')
+        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('.day-list')
+        assert await pg.locator('[data-badge]').count() == 0, 'keine Zahlen mehr im Menü'
+        # 1. Heute: jeder offene Punkt eine Zeile, Einnahmen einzeln
+        L = await open_rows(pg); n = len(L)
+        assert n >= 2 and any(k.startswith('med-') for k in L), L
         await wide(pg)
-        for sub in ('verlauf', 'medikamente'):
-            await pg.evaluate(f"location.hash = '#/gesundheit/{sub}'"); await pg.wait_for_timeout(250)
-            assert await pg.locator('#health-open').count() == 1, sub
         # Auslassen mit Rückgängig
-        await pg.click('#health-open [data-a="med.skip"]'); await pg.wait_for_timeout(150)
-        assert await pg.locator('#health-open li').count() == n - 1 and await badge(pg, 'gesundheit') == n - 1
+        await pg.click('.day-row [data-a="med.skip"]'); await pg.wait_for_timeout(150)
+        assert len(await open_rows(pg)) == n - 1, await open_rows(pg)
         s = await st(pg); assert any(s['health']['medSkip'].values()) and not any(s['health']['intake'].values())
         await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(150)
-        assert await pg.locator('#health-open li').count() == n
-        await pg.click('#health-open [data-a="med.skip"]'); await pg.wait_for_timeout(150)
+        assert await open_rows(pg) == L
+        await pg.click('.day-row [data-a="med.skip"]'); await pg.wait_for_timeout(150)
+        assert 'ausgelassen' in await pg.inner_text('.day-done')
         # alles abarbeiten
-        for _ in range(10):
-            if await pg.locator('#health-open').count() == 0: break
-            btn = pg.locator('#health-open [data-a="vs.done"], #health-open [data-a="fu.done"], #health-open [data-a="med.take"]').first
-            await btn.click(); await pg.wait_for_timeout(150)
-        assert await pg.locator('#health-open').count() == 0 and await badge(pg, 'gesundheit') == 0
-        # 2. Pflege: verwerfen
-        await pg.evaluate("location.hash = '#/pflege'"); await pg.wait_for_timeout(250)
-        assert await badge(pg, 'pflege') == 1
-        await pg.click('[data-a="care.drop"][data-id="bart"]'); await pg.wait_for_selector('#dlg [data-a="care.skip"]')
-        await pg.click('#dlg [data-a="care.skip"]'); await pg.wait_for_timeout(150)
-        assert await badge(pg, 'pflege') == 0 and await pg.locator('[data-a="care.drop"][data-id="bart"]').count() == 0
+        for _ in range(12):
+            if not await open_rows(pg): break
+            await pg.locator('.day-row[data-row^="vs-"] [data-a="vs.done"], .day-row[data-row^="fu-"] [data-a="fu.done"], .day-row[data-row^="med-"] [data-a="med.take"]').first.click(); await pg.wait_for_timeout(150)
+        assert await open_rows(pg) == []
+        # 2. Pflege: diesmal auslassen, nicht mehr erinnern, wieder erinnern
+        assert await has_care(pg, 'bart')
+        await pg.click('[data-row="care-bart"] [data-a="care.skip"]'); await pg.wait_for_timeout(150)
+        assert not await has_care(pg, 'bart')
         s = await st(pg); assert s['grooming']['skip'].get('bart') and s['grooming']['last']['bart'] != s['grooming']['skip']['bart']
-        assert 'ausgelassen heute' in await pg.inner_text('#view')
+        await pg.evaluate("location.hash = '#/pflege'"); await pg.wait_for_timeout(250)
+        assert 'ausgelassen heute' in await pg.inner_text('#view'); await wide(pg)
         await pg.click('#toast [data-a="toast.undo"]'); await pg.wait_for_timeout(150)
-        assert await badge(pg, 'pflege') == 1
-        await wide(pg)
-        await pg.click('[data-a="care.drop"][data-id="bart"]'); await pg.wait_for_selector('#dlg [data-a="care.off"]')
-        await pg.click('#dlg [data-a="care.off"]'); await pg.wait_for_timeout(150)
-        assert await badge(pg, 'pflege') == 0
-        assert 'Ausgeschaltet (1)' in await pg.inner_text('.care-off summary')
-        assert (await st(pg))['grooming']['tasks'][0].get('off') or any(t.get('off') for t in (await st(pg))['grooming']['tasks'] if t['id'] == 'bart')
+        await pg.evaluate("location.hash = '#/heute'"); await pg.wait_for_timeout(250)
+        assert await has_care(pg, 'bart')
+        await pg.click('[data-row="care-bart"] [data-a="care.off"]'); await pg.wait_for_timeout(150)
+        assert not await has_care(pg, 'bart')
+        assert any(t.get('off') for t in (await st(pg))['grooming']['tasks'] if t['id'] == 'bart')
+        await pg.evaluate("location.hash = '#/pflege'"); await pg.wait_for_timeout(250)
+        assert await pg.inner_text('[data-fold="care-off"] .fold-state') == '1'
         await pg.click('[data-a="care.icsOpen"]'); await pg.wait_for_selector('#care-ics')
         assert await pg.locator('#care-ics input[value="bart"]').count() == 0
         await pg.click('#dlg [data-a="dlg.close"] >> nth=0'); await pg.wait_for_timeout(150)
-        await pg.click('.care-off summary'); await pg.click('[data-a="care.on"][data-id="bart"]'); await pg.wait_for_timeout(150)
-        assert await badge(pg, 'pflege') == 1 and await pg.locator('.care-off').count() == 0
+        await pg.click('[data-a="care.on"][data-id="bart"]'); await pg.wait_for_timeout(150)
+        assert await pg.locator('[data-fold="care-off"]').count() == 0
+        await pg.evaluate("location.hash = '#/heute'"); await pg.wait_for_timeout(250)
+        assert await has_care(pg, 'bart')
         # 3. Muskeln anpassen (Plan B)
         await pg.evaluate("location.hash = '#/training'"); await pg.wait_for_selector('.plan-card')
         before = (await st(pg))['training']['plans'][1]['items']
-        await pg.click('[data-a="tune.open"][data-plan="B"]'); await pg.wait_for_selector('#tune-prev')
+        await pick_plan(pg, 'B'); await pg.click('[data-a="tune.open"][data-plan="B"]'); await pg.wait_for_selector('#tune-prev')
         await pg.click('#dlg [data-a="tune.set"][data-k="bizeps"][data-v="off"]'); await pg.wait_for_timeout(100)
         await pg.click('#dlg [data-a="tune.set"][data-k="brust"][data-v="more"]'); await pg.wait_for_timeout(100)
         await pg.click('#dlg [data-a="tune.set"][data-k="hschulter"][data-v="more"]'); await pg.wait_for_timeout(100)
@@ -101,7 +104,7 @@ async def main():
         await wide(pg)
         await pg.evaluate("(() => { const S = window.HaltungDebug.state; S.training.active = null; localStorage.setItem('haltung.v1', JSON.stringify(S)); })()")
         await pg.reload(); await pg.evaluate("location.hash = '#/training'"); await pg.wait_for_selector('.plan-card')
-        await pg.click('[data-a="tune.open"][data-plan="A"]'); await pg.wait_for_selector('#tune-prev')
+        await pick_plan(pg, 'A'); await pg.click('[data-a="tune.open"][data-plan="A"]'); await pg.wait_for_selector('#tune-prev')
         ks = await pg.eval_on_selector_all('#dlg [data-a="tune.set"][data-v="off"]', "els => els.map(e => e.dataset.k)")
         assert len(ks) == 13, ks
         for k in ks:

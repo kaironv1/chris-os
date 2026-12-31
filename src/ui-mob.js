@@ -5,7 +5,7 @@
   // Since 2.33 also the mobility check (page training/check, draft in S.mob.draft) and the guided warm-up of a training (art 'warm').
   const MB = window.Mob, PO = window.Pose;
   ui.mob = { art: 'halten', min: 10, zones: null, n: 0 };
-  ui.mobCard = null; // length chosen on the card, for this evening only: { min, day }
+  ui.mobCard = null; // length chosen in the row on Heute, for this evening only: { min, day }
   // on: the time runs; fin: what the finish page shows; only: opened without the fingerprint for the timer alone (lock.js)
   const mb = { on: false, timer: null, last: 0, raf: 0, paint: 0, t0: 0, ten: false, said: '', fin: null, only: false };
   const mobLive = () => (S && S.mob && S.mob.active) || null;
@@ -249,43 +249,24 @@
   }
 
   // ---------- Suggestion: evening on Heute, a line during the day, after the gym ----------
-  const mobTitle = (P, z) => 'Vor dem Schlafen: ' + (z || mobNames(P));
   // Tonight's session; shorter when bedtime is close or after "Kürzer"
   function mobOffer() {
     const now = new Date(), day = MB.dayOf(now), own = ui.mobCard && ui.mobCard.day === day ? ui.mobCard.min : 0, late = mobExp(day) ? 10 : MB.lateMin(10, now, (S.health.profile || {}).bed), min = own || late;
     return { P: mobPlan({ min }), min, day, late: !own && late < 10 && MB.isEvening(now) };
   }
   // The experiment "Abends 10 Minuten dehnen" asks for every evening, whatever the goal of the week says
-  const mobExp = day => (S.health.exps || []).find(e => e.tpl === 'dehnen' && !e.free && window.Exp.status(e, day) === 'laeuft' && !window.Exp.kept(S, e, day)) || null;
+  const mobExp = day => (areaOn('exp') && S.health.exps || []).find(e => e.tpl === 'dehnen' && !e.free && window.Exp.status(e, day) === 'laeuft' && !window.Exp.kept(S, e, day)) || null;
   const mobDue = day => !S.meta.dismissed['mob:' + day] && (!!mobExp(day) || (!!mobGoal() && MB.weekCount(S, day) < mobGoal() && !MB.doneOn(S, day).length));
-  function mobCard() {
-    const a = mobLive() && mobLive().art !== 'warm' ? mobLive() : null, now = new Date(), day = MB.dayOf(now);
-    if (a) return `<section class="mob-card live" aria-label="Dehnen läuft">${poseStill(a.items[(mobStep(a) || { i: 0 }).i].ex)}<div class="grow"><h2>${esc(a.title)}</h2><p class="small ink2">Angefangen, ${minText(Math.round((a.work || 0) / 60))} gehalten.</p></div><a class="btn" href="#/training/dehnen">${ic('play')}Fortsetzen</a></section>`;
-    if (!MB.isEvening(now) || S.training.active || !mobDue(day) || H.warning(S, E.today()).level === 'arzt') return '';
-    const { P, min, late } = mobOffer(); if (!P.items.length) return '';
-    return `<section class="mob-card" aria-label="Dehnen vor dem Schlafen">${poseStill(P.items[0].ex, 'Figur: ' + mobName(P.items[0]))}
-      <div class="mob-txt"><div class="row"><h2 class="grow">${esc(mobTitle(P))}</h2><button class="icon-btn" data-a="mob.hide" data-d="${day}" aria-label="Heute nicht" title="Heute nicht">${ic('x')}</button></div>
-        <p class="small ink2">${esc(MB.reason(S, day, P))}${late ? ' Kurz vor deiner Bettzeit reichen ' + P.min + ' Minuten.' : ''}${mobGentle() ? ' Heute nur sanft, ohne Kräftigen.' : ''}${mobExp(day) && P.min >= 8 ? ' Zählt für dein Experiment.' : ''}</p></div>
-      <div class="row wrap mob-acts"><button class="btn" data-a="mob.go">${ic('play')}Los geht’s, ${P.min} Minuten</button><button class="btn sm quiet" data-a="mob.less">${min > 3 ? 'Kürzer' : 'Länger'}</button><button class="btn sm quiet" data-a="mob.other">Anderes</button></div>${checkAsk(day)}</section>`;
-  }
-  // One line on the card when the check is due; "Später" keeps it quiet for two weeks
+  // One line in the row on Heute when the check is due; "Später" keeps it quiet for two weeks
   function checkAsk(day) {
     if (mobGentle() || !MB.checkDue(S, day)) return '';
-    return `<p class="mob-ask small"><span class="grow">${MB.lastCheck(S) ? 'Sechs Wochen seit dem Check: Sind das noch deine engen Stellen?' : 'Wo bist du wirklich eng?'} <a href="#/training/check">Check, 4 Minuten</a></span><button class="btn sm ghost" data-a="chk.later">Später</button></p>`;
-  }
-  // Training tile on Heute: what comes tonight
-  function mobLine() {
-    const now = new Date(), day = MB.dayOf(now), done = MB.doneOn(S, day);
-    if (done.length) { const z = [...new Set(done.flatMap(r => Object.keys(r.z || {})))]; return `<p class="small muted mob-line">${ic('check')}<span>Heute gedehnt${z.length ? ': ' + esc(MB.list(z.map(MB.zoneName))) : ''}.</span></p>`; }
-    if (MB.isEvening(now) || mobLive() || !mobDue(day)) return '';
-    const P = mobPlan({ min: 10 });
-    return P.items.length ? `<p class="small muted mob-line">${ic('stretch')}<span>Heute Abend vor dem Schlafen: ${esc(mobNames(P))}, ${P.min} Minuten.</span></p>` : '';
+    return `<p class="mob-ask small"><span class="grow">${MB.lastCheck(S) ? 'Sechs Wochen seit dem Check: Sind das noch deine engen Stellen?' : 'Wo bist du wirklich eng?'} <a href="#/training/check">Check, 4 Minuten</a></span><button class="btn sm quiet" data-a="chk.later">Später</button></p>`;
   }
   // Summary after the gym: he stretches in the evening (K85), so it only points there; now is possible, too
   function mobSummary() {
     const day = MB.dayOf(new Date()); if (!mobDue(day) || mobLive() || S.training.active) return '';
     const P = mobPlan({ min: 10 }); if (!P.items.length) return '';
-    return `<h3 class="mini-h">Dehnen</h3><div class="mob-after"><p class="small">Vor dem Schlafen: <b>${esc(mobNames(P))}</b>, ${P.min} Minuten. ${esc(MB.reason(S, day, P))}</p><button class="btn sm quiet" data-a="mob.go">${ic('play')}Gleich jetzt</button></div>`;
+    return `<h3 class="mini-h">Dehnen</h3><div class="mob-after"><p class="small">Vor dem Schlafen: <b>${esc(mobNames(P))}</b>, ${P.min} Minuten. ${esc(MB.reason(S, day, P))}</p><button class="btn sm quiet" data-a="mob.go">Gleich jetzt</button></div>`;
   }
 
   // ---------- Putting a session together ----------
@@ -294,28 +275,32 @@
   function mobBuilder(dlg) {
     const u = ui.mob, day = MB.dayOf(new Date()), mins = u.art === 'buero' ? [3, 5] : [3, 5, 10, 15], min = mins.includes(u.min) ? u.min : u.art === 'buero' ? 3 : 10;
     const P = mobPlan({ art: u.art, min, zones: u.zones, n: u.n }), sel = u.zones || MB.focus(S, day).zones, N = MB.need(S, day);
-    return `<div class="hrow"><span class="hlbl">Art</span>${seg('Art', ARTS, u.art, { a: 'st.art' })}</div>
-      <p class="small muted mob-art">${ART_TXT[u.art]}</p>
-      <div class="hrow"><span class="hlbl">Minuten</span>${seg('Dauer in Minuten', mins.map(m => [String(m), String(m)]), String(min), { a: 'st.min' })}</div>
-      <div class="hrow top"><span class="hlbl">Wo</span><div><div class="schips" role="group" aria-label="Zonen">${N.map(z => `<button class="chip" data-a="st.zone" data-v="${z.k}" aria-pressed="${sel.includes(z.k)}">${esc(z.s)}</button>`).join('')}</div>${u.zones ? '<button class="link-btn small mob-back" data-a="st.zone" data-v="">Zurück zu den Schwerpunkten</button>' : ''}</div></div>
+    const more1 = `<div class="hrow"><span class="hlbl">Art</span>${seg('Art', ARTS, u.art, { a: 'st.art' })}</div>
+      <p class="small muted mob-art">${ART_TXT[u.art]}</p>`;
+    return `${dlg ? more1 : ''}<div class="hrow"><span class="hlbl">Minuten</span>${seg('Dauer in Minuten', mins.map(m => [String(m), String(m)]), String(min), { a: 'st.min' })}</div>
+      ${dlg ? '' : `<button class="btn sm quiet" data-a="fold" data-k="mob-art" aria-expanded="${foldOpen('mob-art')}">Art und Zonen</button>`}${dlg || foldOpen('mob-art') ? `${dlg ? '' : more1}<div class="hrow top"><span class="hlbl">Wo</span><div><div class="schips" role="group" aria-label="Zonen">${N.map(z => `<button class="chip" data-a="st.zone" data-v="${z.k}" aria-pressed="${sel.includes(z.k)}">${esc(z.s)}</button>`).join('')}</div>${u.zones ? '<button class="link-btn small mob-back" data-a="st.zone" data-v="">Zurück zu den Schwerpunkten</button>' : ''}</div></div>` : ''}
       ${P.out.length ? `<p class="small mob-out">${ic('alert')}<span>${esc(MB.list(P.out.map(MB.zoneName)))} ${P.out.length > 1 ? 'bleiben' : 'bleibt'} heute aus, weil es dort wehtut.</span></p>` : ''}
       <ul class="mob-strip">${P.items.map(it => `<li><button data-a="mob.ex" data-id="${it.ex}"${dlg ? ' disabled' : ''} aria-label="${esc(mobName(it))} ansehen">${poseStill(it.ex)}<span>${soft(mobName(it))}</span><span class="muted num">${mobDose(it)}</span></button></li>`).join('')}</ul>
-      <div class="row wrap mob-go"><button class="btn grow" data-a="st.start">${ic('play')}Dehnen starten, ${P.min} Minuten</button><button class="btn quiet" data-a="st.other">${ic('refresh')}Andere Übungen</button></div>`;
+      <button class="btn block${dlg ? '' : ' big'}" data-a="st.start">Starten, ${P.min} Minuten</button>
+      <div class="hero-acts"><button class="btn sm quiet" data-a="st.other">Andere Übungen</button>${dlg ? '' : '<button class="btn sm quiet" data-a="mob.lib">Alle Übungen</button>'}</div>`;
   }
   function mobSettings() {
     const p = S.mob.prefs, on = p.voice !== false;
     return `<div class="mob-set"><div class="schips"><button class="chip" data-a="mob.voice" aria-pressed="${on}">${ic(on ? 'voice' : 'mute')}Ansage ${on ? 'an' : 'aus'}</button><button class="chip" data-a="mob.test">Ansage testen</button><button class="chip" data-a="mob.gap" aria-pressed="${p.gap === 'lang'}">Mehr Zeit zum Umlagern</button></div>
-      <p class="small muted">Die Ansage spricht die Stimme deines Geräts, die App schickt dafür nichts ins Netz. Im Büro bleibt sie aus. Der Bildschirm bleibt an, solange die Zeit läuft.</p></div>`;
+      <p class="small muted">Es spricht die Stimme deines Geräts, nichts davon geht ins Netz. Im Büro bleibt sie aus.</p></div>`;
   }
   function stretchBuilder() {
     const a = mobLive();
-    return `<div class="panel" id="mob-build"><div class="sec-head"><h3 style="font-size:20px;font-stretch:80%">Dehnen und Mobilität</h3><button class="link-btn small" data-a="mob.lib">Alle Übungen</button></div>
-      ${a ? `<a class="btn block" href="#/training/dehnen">${ic('play')}${esc(a.title)} fortsetzen</a>` : mobBuilder()}
-      ${mobSettings()}
-      <h3 class="mini-h" style="margin-top:16px">Feste Abläufe</h3>
-      <div class="row wrap">${['haltung', 'buero'].filter(k => k === 'buero' || S.training.routines[k]).map(k => { const R = mobRoutine(k); return `<button class="btn sm quiet" data-a="pl.preset" data-k="${k}">${ic('play')}${esc(R.name)}, ${R.min} Min.</button>`; }).join('')}</div></div>
-      ${checkPanel()}
-      ${zonePanel()}`;
+    return `<section class="hero" id="mob-build" aria-label="Dehnen">${a ? `<h2 class="plan-name">${esc(a.title)}</h2><a class="btn block big" href="#/training/dehnen">Fortsetzen</a>` : mobBuilder()}</section>`;
+  }
+  // Below the start: check, minutes per zone, fixed routines, voice (2.35)
+  function stretchRows() {
+    const day = MB.dayOf(new Date()), c = MB.lastCheck(S), d = chkLive(), due = c && E.diffDays(c.date, day) >= MB.CHECK_DAYS, names = MB.focus(S, day).zones.map(MB.zoneName);
+    const run = k => { const R = mobRoutine(k); return `<li><div class="check-body"><div class="check-name">${esc(R.name)}</div><div class="check-meta">${R.min} Minuten${k === 'buero' ? ', im Stehen oder auf dem Stuhl' : ''}</div></div>${k === 'haltung' ? '<button class="btn sm quiet" data-a="routine.open" data-id="haltung">Abhaken</button>' : ''}<button class="btn sm quiet" data-a="pl.preset" data-k="${k}">Mit Timer</button></li>`; };
+    return `${more('mob-check', 'Beweglichkeits-Check', d ? 'angefangen' : c ? (due ? 'wieder dran' : 'zuletzt ' + E.fmtShort(c.date)) : 'etwa 4 Minuten', checkPanel)}
+      ${more('mob-zones', 'Minuten je Zone', trunc(MB.list(names), 30), zonePanel)}
+      ${more('mob-fix', 'Feste Abläufe', '', () => `<ul class="checklist">${['haltung', 'buero'].filter(k => k === 'buero' || S.training.routines[k]).map(run).join('')}</ul>`)}
+      ${more('mob-set', 'Ansage und Tempo', S.mob.prefs.voice !== false ? 'an' : 'aus', mobSettings)}`;
   }
   // The posture routine comes from the training data, the office break is put together for the day
   function mobRoutine(k) {
@@ -332,12 +317,11 @@
     const rows = N.map(z => { const note = [z.check ? 'Beim Check ' + MB.lvText(z.check.v) : '', z.covered ? 'über Krafttraining versorgt, ' + sets(z) : sets(z), hurt[z.k] ? 'Schmerz an ' + pl2(hurt[z.k], 'Tag', 'Tagen') + ' in 4 Wochen' : ''].filter(Boolean).join('; ');
       return `<div class="zn-row${z.covered ? ' off' : ''}"><span class="zn-l">${esc(z.l)}${z.focus ? ' <span class="tag olive">Schwerpunkt</span>' : ''}</span><b class="num zn-v">${MB.de(z.min)} min</b><div class="zn-bar" role="img" aria-label="${esc(z.l)}: ${MB.de(z.min)} Minuten je Seite in den letzten 7 Tagen, Ziel ${MB.AIM.low} bis ${MB.AIM.high}${note ? '; ' + note : ''}"><span class="vol-band" style="left:${pct(MB.AIM.low)}%;width:${pct(MB.AIM.high) - pct(MB.AIM.low)}%"></span><i style="width:${pct(z.min)}%"></i></div>${note ? `<span class="small muted zn-n">${esc(capF(note))}</span>` : ''}</div>`; }).join('');
     const since = F.own ? 'Selbst gewählt am ' + E.fmtShort(F.from) + ', Woche ' + Math.min(F.week, 99) + '.' : checkWhy(day);
-    return `<div class="panel" id="mob-zones" style="margin-top:16px"><div class="sec-head"><h3 style="font-size:20px;font-stretch:80%">Minuten je Zone</h3><button class="btn sm quiet" data-a="mob.focus">Schwerpunkte</button></div>
-      <p class="small ink2">Gehalten in den letzten 7 Tagen, je Seite. Heller Bereich: ${MB.AIM.low} bis ${MB.AIM.high} Minuten, mehr bringt kaum noch etwas. Ausgelassene Tage haben keine Folgen.</p>
-      <div class="zn">${rows}</div>
+    return `<div id="mob-zones"><div class="zn">${rows}</div>
+      <p class="small muted">Gehalten in den letzten 7 Tagen, je Seite. Heller Bereich: ${MB.AIM.low} bis ${MB.AIM.high} Minuten, mehr bringt kaum noch etwas.</p>
       ${old ? `<p class="small muted">${old === 1 ? 'Eine Einheit' : old + ' Einheiten'} aus den letzten 7 Tagen ${old === 1 ? 'fehlt' : 'fehlen'} hier: Vor der Version 2.32 hat die App keine Minuten je Zone erfasst.</p>` : ''}
       ${tense ? `<p class="small muted mob-tense">${esc(tense)}</p>` : ''}
-      <p class="small muted">${esc(since)}${F.old ? ' Seit über sechs Wochen dieselben Schwerpunkte: Schau, ob sie noch passen.' : ''}</p>
+      <p class="small muted">${esc(since)}${F.old ? ' Seit über sechs Wochen dieselben Schwerpunkte: Schau, ob sie noch passen.' : ''}</p><button class="btn sm quiet" data-a="mob.focus">Schwerpunkte wählen</button>
       ${tableHtml(['Zone', 'Links', 'Rechts', 'Kraftsätze', 'Check'], N.map(z => [z.l, fmtSec(z.secs[0]), fmtSec(z.secs[1]), z.sets ? n0(z.sets) : '–', z.check ? MB.LV[z.check.lv] : '–']))}
       ${mobKnow()}</div>`;
   }
@@ -456,12 +440,12 @@
       <p class="small muted chk-note">Die Stufen sind für den Selbsttest nicht geprüft und wählen nur die Schwerpunkte. Der nächste Check lohnt sich ab dem ${E.fmtShort(chkNext(c))}</p></div></div>`;
   }
   function checkPanel() {
-    const c = MB.lastCheck(S), d = chkLive(), day = MB.dayOf(new Date()), head = `<div class="sec-head"><h3 style="font-size:20px;font-stretch:80%">Beweglichkeits-Check</h3>${c ? `<span class="sec-meta">zuletzt ${E.fmtShort(c.date)}</span>` : ''}</div>`;
+    const c = MB.lastCheck(S), d = chkLive(), day = MB.dayOf(new Date());
     const ch = MB.changes(S).filter(x => x.to < x.from), due = c && E.diffDays(c.date, day) >= MB.CHECK_DAYS;
-    const body = d ? `<p class="small ink2">Angefangen: ${Math.max(0, chkTests(d).indexOf((chkStep() || { z: '' }).z))} von ${chkTests(d).length} Tests.</p><div class="row wrap"><a class="btn sm" href="#/training/check">${ic('play')}Weitermachen</a><button class="btn sm ghost" data-a="chk.drop">Verwerfen</button></div>`
+    const body = d ? `<p class="small ink2">Angefangen: ${Math.max(0, chkTests(d).indexOf((chkStep() || { z: '' }).z))} von ${chkTests(d).length} Tests.</p><div class="row wrap"><a class="btn sm" href="#/training/check">Weitermachen</a><button class="btn sm ghost" data-a="chk.drop">Verwerfen</button></div>`
       : c ? `<p class="small ink2">${esc(checkWords())}${ch.length ? ' Besser als davor: ' + esc(MB.list(ch.map(MB.changeText))) + '.' : ''}</p><div class="row wrap"><button class="btn sm quiet" data-a="chk.show">Ergebnis ansehen</button><button class="btn sm${due ? '' : ' quiet'}" data-a="chk.open">${due ? 'Neuer Check, 4 Minuten' : 'Noch einmal'}</button></div>${due ? '' : `<p class="small muted chk-note">Der nächste lohnt sich ab dem ${E.fmtShort(chkNext(c))}; Beweglichkeit ändert sich langsam.</p>`}`
-      : `<p class="small ink2">Wo bist du eng? Sieben kurze Tests mit Bildern, etwa vier Minuten. Daraus wählt die App deine zwei Schwerpunkte.</p><button class="btn sm" data-a="chk.open">${ic('play')}Check ansehen</button>`;
-    return `<div class="panel" id="mob-check" style="margin-top:16px">${head}${body}</div>`;
+      : `<p class="small ink2">Wo bist du eng? Sieben kurze Tests mit Bildern, etwa vier Minuten. Daraus wählt die App deine zwei Schwerpunkte.</p><button class="btn sm" data-a="chk.open">Check ansehen</button>`;
+    return `<div id="mob-check">${body}</div>`;
   }
   Object.assign(A, {
     'chk.open': () => { ui.chkDone = false; location.hash = '#/training/check'; },
@@ -475,7 +459,7 @@
     'chk.ouch': () => { const d = chkLive(), x = chkStep(); if (!x) return; S.mob.out[x.z] = MB.dayOf(new Date()); delete d.a[x.z]; d.steps = d.steps.filter(y => y.z !== x.z); toast(MB.zoneName(x.z) + ' bleibt für heute raus. Hält der Schmerz an, lass ihn ärztlich oder physiotherapeutisch abklären.', null, { ms: 7000, icon: 'alert' }); chkGo(x.s === 1 ? d.i - 1 : d.i); },
     'chk.pause': () => { mobHush(); save(true); location.hash = '#/training/zuhause'; },
     'chk.drop': () => { const d = S.mob.draft; S.mob.draft = null; save(true); render(); toast('Check verworfen', () => { S.mob.draft = d; }); },
-    'chk.later': () => { S.mob.later = MB.dayOf(new Date()); save(true); render(); toast('In zwei Wochen fragt die App wieder. Den Check findest du unter Training, Zuhause und Dehnen.', () => { delete S.mob.later; }); },
+    'chk.later': () => { S.mob.later = MB.dayOf(new Date()); save(true); render(); toast('In zwei Wochen fragt die App wieder. Den Check findest du unter Training, Dehnen.', () => { delete S.mob.later; }); },
     'chk.take': () => { const day = MB.dayOf(new Date()); S.mob.focus = { zones: MB.autoFocus(S, day), from: day, own: false }; save(); render(); toast('Schwerpunkte übernommen'); },
     'chk.done': () => { ui.chkDone = false; location.hash = '#/training/zuhause'; },
     'warm.go': () => warmStart()

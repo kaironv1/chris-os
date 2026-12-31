@@ -23,7 +23,7 @@ PREP = r"""(() => {
   for (let i = 0; i < 5; i++) S.wardrobe.wear.push({ date: E.addDays('2026-11-16', i), items: [], key: 'x' + i, occasion: 'smart' });
   localStorage.setItem('haltung.v1', JSON.stringify(S));
 })()"""
-SEC = 'section.review[aria-label="Monatsrückblick"]'
+SEC = '[data-row="review-m"]'
 
 
 async def main():
@@ -33,10 +33,9 @@ async def main():
         await pg.goto(URL + '#/heute'); await pg.wait_for_timeout(500)
         await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_timeout(500)
         assert await pg.locator(SEC).count() == 1
-        assert await pg.locator('section.review[aria-label="Wochenrückblick"]').count() == 1, 'Dienstag: Wochenrückblick bleibt'
+        assert await pg.locator('[data-row="review"]').count() == 1, 'Dienstag: Wochenrückblick bleibt'
         head = await pg.inner_text(SEC)
-        assert 'Rückblick auf den November' in head and 'Kraft 7 von etwa 9' in head and '1 Infekt' in head, head
-        await pg.click(SEC + ' .fold-head'); await pg.wait_for_timeout(200)
+        assert 'Rückblick auf den November' in head, head
         keys = await pg.eval_on_selector_all(SEC + ' .rv-k', 'els => els.map(e => e.textContent)')
         assert keys == ['Schlaf', 'Beschwerden', 'Infekte', 'Training', 'Gewicht', 'Eiweiß', 'Outfit'], keys
         txt = {k: v for k, v in zip(keys, await pg.eval_on_selector_all(SEC + ' .rv-t', 'els => els.map(e => e.textContent)'))}
@@ -79,8 +78,6 @@ async def main():
         await pg.clock.set_fixed_time(datetime.datetime(2026, 11, 3, 8, 0)); await pg.reload(); await pg.wait_for_timeout(400)
         t = await pg.inner_text(SEC)
         assert 'Rückblick auf den Oktober' in t
-        await pg.click(SEC + ' .fold-head'); await pg.wait_for_timeout(200)
-        t = await pg.inner_text(SEC)
         assert 'Vormonat' not in t and 'verglichen' not in t, t
         await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_timeout(300)
         assert 'Zuletzt neu: ' in await pg.inner_text('[data-a="about.tap"]')

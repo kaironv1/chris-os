@@ -14,7 +14,7 @@
   const hday = d => (S.health.days || {})[d] || null;
   function hEdit(d) {
     const D = S.health.days; if (!D[d]) D[d] = { sym: {}, meas: [], f: {} };
-    const x = D[d]; x.sym = x.sym || {}; x.meas = x.meas || []; x.f = x.f || {}; x.t = Date.now(); ui.savedPulse = true;
+    const x = D[d]; x.sym = x.sym || {}; x.meas = x.meas || []; x.f = x.f || {}; x.t = Date.now();
     if (d === E.today() && WX && WX.home && !x.wx) { const w = E.dayWeather(WX.home, d); if (w) x.wx = { tMin: Math.round(w.tMin), tMax: Math.round(w.tMax) }; }
     return x;
   }
@@ -28,10 +28,10 @@
   const docName = id => { const x = docById(id); return x ? (x.title + (x.name ? ', ' + x.name : '')) : 'Arzt'; };
   const WARN_CLS = { ruhig: 'ok', achtung: 'warn', schonen: 'stop', arzt: 'stop' };
   const warnReasons = w => w.red.concat(w.reasons);
-  function warnPill(d, always) {
-    const w = H.warning(S, d);
-    if (!always && w.level === 'ruhig' && !w.hasToday && !w.basedOnYesterday) return '';
-    return `<a class="day-pill wp wp-${WARN_CLS[w.level]}" href="#/gesundheit/muster" title="Frühwarnung: ${esc(H.LEVEL[w.level])}">${ic(w.level === 'ruhig' ? 'health' : 'alert')}${esc(H.LEVEL[w.level])}</a>`;
+  // Only when it has something to say (2.35)
+  function warnPill(d) {
+    const w = H.warning(S, d); if (w.level === 'ruhig') return '';
+    return `<a class="wp wp-${WARN_CLS[w.level]}" href="#/gesundheit/muster">${ic('alert')}${esc(H.LEVEL[w.level])}</a>`;
   }
   const fmtTime = ts => { const d = new Date(ts); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
@@ -116,65 +116,18 @@
 
   // ---------- Heute: compact check-in ----------
   const hungerChip = (d, x) => x.breath >= 1 ? `<div class="hunger">${toggleChip('hc.f', d, 'nuechtern', (x.f || {}).nuechtern, 'Bei Hunger aufgefallen')}</div>` : '';
-  function preventNote(w) {
-    if (!w.prevent || !w.prevent.length) return '';
-    return `<div class="warn-mini wp-calm">${ic('moon')}<div><b>Vorbeugen:</b> ${w.prevent.map(p => esc(p.text) + '. ' + esc(p.tip)).join(' ')}</div></div>`;
-  }
-  // Visible autosave: every tap saves at once; the badge shows when, and pulses right after a change
-  function savedBadge(ts) {
-    const just = ui.savedPulse; ui.savedPulse = false;
-    const day = E.iso(new Date(ts));
-    return `<span class="saved${just ? ' just' : ''}">${ic('check')}Gespeichert ${day === E.today() ? fmtTime(ts) : 'am ' + E.fmtShort(day)}</span>`;
-  }
-  // Last check-in change made today: today's entry, or yesterday's mood entered this morning
-  const savedToday = (d, x, yx) => Math.max(x.t || 0, yx && yx.t && E.iso(new Date(yx.t)) === d ? yx.t : 0);
-  const BREATH = ['frisch', 'geht so', 'schlecht'];
-  function checkinSum(d, x, yx, early) {
-    if (!H.hasData(x)) {
-      if (savedToday(d, x, yx)) return 'Gestern eingetragen, heute noch offen';
-      return early ? 'Schlaf und Anzeichen, dauert 10 Sekunden' : 'Noch nicht eingetragen, dauert 10 Sekunden';
-    }
-    const parts = [];
-    if (x.sleepH != null) parts.push('Schlaf ' + n0(x.sleepH) + ' h');
-    // Complaints of one entry: names with strength, pain spots as a count
-    const symSum = s => {
-      const sym = Object.keys(s || {}).filter(k => s[k] && !k.startsWith('bm:')).map(k => H.symLabel(k) + ' ' + H.INT[s[k]]);
-      const bm = Object.keys(s || {}).filter(k => s[k] && k.startsWith('bm:')).length;
-      return sym.concat(bm ? [bm === 1 ? '1 Schmerzstelle' : bm + ' Schmerzstellen'] : []);
-    };
-    const ps = H.parts(x);
-    // With times of day (2.16) the course in order: "morgens Kopfschmerzen mittel, abends nichts gespürt"
-    if (ps.some(p => p.k !== 'ganz')) ps.forEach(p => { const s = symSum(p.sym); parts.push((p.k === 'ganz' ? '' : H.tzById(p.k).w + ' ') + (s.length ? s.join(', ') : 'nichts gespürt')); });
-    else { const s = symSum(x.sym); if (s.length) parts.push(s.join(', ')); else if (x.none) parts.push('nichts gespürt'); }
-    if (x.breath != null) parts.push('Atem ' + BREATH[x.breath]);
-    if (x.mood != null) parts.push('Befinden ' + x.mood + ' von 5');
-    return esc(parts.join(', '));
-  }
-  function checkinToday(d) {
-    const x = hday(d) || { sym: {}, meas: [], f: {} };
-    const w = H.warning(S, d);
-    const early = new Date().getHours() < 11 && d === E.today();
-    const yd = E.addDays(d, -1), yx = hday(yd);
-    const ts = savedToday(d, x, yx);
-    const moodRow = early
-      ? ((!yx || yx.mood == null || E.iso(new Date(yx.t || 0)) === d) ? `<div class="hrow"><span class="hlbl">Gestern insgesamt</span>${scaleCtl(yd, 'mood', yx ? yx.mood : null, 'schlecht', 'sehr gut')}</div>` : '')
-      : `<div class="hrow"><span class="hlbl">Befinden heute</span>${scaleCtl(d, 'mood', x.mood, 'schlecht', 'sehr gut')}</div>`;
-    const meta = ts ? savedBadge(ts) : `<span class="fold-badge due">offen</span>`;
-    const xs = expSum();
-    // Complaints per time of day (2.16): the chips show and edit the chosen one, the others stand below
-    const tz = tzSel(d), e = H.entry(x, tz) || tzEmpty;
-    const others = H.parts(x).filter(p => p.k !== tz);
-    return fold('checkin', 'Wie geht’s dir?', checkinSum(d, x, yx, early) + (xs ? esc(', ' + xs) : ''), meta, () => `
-      <div class="hrow stack"><span class="hlbl">Schlaf letzte Nacht</span>${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div>
+  // The compact check-in, opened from Heute with „Eintragen“ (2.35, K91): sleep, complaints per time of day (2.16), breath, mood
+  function checkinBody(d) {
+    const x = hday(d) || { sym: {}, meas: [], f: {} }, early = new Date().getHours() < 11 && d === E.today(), yd = E.addDays(d, -1), yx = hday(yd);
+    const tz = tzSel(d), e = H.entry(x, tz) || tzEmpty, others = H.parts(x).filter(p => p.k !== tz);
+    const mood = early ? (!yx || yx.mood == null || E.iso(new Date(yx.t || 0)) === d ? ['Gestern insgesamt', yd, yx ? yx.mood : null] : null) : ['Befinden heute', d, x.mood];
+    return `<div class="hrow stack"><span class="hlbl">Schlaf letzte Nacht</span>${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div>
       <div class="hrow stack"><span class="hlbl">Spürst du was?</span>${tzSeg(d, x, tz)}${noneChip(d, tz, e)}<div class="schips">${H.QUICK.map(k => symChip(d, k, e.sym[k], tz)).join('')}</div>
         ${others.length ? `<p class="small ink2 tz-other">Heute schon: ${esc(others.map(p => tzLabel(p.k) + ': ' + H.entryText(p)).join('. '))}.</p>` : ''}</div>
       <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
-      ${moodRow}
+      ${mood ? `<div class="hrow"><span class="hlbl">${mood[0]}</span>${scaleCtl(mood[1], 'mood', mood[2], 'schlecht', 'sehr gut')}</div>` : ''}
       ${expRow()}
-      ${early ? '<p class="small muted" style="margin-top:6px">Wie der Tag insgesamt war, trägst du ab Mittag oder abends ein.</p>' : ''}
-      ${w.level !== 'ruhig' ? `<div class="warn-mini wp-${WARN_CLS[w.level]}">${ic('alert')}<div><b>${esc(H.LEVEL[w.level])}:</b> ${esc(warnReasons(w).slice(0, 2).join(', '))}. <a href="#/gesundheit/muster">Was jetzt hilft</a></div></div>` : preventNote(w)}
-      <p class="autosave">${ic('check')}Jede Angabe speichert sich sofort, ohne Knopf.</p>
-      <a class="link-btn small" href="#/gesundheit" style="display:inline-block;margin-top:6px">Mehr eintragen oder für frühere Tage nachtragen</a>`);
+      <a class="link-btn small" href="#/gesundheit">Mehr eintragen oder für frühere Tage</a>`;
   }
 
   // ---------- Heute: reminders (care, check-ups, appointments, meds) ----------
@@ -193,69 +146,12 @@
   // Check-ups that are due and not put off: the same list on Heute and in the menu numbers (2.17)
   const vsOpen = d => S.health.vorsorge.map(v => ({ v, du: H.vorsorgeDue(S, v, d) })).filter(x => x.du.state === 'faellig' && !(x.v.snooze && x.v.snooze > d));
   const fuOpen = d => (S.health.followups || []).filter(f => !f.done && f.by <= E.addDays(d, 7));
-  // Menu numbers: exactly the items that can be ticked off in the reminders. Medicines count from their time on.
-  // What is open on Gesundheit (2.20): medicines from their time on, not taken and not skipped, due check-ups, follow-ups
-  function healthOpen(d) {
-    const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    const meds = d === E.today() ? medsDue(d).filter(x => !x.done && x.t <= hm) : [];
-    return { meds, vs: vsOpen(d), fu: fuOpen(d) };
-  }
-  function openCounts(d) {
-    const o = healthOpen(d);
-    return { pflege: E.dueList(S, d).length, gesundheit: o.meds.length + o.vs.length + o.fu.length };
-  }
-  // The box above the tabs: exactly what the number in the menu counts, each with a way to settle it
-  function healthOpenBox(d) {
-    const o = healthOpen(d), n = o.meds.length + o.vs.length + o.fu.length;
-    if (!n) return '';
-    const rows = [
-      ...o.meds.map(x => `<li><button class="check" data-a="med.take" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-pressed="false" aria-label="${esc(x.m.name)} um ${x.t} genommen">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.m.name)} <span class="muted num">${x.t}</span></div><div class="check-meta">Medikament, heute noch nicht abgehakt</div></div><button class="btn sm ghost" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-label="${esc(x.m.name)} um ${x.t} heute auslassen">Auslassen</button></li>`),
-      ...o.vs.map(x => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(x.v.name)}</div><div class="check-meta over">Vorsorge, fällig seit ${E.fmtDate(x.du.date)}</div></div><button class="btn sm ghost" data-a="vs.snooze" data-id="${x.v.id}" aria-label="${esc(x.v.name)} in vier Wochen wieder anzeigen">Später</button><button class="btn sm quiet" data-a="vs.done" data-id="${x.v.id}" aria-label="${esc(x.v.name)} erledigt">Erledigt</button></li>`),
-      ...o.fu.map(f => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(f.text)}</div><div class="check-meta">Rückfrage, bis ${E.fmtDate(f.by)}</div></div><button class="btn sm quiet" data-a="fu.done" data-id="${f.id}" aria-label="${esc(f.text)} erledigt">Erledigt</button></li>`)
-    ];
-    return `<section class="panel health-open" id="health-open" aria-label="Noch offen"><div class="sec-head"><h2 class="sec-title">Noch offen</h2><span class="sec-meta">Das zählt die ${n} im Menü</span></div><ul class="checklist">${rows.join('')}</ul></section>`;
-  }
-  function remindersToday(d) {
-    const meds = medsDue(d);
-    const care = E.dueList(S, d);
-    const vs = vsOpen(d);
-    const appts = S.health.appts.filter(a => !a.done && a.date >= d && E.diffDays(d, a.date) <= 7).sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1);
-    const fu = fuOpen(d);
-    const n = meds.filter(x => !x.done).length + care.length + vs.length + fu.length;
-    const wx = WX && WX.home ? E.dayWeather(WX.home, d) : null;
-    const uv = wx && wx.uv != null ? Math.round(wx.uv) : null;
-    const open = [...meds.filter(x => !x.done).map(x => x.m.name + ' ' + x.t), ...appts.map(a => docName(a.doc) + ' ' + E.fmtRel(a.date)), ...care.map(x => x.t.name), ...vs.map(x => x.v.name), ...fu.map(f => f.text)];
-    const sum = (uv != null && uv >= 3 ? 'UV-Index ' + uv + ', Sonnenschutz. ' : '') + (open.length ? open.slice(0, 3).join(', ') + (open.length > 3 ? ' und ' + (open.length - 3) + ' mehr' : '') : 'Heute steht nichts an');
-    const meta = n ? `<span class="fold-badge due">${n} offen</span>` : `<span class="fold-badge">nichts offen</span>`;
-    return fold('reminders', 'Erinnerungen', esc(sum), meta, () => remindersBody(d, meds, care, vs, appts, fu, n, uv));
-  }
-  function remindersBody(d, meds, care, vs, appts, fu, n, uv) {
-    let html = '';
-    if (uv != null && uv >= 3) html += `<div class="warn-mini wp-warn" style="margin:2px 0 6px">${ic('sun')}<div><b>UV-Index ${uv}:</b> Sonnenschutz auf Gesicht, Ohren und Kopf.</div></div>`;
-    if (meds.length) html += `<h3 class="mini-h">Medikamente</h3><ul class="checklist">${meds.map(x => `<li class="${x.done ? 'done' : ''}"><button class="check" data-a="med.take" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-pressed="${x.done}" aria-label="${esc(x.m.name)} um ${x.t}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.m.name)} <span class="muted num">${x.t}</span></div><div class="check-meta">${esc([x.skip ? 'heute ausgelassen' : '', x.m.dose, x.m.note].filter(Boolean).join(', '))}</div></div>${x.done ? '' : `<button class="btn sm ghost" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}" aria-label="${esc(x.m.name)} um ${x.t} heute auslassen">Auslassen</button>`}</li>`).join('')}</ul>`;
-    if (appts.length) html += `<h3 class="mini-h">Termine</h3><ul class="checklist">${appts.map(a => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--denim)">${ic('doc')}</span><div class="check-body"><div class="check-name">${esc(docName(a.doc))}</div><div class="check-meta">${E.fmtRel(a.date)}${a.time ? ', ' + a.time + ' Uhr' : ''}${a.reason ? ', ' + esc(a.reason) : ''}</div></div></li>`).join('')}</ul>`;
-    if (care.length) html += `<h3 class="mini-h">Pflege</h3><ul class="checklist">${care.map(x => checkRow(x.t, false, 'rhythm', d, dueText(x.d))).join('')}</ul>`;
-    if (vs.length || fu.length) html += `<h3 class="mini-h">Beim Arzt zu erledigen</h3><ul class="checklist">${vs.map(x => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(x.v.name)}</div><div class="check-meta over">fällig seit ${E.fmtDate(x.du.date)}, <a href="#/gesundheit/aerzte">planen</a></div></div><button class="btn sm ghost" data-a="vs.snooze" data-id="${x.v.id}" aria-label="${esc(x.v.name)} in vier Wochen wieder anzeigen">Später</button><button class="btn sm quiet" data-a="vs.done" data-id="${x.v.id}" aria-label="${esc(x.v.name)} erledigt">Erledigt</button></li>`).join('')}${fu.map(f => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(f.text)}</div><div class="check-meta">bis ${E.fmtDate(f.by)}</div></div><button class="btn sm quiet" data-a="fu.done" data-id="${f.id}">Erledigt</button></li>`).join('')}</ul>`;
-    if (!n && !meds.length) {
-      const next = S.grooming.tasks.map(t => ({ t, du: E.due(S, t, d) })).filter(x => x.du.diff > 0).sort((a, b) => a.du.diff - b.du.diff)[0];
-      html += `<p class="small ink2">Heute steht nichts an.${next ? ' Als Nächstes: ' + esc(next.t.name) + ' ' + E.fmtRel(next.du.date) + '.' : ''}</p>`;
-    }
-    return html;
-  }
 
   // ---------- Gesundheit: view ----------
+  const HE_TABS = [['', 'Check-in'], ['verlauf', 'Verläufe'], ['muster', 'Muster'], ['experimente', 'Experimente'], ['aerzte', 'Ärzte'], ['medikamente', 'Medikamente'], ['bericht', 'Bericht']];
   function viewHealth(sub) {
-    const tabs = `<nav class="tabs" aria-label="Gesundheit">${[['', 'Check-in'], ['verlauf', 'Verläufe'], ['muster', 'Muster'], ['experimente', 'Experimente'], ['aerzte', 'Ärzte und Vorsorge'], ['medikamente', 'Medikamente'], ['bericht', 'Bericht für den Arzt']].map(([k, l]) => `<a href="#/gesundheit${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
-    const head = `<header class="page-head"><div><h1 class="page-title">Gesundheit</h1><p class="page-sub">Kurz eintragen, wie es dir geht. Die App erkennt deine Muster und bereitet Arzttermine vor.</p></div>${warnPill(E.today())}</header>`;
-    let body;
-    if (sub === 'muster') body = viewPatterns();
-    else if (sub === 'verlauf') body = viewTrends();
-    else if (sub === 'experimente') body = viewExperiments();
-    else if (sub === 'aerzte') body = viewDoctors();
-    else if (sub === 'medikamente') body = viewMeds();
-    else if (sub === 'bericht') body = viewReport();
-    else body = viewCheckin();
-    return `<div class="page">${head}${healthOpenBox(E.today())}${tabs}${body}<p class="small muted" style="margin-top:28px">Die Hinweise ersetzen keine ärztliche Beratung. Bei Atemnot, Brustschmerz oder sehr hohem Fieber: Praxis oder ärztlicher Bereitschaftsdienst 116 117, im Notfall 112.</p></div>`;
+    const body = sub === 'muster' ? viewPatterns() : sub === 'verlauf' ? viewTrends() : sub === 'experimente' ? viewExperiments() : sub === 'aerzte' ? viewDoctors() : sub === 'medikamente' ? viewMeds() : sub === 'bericht' ? viewReport() : viewCheckin();
+    return `<div class="page">${pageHead('Gesundheit', sub === 'muster' ? '' : warnPill(E.today()))}${tabs('Gesundheit', 'gesundheit', HE_TABS, sub)}${body}<p class="small muted page-foot">Die Hinweise ersetzen keine ärztliche Beratung. Bei Atemnot, Brustschmerz oder sehr hohem Fieber: Praxis oder ärztlicher Bereitschaftsdienst 116 117, im Notfall 112.</p></div>`;
   }
 
   // Earliest day for entries after the fact; anything before is most likely a typo in the year
@@ -270,41 +166,35 @@
     const tz = tzSel(d), e = H.entry(x, tz) || tzEmpty;
     const yr = d.slice(0, 4) !== t.slice(0, 4) ? ' ' + d.slice(0, 4) : '';
     // Any earlier day (2.16): the three last days at a tap, every other one with the arrows or the calendar
-    const daySel = `<div class="row wrap hday" style="gap:8px 10px;margin-bottom:10px">${seg('Tag', [[E.addDays(t, -2), E.WD_LONG[E.weekday(E.addDays(t, -2))]], [E.addDays(t, -1), 'Gestern'], [t, 'Heute']], d, { a: 'hc.date' })}
+    const daySel = `<div class="row wrap hday">${seg('Tag', [[E.addDays(t, -2), E.WD_LONG[E.weekday(E.addDays(t, -2))]], [E.addDays(t, -1), 'Gestern'], [t, 'Heute']], d, { a: 'hc.date' })}
         <span class="hday-nav"><button class="icon-btn" data-a="hc.day" data-v="-1" aria-label="Einen Tag früher">${ic('back')}</button><input type="date" class="inline-date" value="${d}" min="${H_MIN}" max="${t}" data-c="hc.dateIn" aria-label="Tag wählen"><button class="icon-btn" data-a="hc.day" data-v="1" aria-label="Einen Tag später"${d >= t ? ' disabled' : ''}>${ic('chev')}</button></span></div>
-      ${d !== t ? `<div class="hday-note">${ic('cal')}<div class="hday-txt"><span>Du trägst nach für <b>${esc(E.fmtLong(d) + yr)}</b>.</span><button class="link-btn small" data-a="hc.day" data-v="0">Zurück zu heute</button></div></div>` : ''}
-      <div class="row wrap" style="gap:10px;margin-bottom:16px"><span class="small muted grow">${x.t ? savedBadge(x.t) + ' ' : ''}Jede Angabe speichert sich sofort, ohne Knopf.</span><button class="btn sm ghost" data-a="ics.checkin">${ic('cal')}Tägliche Erinnerung</button></div>`;
-    const left = `<div class="panel"><h2 class="sec-title" style="margin-bottom:10px">Allgemein</h2>
-        <div class="hrow"><span class="hlbl">Befinden</span>${scaleCtl(d, 'mood', x.mood, 'schlecht', 'sehr gut')}</div>
-        <div class="hrow"><span class="hlbl">Energie</span>${scaleCtl(d, 'energy', x.energy, 'leer', 'voll da')}</div>
-        <div class="hrow"><span class="hlbl">Stress</span>${scaleCtl(d, 'stress', x.stress, 'entspannt', 'sehr hoch')}</div>
-        <div class="hrow"><span class="hlbl">Schlaf</span><div class="stack">${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div></div>
-        <div class="hrow"><span class="hlbl">Schlafqualität</span>${scaleCtl(d, 'sleepQ', x.sleepQ, 'unruhig', 'erholsam')}</div>
-        <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
-        <div class="hrow"><span class="hlbl">Temperatur</span><span class="row" style="gap:8px"><input type="text" inputmode="decimal" class="inline-num" value="${x.temp == null ? '' : n0(x.temp)}" placeholder="°C" data-c="hc.temp" data-d="${d}" data-tz="${tz}" aria-label="Körpertemperatur in Grad Celsius"><span class="small muted">nur wenn gemessen</span></span></div>
+      ${d !== t ? `<div class="hday-note"><div class="hday-txt"><span>Du trägst nach für <b>${esc(E.fmtLong(d) + yr)}</b>.</span><button class="link-btn small" data-a="hc.day" data-v="0">Zurück zu heute</button></div></div>` : ''}`;
+    const f = x.f || {}, all = foldOpen('hc-all'), P = H.parts(x), join = L => L.filter(Boolean).join(', '), scale = (k, l, lo, hi) => `<div class="hrow"><span class="hlbl">${l}</span>${scaleCtl(d, k, x[k], lo, hi)}</div>`;
+    const chips = (k, list, txt) => `<div class="schips">${list.map(n => `<button class="chip" data-a="hc.fnum" data-d="${d}" data-k="${k}" data-v="${n}" aria-pressed="${f[k] === n}">${txt(n)}</button>`).join('')}</div>`;
+    const spots = Object.keys(e.sym || {}).filter(k => k.startsWith('bm:') && e.sym[k]).map(k => H.symLabel(k).replace('Schmerz ', '')), meas = (x.meas || []).map(id => (S.health.measures.find(m => m.id === id) || { l: id }).l);
+    const body = `<section class="hc-main">${scale('mood', 'Befinden', 'schlecht', 'sehr gut')}
+        <div class="hrow stack"><span class="hlbl">Beschwerden</span>${tzSeg(d, x, tz)}${noneChip(d, tz, e)}
+        ${all ? `${groups.map(g => `<h3 class="mini-h">${g === 'Warnzeichen' ? 'Warnzeichen, bitte ärztlich abklären' : g}</h3><div class="schips">${H.SYMPTOMS.filter(s => s.g === g).map(s => symChip(d, s.id, e.sym[s.id], tz)).join('')}${g === 'Körper' ? custom.map(k => symChip(d, k, e.sym[k], tz)).join('') + `<button class="chip" data-a="hc.custom" data-d="${d}" data-tz="${tz}">${ic('plus')}Eigene</button>` : ''}</div>`).join('')}`
+          : `<div class="schips">${H.QUICK.concat(Object.keys(e.sym || {}).filter(k => e.sym[k] && !k.startsWith('bm:') && !H.QUICK.includes(k))).map(k => symChip(d, k, e.sym[k], tz)).join('')}</div><button class="btn quiet list-all" data-a="fold" data-k="hc-all" aria-expanded="false">Alle Beschwerden</button>`}</div></section>
+      <div class="rows">${P.some(p => p.k !== 'ganz') ? more('hc-course', 'Tagesverlauf', '', () => tzList(d, x, tz)) : ''}
+        ${more('hc-map', 'Körperkarte', trunc(join(spots), 28), () => `<p class="small muted">Gilt für: ${esc(tzLabel(tz))}</p>${bodyMap(d, e, tz)}`)}
+        ${more('hc-sleep', 'Schlaf', x.sleepH != null ? n0(x.sleepH) + ' h' : '', () => `<div class="hrow stack">${sleepCtl(d, x.sleepH)}${ghSleepLine(d, x)}</div>${scale('sleepQ', 'Schlafqualität', 'unruhig', 'erholsam')}`)}
+        ${more('hc-vals', 'Energie, Stress, Atem', join([x.energy != null ? 'Energie ' + x.energy : '', x.stress != null ? 'Stress ' + x.stress : '', x.temp != null ? n0(x.temp) + ' °C' : '']), () => `${scale('energy', 'Energie', 'leer', 'voll da')}${scale('stress', 'Stress', 'entspannt', 'sehr hoch')}
+          <div class="hrow"><span class="hlbl">Atem</span><div>${breathCtl(d, x.breath)}${hungerChip(d, x)}</div></div>
+          <div class="hrow"><span class="hlbl">Temperatur</span><input type="text" inputmode="decimal" class="inline-num" value="${x.temp == null ? '' : n0(x.temp)}" placeholder="°C" data-c="hc.temp" data-d="${d}" data-tz="${tz}" aria-label="Körpertemperatur in Grad Celsius"></div>`)}
+        ${more('hc-meas', 'Maßnahmen', trunc(join(meas), 28), () => `<div class="schips">${S.health.measures.map(m => toggleChip('hc.meas', d, m.id, (x.meas || []).includes(m.id), m.l)).join('')}<button class="chip" data-a="hc.measadd">${ic('plus')}Eigene</button></div>`)}
+        ${more('hc-infl', 'Kaffee, Trinken, Einflüsse', join([f.kaffee != null ? f.kaffee + ' Kaffee' : '', f.wasser != null ? n0(f.wasser) + ' l' : '']), () => `<div class="hrow"><span class="hlbl">Kaffee</span>${chips('kaffee', [0, 1, 2, 3, 4, 5], n => n === 5 ? '5+' : n)}</div>
+          <div class="hrow"><span class="hlbl">Getrunken</span>${chips('wasser', [1, 1.5, 2, 2.5, 3], n => n0(n) + (n === 3 ? '+' : '') + ' l')}</div>
+          <div class="schips">${H.FACTORS.map(q => toggleChip('hc.f', d, q.id, f[q.id], q.l)).join('')}</div>
+          <p class="small muted">Zungenschaber, Zahnseide und Nasenspülung gelten als gemacht, außer du markierst sie als ausgelassen.</p>${nutriHint(d)}`)}
         ${expDayRow(d)}
-      </div>
-      <div class="panel" style="margin-top:16px"><div class="sec-head"><h2 class="sec-title">Beschwerden</h2><span class="sec-meta">Tagesverlauf</span></div>
-        <p class="small muted" style="margin:-4px 0 10px">Für den ganzen Tag oder je Tageszeit, auch nachträglich. So hältst du fest, wie es sich über den Tag entwickelt, etwa morgens Kopfschmerzen und abends nichts mehr.</p>
-        ${tzList(d, x, tz)}
-        <div class="tz-cap"><span class="grow"><b>${esc(tzLabel(tz))}</b>${tz === 'ganz' ? ', ohne Tageszeit' : ''}: tippen für leicht, mittel, stark, wieder aus.</span></div>${noneChip(d, tz, e)}
-        ${groups.map(g => `<h3 class="mini-h">${g === 'Warnzeichen' ? 'Warnzeichen, bitte ärztlich abklären' : g}</h3><div class="schips">${H.SYMPTOMS.filter(s => s.g === g).map(s => symChip(d, s.id, e.sym[s.id], tz)).join('')}${g === 'Körper' ? custom.map(k => symChip(d, k, e.sym[k], tz)).join('') + `<button class="chip" data-a="hc.custom" data-d="${d}" data-tz="${tz}">${ic('plus')}Eigene</button>` : ''}</div>`).join('')}
-      </div>`;
-    const measures = S.health.measures.map(m => toggleChip('hc.meas', d, m.id, (x.meas || []).includes(m.id), m.l)).join('');
-    const kaffee = [0, 1, 2, 3, 4, 5].map(n => `<button class="chip" data-a="hc.fnum" data-d="${d}" data-k="kaffee" data-v="${n}" aria-pressed="${(x.f || {}).kaffee === n}">${n === 5 ? '5+' : n}</button>`).join('');
-    const wasser = [1, 1.5, 2, 2.5, 3].map(n => `<button class="chip" data-a="hc.fnum" data-d="${d}" data-k="wasser" data-v="${n}" aria-pressed="${(x.f || {}).wasser === n}">${n0(n)}${n === 3 ? '+' : ''} l</button>`).join('');
-    const right = `<div class="panel"><h2 class="sec-title" style="margin-bottom:6px">Körperkarte</h2><p class="small muted" style="margin-bottom:10px">Wo tut es weh oder ist verspannt? Gilt für: ${esc(tzLabel(tz))}, wie bei den Beschwerden.</p>${bodyMap(d, e, tz)}</div>
-      <div class="panel" style="margin-top:16px"><div class="sec-head"><h2 class="sec-title">Maßnahmen</h2><span class="sec-meta">was du heute dagegen tust</span></div><div class="schips">${measures}<button class="chip" data-a="hc.measadd">${ic('plus')}Eigene</button></div></div>
-      <div class="panel" style="margin-top:16px"><div class="sec-head"><h2 class="sec-title">Einflüsse</h2><span class="sec-meta">für Muster und Mundgeruch</span></div>
-        <div class="hrow"><span class="hlbl">Kaffee</span><div class="schips">${kaffee}</div></div>
-        <div class="hrow"><span class="hlbl">Getrunken</span><div class="schips">${wasser}</div></div>
-        <div class="schips" style="margin-top:8px">${H.FACTORS.map(f => toggleChip('hc.f', d, f.id, (x.f || {})[f.id], f.l)).join('')}</div>
-        <p class="small muted" style="margin-top:8px">Deine Routine (Zungenschaber, Zahnseide, Nasenspülung) gilt als erledigt, außer du markierst sie hier als ausgelassen.</p>${nutriHint(d)}</div>
-      <div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:8px">Notiz</h2><textarea class="area" rows="3" data-c="hc.note" data-i="hc.noteI" data-d="${d}" placeholder="Was dir sonst auffällt" aria-label="Notiz zum Tag">${esc(x.note || '')}</textarea>
-        <div class="row wrap" style="margin-top:10px"><button class="btn sm quiet" data-a="obs.new">${ic('camera')}Beobachtung mit Foto festhalten</button><span class="small muted">z. B. Hautveränderung, Muttermal, Schwellung</span></div></div>`;
-    const obs = S.health.obs.slice().sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 6);
-    const obsHtml = obs.length ? `<h2 class="block-title">Beobachtungen</h2><div class="obs-list">${obs.map(o => `<article class="obs"><div class="obs-art">${Photos.url('obs:' + o.id) ? `<img src="${Photos.url('obs:' + o.id)}" alt="Foto: ${esc(o.text)}">` : ic('note')}</div><div><div class="check-name">${esc(o.text)}</div><div class="check-meta">${E.fmtDate(o.date)}${o.region ? ', ' + esc(H.regById(o.region) ? H.regById(o.region).l : o.region) : ''}${o.fach ? ', ' + esc(H.FACH[o.fach] || '') : ''}</div><button class="link-btn small" data-a="obs.del" data-id="${o.id}">Löschen</button></div></article>`).join('')}</div>` : '';
-    return `${daySel}<div class="two-col">${'<div>' + left + '</div>'}${'<div>' + right + '</div>'}</div>${obsHtml}`;
+        ${more('hc-note', 'Notiz', x.note ? trunc(x.note, 24) : '', () => `<textarea class="area" rows="3" data-c="hc.note" data-i="hc.noteI" data-d="${d}" placeholder="Was dir sonst auffällt" aria-label="Notiz zum Tag">${esc(x.note || '')}</textarea>`)}
+        ${more('hc-obs', 'Beobachtungen mit Foto', S.health.obs.length ? String(S.health.obs.length) : '', obsList)}</div>`;
+    return daySel + body;
+  }
+  function obsList() {
+    const obs = S.health.obs.slice().sort((a, b) => a.date < b.date ? 1 : -1);
+    return `<button class="btn sm quiet" data-a="obs.new">Beobachtung festhalten</button><p class="small muted">z. B. Hautveränderung, Muttermal, Schwellung</p>${obs.length ? `<div class="obs-list">${obs.map(o => `<article class="obs"><div class="obs-art">${Photos.url('obs:' + o.id) ? `<img src="${Photos.url('obs:' + o.id)}" alt="Foto: ${esc(o.text)}">` : ic('note')}</div><div><div class="check-name">${esc(o.text)}</div><div class="check-meta">${E.fmtDate(o.date)}${o.region ? ', ' + esc(H.regById(o.region) ? H.regById(o.region).l : o.region) : ''}${o.fach ? ', ' + esc(H.FACH[o.fach] || '') : ''}</div><button class="link-btn small" data-a="obs.del" data-id="${o.id}">Löschen</button></div></article>`).join('')}</div>` : ''}`;
   }
 
   // ---------- Muster ----------
@@ -333,15 +223,13 @@
     const br = H.breathFactors(S);
     const logged = Object.keys(S.health.days).filter(d => H.hasData(S.health.days[d])).length;
     const rs = warnReasons(w);
-    const warnCard = `<div class="panel warn-card wp-${WARN_CLS[w.level]}"><div class="row" style="align-items:flex-start;gap:14px"><span class="warn-ico">${ic(w.level === 'ruhig' ? 'health' : 'alert')}</span><div class="grow">
-        <h2 class="sec-title">${esc(H.LEVEL[w.level])}</h2>
+    const warnCard = `<section class="hero warn-card wp-${WARN_CLS[w.level]}"><h2 class="plan-name">${esc(H.LEVEL[w.level])}</h2>
         <p class="ink2" style="margin-top:2px">${rs.length ? esc(capF(rs.join(', '))) + '.' : (w.hasToday ? 'Keine Anzeichen. Weiter so.' : 'Noch kein Check-in für heute.')}</p>
         ${w.personal && w.personal.n >= 3 ? `<p class="small muted" style="margin-top:4px">Deine Bilanz bei ähnlichen ersten Anzeichen: ${w.personal.n - w.personal.conv} von ${w.personal.n} Mal abgewendet.</p>` : ''}
         ${w.tips.length ? `<ul class="tips">${w.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${w.prevent && w.prevent.length ? `<ul class="tips">${w.prevent.map(p => `<li>${esc(p.text)}. ${esc(p.tip)}</li>`).join('')}</ul>` : ''}
-        ${(S.health.profile || {}).triggers && S.health.profile.triggers.includes('schlaf') ? `<div class="row wrap" style="margin-top:12px;gap:8px"><span class="small ink2">Dein häufigster Auslöser ist Schlafmangel. Schlafkonto der letzten Nächte: ${w.sleep && w.sleep.nights ? (w.sleep.debt > 0 ? '−' + n0(w.sleep.debt) + ' h' : 'ausgeglichen') : 'noch keine Einträge'}.</span><button class="btn sm quiet" data-a="ics.bed">${ic('moon')}Bettzeit-Erinnerung in den Kalender</button>${expActive() ? '' : `<button class="btn sm quiet" data-a="exp.new" data-k="bett">Als Experiment testen</button>`}</div>` : ''}
-        ${w.level === 'achtung' ? '<p class="small muted" style="margin-top:8px">Faustregel: Beschwerden nur oberhalb des Halses, also Nase oder leichtes Halskratzen, vertragen oft lockere Bewegung. Fieber, Gliederschmerzen oder Husten heißen Pause.</p>' : ''}
-      </div></div></div>`;
+        ${(S.health.profile || {}).triggers && S.health.profile.triggers.includes('schlaf') ? `<p class="small ink2" style="margin-top:12px">Dein häufigster Auslöser ist Schlafmangel. Schlafkonto der letzten Nächte: ${w.sleep && w.sleep.nights ? (w.sleep.debt > 0 ? '−' + n0(w.sleep.debt) + ' h' : 'ausgeglichen') : 'noch keine Einträge'}.</p><div class="row wrap" style="gap:8px"><button class="btn sm quiet" data-a="ics.bed">Bettzeit-Erinnerung in den Kalender</button>${expActive() || !areaOn('exp') ? '' : `<button class="btn sm quiet" data-a="exp.new" data-k="bett">Als Experiment testen</button>`}</div>` : ''}
+        ${w.level === 'achtung' ? '<p class="small muted" style="margin-top:8px">Faustregel: Beschwerden nur oberhalb des Halses, also Nase oder leichtes Halskratzen, vertragen oft lockere Bewegung. Fieber, Gliederschmerzen oder Husten heißen Pause.</p>' : ''}</section>`;
     const epHtml = eps.length ? `<ul class="checklist">${eps.slice(0, 12).map(e => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('health')}</span><div class="check-body"><div class="check-name">${E.fmtShort(e.start)}${e.end !== e.start ? ' bis ' + E.fmtShort(e.end) : ''}, ${e.length} ${e.length === 1 ? 'Tag' : 'Tage'}</div>
         <div class="check-meta">Zuerst: ${esc(e.first.map(H.symLabel).join(', ') || 'unklar')}${e.early.length ? '. Früh getan: ' + esc(e.early.map(id => (S.health.measures.find(m => m.id === id) || { l: id }).l).join(', ')) : '. Keine Maßnahmen eingetragen'}.</div>
         <label class="small ink2 ep-out">Verlauf <select data-c="ep.out" data-k="${e.start}" class="inline-sel" aria-label="Verlauf der Episode ab ${E.fmtShort(e.start)}">${['abgewendet', 'leicht', 'krank', 'laeuft'].map(o => `<option value="${o}"${o === e.outcome ? ' selected' : ''}>${H.OUTCOME[o]}</option>`).join('')}</select>${e.manual ? '' : ' <span class="muted">geschätzt</span>'}</label></div></li>`).join('')}</ul>`
@@ -355,8 +243,7 @@
         : `<p class="small ink2">Braucht mindestens zwei Episoden und ein paar Wochen Check-ins. Dann vergleicht die App die Tage vor einem Infekt mit normalen Tagen: Schlaf, Stress, Ansteckung, Kälte, Training.</p>`);
     const brTotal = br.rated || 0;
     const brF = br.factors.filter(f => f.diff >= 0.25).slice(0, 5).concat(br.factors.filter(f => f.diff <= -0.3).slice(-2));
-    const brHtml = `<div class="panel"><div class="sec-head"><h2 class="sec-title">Mundgeruch</h2><span class="sec-meta">${brTotal} Tage bewertet</span></div>
-      ${brTotal ? `<div class="segbar" role="img" aria-label="Atem: frisch ${br.dist[0]}, geht so ${br.dist[1]}, schlecht ${br.dist[2]}" style="height:16px">${[0, 1, 2].map(k => br.dist[k] ? `<i style="flex:${br.dist[k]};background:var(--br${k})" title="${['frisch', 'geht so', 'schlecht'][k]}: ${br.dist[k]}"></i>` : '').join('')}</div><div class="legend"><span><span class="sw" style="background:var(--br0)"></span>frisch ${br.dist[0]}</span><span><span class="sw" style="background:var(--br1)"></span>geht so ${br.dist[1]}</span><span><span class="sw" style="background:var(--br2)"></span>schlecht ${br.dist[2]}</span></div>` : ''}
+    const brHtml = `<div>${brTotal ? `<div class="segbar" role="img" aria-label="Atem: frisch ${br.dist[0]}, geht so ${br.dist[1]}, schlecht ${br.dist[2]}" style="height:16px">${[0, 1, 2].map(k => br.dist[k] ? `<i style="flex:${br.dist[k]};background:var(--br${k})" title="${['frisch', 'geht so', 'schlecht'][k]}: ${br.dist[k]}"></i>` : '').join('')}</div><div class="legend"><span><span class="sw" style="background:var(--br0)"></span>frisch ${br.dist[0]}</span><span><span class="sw" style="background:var(--br1)"></span>geht so ${br.dist[1]}</span><span><span class="sw" style="background:var(--br2)"></span>schlecht ${br.dist[2]}</span></div>` : ''}
       ${brF.length ? `<h3 class="mini-h">Was mit deinem Atem zusammenhängt</h3><ul class="checklist">${brF.map(f => `<li><div class="check-body"><div class="row" style="align-items:baseline"><div class="check-name grow">${esc(f.label)}</div>${f.diff >= 0.4 ? '<span class="tag cognac">auffällig</span>' : f.diff <= -0.3 ? '<span class="tag olive">eher besser</span>' : ''}</div><div class="check-meta">Atem im Schnitt ${breathWord(f.avgWith)} an ${f.nWith} Tagen damit, ${breathWord(f.avgWithout)} an ${f.nWithout} Tagen ohne</div></div></li>`).join('')}</ul>`
         : `<p class="small ink2" style="margin-top:8px">${brTotal >= 14 ? 'Bisher hängt nichts deutlich mit deinem Atem zusammen. Bleib beim kurzen Eintrag, das Bild wird mit jeder Woche genauer.' : 'Bewerte beim Check-in kurz deinen Atem und trag Kaffee, Trinkmenge und Ausnahmen ein. Ab etwa zwei Wochen zeigt die App, welche Einflüsse bei dir mit Mundgeruch zusammenfallen.'}</p>`}
       ${breathHunch(br)}
@@ -365,19 +252,15 @@
     for (let i = 29; i >= 0; i--) { const d = E.addDays(t, -i), x = hday(d); if (x && x.sleepH != null) days30.push({ x: E.fmtShort(d), y: x.sleepH, tip: n0(x.sleepH) + ' h am ' + E.fmtShort(d) }); }
     const mood30 = [];
     for (let i = 29; i >= 0; i--) { const d = E.addDays(t, -i), x = hday(d); if (x && x.mood != null) mood30.push({ x: E.fmtShort(d), y: x.mood, tip: 'Befinden ' + x.mood + ' von 5 am ' + E.fmtShort(d) }); }
-    return `${warnCard}
-      <div class="two-col" style="margin-top:22px">
-        <div class="panel"><div class="sec-head"><h2 class="sec-title">Infekt-Verlauf</h2><span class="sec-meta">${logged} Tage erfasst</span></div>${heatCalendar()}<a class="link-btn small" href="#/gesundheit/verlauf">Alle Verläufe: Beschwerden, Schlaf, Wochentage</a></div>
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:8px">Episoden</h2>${epHtml}</div>
-      </div>
-      <div class="two-col" style="margin-top:22px">
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:2px">Was bei dir wirkt</h2><p class="small muted" style="margin-bottom:8px">Maßnahmen in den ersten zwei Tagen einer Episode und wie es ausging</p>${msHtml}</div>
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:2px">Was vor einem Infekt auffällt</h2><p class="small muted" style="margin-bottom:8px">Die zwei Tage vor den ersten Anzeichen im Vergleich zu normalen Tagen</p>${ofHtml}</div>
-      </div>
-      <div class="two-col" style="margin-top:22px">${brHtml}
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:8px">Schlaf, letzte 30 Tage</h2>${lineChart('sleep30', days30, { label: 'Schlaf in Stunden', unit: 'h', col: 'Schlaf', pad: 0.5, h: 180 })}
-          <h2 class="sec-title" style="margin:18px 0 8px">Befinden, letzte 30 Tage</h2>${lineChart('mood30', mood30, { label: 'Befinden von 1 bis 5', unit: '', col: 'Befinden', pad: 0.5, h: 160 })}</div>
-      </div>`;
+    const brBad = br.factors.filter(q => q.diff >= 0.4).length;
+    return `${warnCard}<div class="rows">
+      ${more('pt-inf', 'Infekt-Anzeichen', logged + ' Tage erfasst', heatCalendar)}
+      ${more('pt-ep', 'Episoden', eps.length ? String(eps.length) : '', () => epHtml)}
+      ${more('pt-meas', 'Was bei dir wirkt', ms.length ? String(ms.length) : '', () => `<p class="small muted">Maßnahmen in den ersten zwei Tagen einer Episode und wie es ausging</p>${msHtml}`)}
+      ${more('pt-pre', 'Was vor einem Infekt auffällt', '', () => `<p class="small muted">Die zwei Tage davor im Vergleich zu normalen Tagen</p>${ofHtml}`)}
+      ${more('pt-br', 'Mundgeruch', brBad ? 'etwas auffällig' : brTotal ? brTotal + ' Tage bewertet' : '', () => brHtml)}
+      ${more('pt-sl', 'Schlaf und Befinden', 'letzte 30 Tage', () => `<h3 class="mini-h">Schlaf</h3>${lineChart('sleep30', days30, { label: 'Schlaf in Stunden', unit: 'h', col: 'Schlaf', pad: 0.5, h: 180 })}
+          <h3 class="mini-h">Befinden</h3>${lineChart('mood30', mood30, { label: 'Befinden von 1 bis 5', unit: '', col: 'Befinden', pad: 0.5, h: 160 })}`)}</div>`;
   }
   // Next dental check from the user's own Vorsorge data, e.g. " (fällig ab März 2027)"
   function zahnNext() {
@@ -394,7 +277,7 @@
     let status = 'Markiere „Bei Hunger aufgefallen“, wenn du ihn bemerkst. Dann prüft die App deinen Verdacht.';
     if (f && f.nWith >= 3) status = f.diff >= 0.25 ? 'Bestätigt sich bisher: an Hunger-Tagen ist dein Atem im Schnitt ' + breathWord(f.avgWith) + ', sonst ' + breathWord(f.avgWithout) + '.' : 'Bisher kein klarer Zusammenhang mit Hunger. Bleib beim Markieren.';
     return `<div class="hunch"><h3 class="mini-h">Dein Verdacht: Mundgeruch bei Hunger</h3><p class="small ink2">${esc(status)}</p>
-      <ul class="tips small"><li>Nicht zu lange ohne Essen: kleine Snacks wie Apfel oder Nüsse, dazu Wasser.</li><li>Zuckerfreier Kaugummi regt den Speichel an, wenn der Magen knurrt.</li><li>Bei Zungenbelag: Zungenschaber nutzen und beim Zahnarzt ansprechen. Die professionelle Zahnreinigung lässt sich gut mit der nächsten Kontrolle verbinden${zahnNext()}.</li></ul>${expActive() ? '' : '<button class="link-btn small" data-a="exp.new" data-k="fruehstueck">Als Experiment testen: zwei Wochen morgens etwas essen</button>'}</div>`;
+      <ul class="tips small"><li>Nicht zu lange ohne Essen: kleine Snacks wie Apfel oder Nüsse, dazu Wasser.</li><li>Zuckerfreier Kaugummi regt den Speichel an, wenn der Magen knurrt.</li><li>Bei Zungenbelag: Zungenschaber nutzen und beim Zahnarzt ansprechen. Die professionelle Zahnreinigung lässt sich gut mit der nächsten Kontrolle verbinden${zahnNext()}.</li></ul>${expActive() || !areaOn('exp') ? '' : '<button class="link-btn small" data-a="exp.new" data-k="fruehstueck">Als Experiment testen: zwei Wochen morgens etwas essen</button>'}</div>`;
   }
   const breathWord = v => v < 0.5 ? 'frisch' : v < 1.3 ? 'mittel' : 'schlecht';
 
@@ -407,10 +290,10 @@
     if (du.state === 'bald') return 'fällig am ' + E.fmtDate(du.date);
     return 'nächster Termin ab ' + E.fmtDate(du.date);
   }
-  const vsRow = ({ v, du }) => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:${du.state === 'faellig' ? 'var(--rust)' : du.state === 'bald' ? 'var(--cognac)' : 'var(--muted)'}">${ic('cal')}</span><div class="check-body"><div class="row" style="align-items:baseline"><div class="check-name grow">${esc(v.name)}</div><span class="small muted">${esc((docById(v.doc) || { title: '' }).title)}, ${E.everyText(v.every)}</span></div>
+  const vsRow = ({ v, du }) => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:${du.state === 'faellig' ? 'var(--rust)' : du.state === 'bald' ? 'var(--cognac)' : 'var(--muted)'}">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(v.name)}</div>
             <div class="check-meta ${du.state === 'faellig' ? 'over' : du.state === 'bald' ? 'due' : ''}">${vorsorgeStatus(du)}${v.est && v.last ? ', Datum geschätzt' : ''}</div>
             ${du.state === 'unknown' ? `<label class="small ink2 vs-date">Zuletzt am <input type="date" class="inline-num" value="" data-c="vs.last" data-id="${v.id}"></label>` : ''}
-            <details class="how"><summary>${du.state === 'unknown' ? 'Mehr dazu' : 'Mehr dazu, Datum ändern'}</summary><p class="how-text">${esc(v.note)}</p>
+            <details class="how"><summary>${du.state === 'unknown' ? 'Mehr dazu' : 'Mehr dazu, Datum ändern'}</summary><p class="how-text">${esc((docById(v.doc) || { title: '' }).title)}, ${E.everyText(v.every)}. ${esc(v.note)}</p>
               <div class="row wrap" style="margin-top:8px">${du.state !== 'unknown' ? `<label class="small ink2 vs-date">Zuletzt am <input type="date" class="inline-num" value="${v.last || ''}" data-c="vs.last" data-id="${v.id}"></label>` : ''}<button class="btn sm quiet" data-a="ics.vs" data-id="${v.id}">${ic('cal')}Erinnerung in den Kalender</button></div></details></div></li>`;
   function viewDoctors() {
     const t = E.today();
@@ -424,25 +307,26 @@
     const fu = (S.health.followups || []).filter(f => !f.done).sort((a, b) => a.by < b.by ? -1 : 1);
     const qs = S.health.questions.filter(q => !q.done);
     const apptRow = a => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--denim)">${ic('doc')}</span><div class="check-body"><div class="check-name">${esc(docName(a.doc))}</div><div class="check-meta">${E.fmtLong(a.date)}${a.time ? ', ' + a.time + ' Uhr' : ''}${a.reason ? '. ' + esc(a.reason) : ''}</div>
-        <div class="row wrap" style="margin-top:6px;gap:4px"><button class="btn sm quiet" data-a="ics.appt" data-id="${a.id}">${ic('cal')}In den Kalender</button><button class="btn sm ghost" data-a="appt.edit" data-id="${a.id}">Bearbeiten</button><button class="btn sm ghost" data-a="appt.note" data-id="${a.id}">${ic('note')}Gespräch notieren</button></div></div></li>`;
-    const left = `<div class="panel"><div class="sec-head"><h2 class="sec-title">Nächste Termine</h2><button class="btn sm" data-a="appt.new">${ic('plus')}Termin</button></div>
+        <div class="row wrap acts"><button class="btn sm quiet" data-a="appt.edit" data-id="${a.id}">Bearbeiten</button><button class="btn sm quiet" data-a="ics.appt" data-id="${a.id}">In den Kalender</button><button class="btn sm quiet" data-a="appt.note" data-id="${a.id}">Gespräch notieren</button></div></div></li>`;
+    const due = now.filter(x => x.du.state === 'faellig').length, janText = 'Eine Erinnerung am ersten Montag im Januar, damit du alle Vorsorge-Termine auf einmal vereinbarst. Fürs nächste Mal am ' + E.fmtDate(janDate) + (janDue.length ? ', dann voraussichtlich dran: ' + janDue.map(x => x.v.name).join(', ') : '') + '.';
+    const main = `<section class="hero"><div class="sec-head"><h2 class="sec-title">Nächste Termine</h2><button class="btn sm quiet" data-a="appt.new">${ic('plus')}Termin</button></div>
         ${up.length ? `<ul class="checklist">${up.map(apptRow).join('')}</ul>` : '<p class="small ink2">Kein Termin geplant.</p>'}
-        ${fu.length ? `<h3 class="mini-h">Beim Arzt zu erledigen</h3><ul class="checklist">${fu.map(f => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(f.text)}</div><div class="check-meta">bis ${E.fmtDate(f.by)}</div></div><button class="btn sm ghost" data-a="ics.fu" data-id="${f.id}" aria-label="Erinnerung in den Kalender">${ic('cal')}</button><button class="btn sm quiet" data-a="fu.done" data-id="${f.id}">Erledigt</button></li>`).join('')}</ul>` : ''}</div>
-      <div class="panel" style="margin-top:16px"><div class="sec-head"><h2 class="sec-title">Vorsorge</h2><span class="sec-meta">gesetzliche Intervalle für dich</span></div>
-        <ul class="checklist">${now.filter(x => !x.v.optional).map(vsRow).join('')}</ul>
+        ${fu.length ? `<h3 class="mini-h">Beim Arzt zu erledigen</h3><ul class="checklist">${fu.map(f => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--cognac)">${ic('cal')}</span><div class="check-body"><div class="check-name">${esc(f.text)}</div><div class="check-meta">bis ${E.fmtDate(f.by)}</div></div><button class="btn sm ghost" data-a="ics.fu" data-id="${f.id}" aria-label="Erinnerung in den Kalender">${ic('cal')}</button><button class="btn sm quiet" data-a="fu.done" data-id="${f.id}">Erledigt</button></li>`).join('')}</ul>` : ''}</section>`;
+    const care = () => `<ul class="checklist">${now.filter(x => !x.v.optional).map(vsRow).join('')}</ul>
         <h3 class="mini-h" style="margin-top:18px">Optional</h3>
         <ul class="checklist">${now.filter(x => x.v.optional).map(vsRow).join('')}</ul>
-        ${later.length ? `<p class="small muted" style="margin-top:10px">Später dazu: ${later.map(x => esc(x.v.name) + ' ab ' + x.du.year).join(', ')}.</p>` : ''}</div>
-      <div class="panel" style="margin-top:16px"><h2 class="sec-title">Jahres-Check im Januar</h2><p class="small ink2" style="margin:4px 0 10px">Eine Erinnerung jedes Jahr am ersten Montag im Januar, damit du alle Vorsorge-Termine auf einmal vereinbarst. Fürs nächste Mal am ${E.fmtDate(janDate)}${janDue.length ? ', dann voraussichtlich dran: ' + esc(janDue.map(x => x.v.name).join(', ')) : ''}.</p>
-        <button class="btn sm" data-a="ics.jan">${ic('cal')}Jährliche Erinnerung in den Kalender</button></div>`;
-    const right = `<div class="panel"><div class="sec-head"><h2 class="sec-title">Deine Ärzte</h2><button class="btn sm quiet" data-a="doc.new">${ic('plus')}Arzt</button></div>
-        <ul class="checklist">${S.health.doctors.map(x => { const nq = qs.filter(q => q.doc === x.id).length; return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--denim)">${ic('doc')}</span><div class="check-body"><div class="check-name">${esc(x.title)}</div><div class="check-meta">${x.name ? esc(x.name) : '<span class="muted">Name ergänzen</span>'}${x.phone ? `, <a href="tel:${esc(x.phone.replace(/\s/g, ''))}">${esc(x.phone)}</a>` : ''}${nq ? ', ' + nq + (nq === 1 ? ' offene Frage' : ' offene Fragen') : ''}</div>
-          <div class="row wrap" style="margin-top:6px;gap:4px"><button class="btn sm ghost" data-a="doc.edit" data-id="${x.id}">Bearbeiten</button><button class="btn sm ghost" data-a="q.new" data-id="${x.id}">Frage notieren</button><button class="btn sm ghost" data-a="appt.quick" data-id="${x.id}">${ic('note')}Gespräch notieren</button></div></div></li>`; }).join('')}</ul></div>
-      <div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:8px">Fragen für den nächsten Termin</h2>${qs.length ? `<ul class="checklist">${qs.map(q => `<li><button class="check" data-a="q.done" data-id="${q.id}" aria-pressed="false" aria-label="Frage erledigt">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(q.text)}</div><div class="check-meta">${esc(docName(q.doc))}, notiert ${E.fmtRel(q.date)}</div></div></li>`).join('')}</ul>` : '<p class="small ink2">Fällt dir zwischen zwei Terminen etwas ein, notiere es hier. Die Fragen landen im Bericht für diesen Arzt.</p>'}</div>
-      <div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:8px">Gesprächsnotizen</h2>${past.length ? `<ul class="checklist">${past.slice(0, 15).map(a => `<li><span class="check" aria-hidden="true" style="box-shadow:none">${ic('note')}</span><div class="check-body"><div class="check-name">${esc(docName(a.doc))}, ${E.fmtDate(a.date)}</div><div class="check-meta">${esc(a.reason || '')}</div>
-          ${a.talk || a.next ? `<details class="how"><summary>Notiz</summary>${a.talk ? `<p class="how-text"><b>Besprochen:</b> ${esc(a.talk)}</p>` : ''}${a.next ? `<p class="how-text"><b>Empfehlung:</b> ${esc(a.next)}</p>` : ''}</details>` : `<button class="link-btn small" data-a="appt.note" data-id="${a.id}">Notiz ergänzen</button>`}</div></li>`).join('')}</ul>` : '<p class="small ink2">Nach einem Termin hältst du hier in einer Minute fest, was besprochen wurde und was als Nächstes kommt.</p>'}</div>`;
-    return `<div class="two-col"><div>${left}</div><div>${right}</div></div>
-      <p class="small muted" style="margin-top:16px">Kalender-Erinnerungen: Die Datei öffnest du mit Outlook oder importierst sie in den Google Kalender, dann meldet sich dein Handy auch ohne diese App.</p>`;
+        ${later.length ? `<p class="small muted" style="margin-top:10px">Später dazu: ${later.map(x => esc(x.v.name) + ' ab ' + x.du.year).join(', ')}.</p>` : ''}
+        <h3 class="mini-h" style="margin-top:18px">Alles auf einmal</h3><p class="small ink2">${esc(janText)}</p><button class="btn sm quiet" data-a="ics.jan">Jährliche Erinnerung in den Kalender</button>`;
+    const docs = () => `<ul class="checklist">${S.health.doctors.map(x => { const nq = qs.filter(q => q.doc === x.id).length; return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--denim)">${ic('doc')}</span><div class="check-body"><div class="check-name">${esc(x.title)}</div><div class="check-meta">${x.name ? esc(x.name) : '<span class="muted">Name ergänzen</span>'}${x.phone ? `, <a href="tel:${esc(x.phone.replace(/\s/g, ''))}">${esc(x.phone)}</a>` : ''}${nq ? ', ' + nq + (nq === 1 ? ' offene Frage' : ' offene Fragen') : ''}</div>
+          <div class="row wrap acts"><button class="btn sm quiet" data-a="doc.edit" data-id="${x.id}">Bearbeiten</button><button class="btn sm quiet" data-a="q.new" data-id="${x.id}">Frage notieren</button><button class="btn sm quiet" data-a="appt.quick" data-id="${x.id}">Gespräch notieren</button></div></div></li>`; }).join('')}</ul><button class="btn sm quiet" data-a="doc.new">${ic('plus')}Arzt</button>`;
+    const ask = () => `${qs.length ? `<ul class="checklist">${qs.map(q => `<li><button class="check" data-a="q.done" data-id="${q.id}" aria-pressed="false" aria-label="Frage erledigt">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(q.text)}</div><div class="check-meta">${esc(docName(q.doc))}, notiert ${E.fmtRel(q.date)}</div></div></li>`).join('')}</ul>` : '<p class="small ink2">Unter „Deine Ärzte“ notierst du Fragen; sie landen im Bericht für diesen Arzt.</p>'}`;
+    const talks = () => `${past.length ? `<ul class="checklist">${past.slice(0, 15).map(a => `<li><span class="check" aria-hidden="true" style="box-shadow:none">${ic('note')}</span><div class="check-body"><div class="check-name">${esc(docName(a.doc))}, ${E.fmtDate(a.date)}</div><div class="check-meta">${esc(a.reason || '')}</div>
+          ${a.talk || a.next ? `<details class="how"><summary>Notiz</summary>${a.talk ? `<p class="how-text"><b>Besprochen:</b> ${esc(a.talk)}</p>` : ''}${a.next ? `<p class="how-text"><b>Empfehlung:</b> ${esc(a.next)}</p>` : ''}</details>` : `<button class="link-btn small" data-a="appt.note" data-id="${a.id}">Notiz ergänzen</button>`}</div></li>`).join('')}</ul>` : '<p class="small ink2">Nach einem Termin hältst du hier fest, was besprochen wurde.</p>'}`;
+    return `${main}<div class="rows">
+      ${more('dr-vs', 'Vorsorge', due ? due + ' fällig' : 'nichts fällig', care)}
+      ${more('dr-docs', 'Deine Ärzte', String(S.health.doctors.length), docs)}
+      ${more('dr-qs', 'Fragen für den nächsten Termin', qs.length ? String(qs.length) : '', ask)}
+      ${more('dr-talks', 'Gesprächsnotizen', past.length ? String(past.length) : '', talks)}</div>`;
   }
 
   // ---------- Medikamente ----------
@@ -458,15 +342,14 @@
     const act = S.health.meds.filter(m => medActive(m, t) || (!m.stopped && m.start > t));
     const old = S.health.meds.filter(m => !act.includes(m));
     const due = medsDue(t);
-    return `<div class="note info" style="margin-bottom:18px">${ic('info')}<div class="grow">Dosierung immer so, wie sie dir verordnet wurde. Fragen zur Einnahme oder zu Wechselwirkungen beantwortet die Arztpraxis oder die Apotheke.</div></div>
-      <div class="two-col"><div>
-        <div class="panel"><div class="sec-head"><h2 class="sec-title">Heute</h2><button class="btn sm" data-a="med.new">${ic('plus')}Medikament</button></div>
-          ${due.length ? `<ul class="checklist">${due.map(x => `<li class="${x.done ? 'done' : ''}"><button class="check" data-a="med.take" data-id="${x.m.id}" data-t="${x.t}" data-d="${t}" aria-pressed="${x.done}" aria-label="${esc(x.m.name)} um ${x.t}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.m.name)} <span class="muted num">${x.t}</span></div><div class="check-meta">${esc([x.m.dose, x.m.note].filter(Boolean).join(', '))}</div></div></li>`).join('')}</ul>` : '<p class="small ink2">Heute ist nichts einzunehmen.</p>'}</div>
-      </div><div>
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:8px">Aktuell</h2>${act.length ? `<ul class="checklist">${act.map(m => `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--denim)">${ic('pill')}</span><div class="check-body"><div class="check-name">${esc(m.name)}${m.dose ? ' <span class="muted">' + esc(m.dose) + '</span>' : ''}</div><div class="check-meta">${m.times.join(', ')} Uhr. ${medRange(m)}${m.by ? '. Verordnet von ' + esc(docName(m.by)) : ''}${m.note ? '. ' + esc(capF(m.note)) : ''}</div>
-            <div class="row wrap" style="margin-top:6px;gap:4px"><button class="btn sm quiet" data-a="ics.med" data-id="${m.id}">${ic('cal')}Erinnerungen in den Kalender</button><button class="btn sm ghost" data-a="med.edit" data-id="${m.id}">Bearbeiten</button><button class="btn sm ghost" data-a="med.stop" data-id="${m.id}">Beenden</button></div></div></li>`).join('')}</ul>` : '<p class="small ink2">Keine Medikamente eingetragen. Leg eins an, wenn du etwas über einen Zeitraum nehmen oder auftragen musst, etwa eine Creme: mit Zeiten, Laufzeit und Kalender-Erinnerungen.</p>'}</div>
-        ${old.length ? `<details class="panel" style="margin-top:16px"><summary style="cursor:pointer;font-weight:620">Frühere Medikamente (${old.length})</summary><ul class="checklist" style="margin-top:8px">${old.map(m => `<li><div class="check-body"><div class="check-name">${esc(m.name)}</div><div class="check-meta">${medRange(m)}</div></div><button class="icon-btn" data-a="med.del" data-id="${m.id}" aria-label="Eintrag löschen">${ic('trash')}</button></li>`).join('')}</ul></details>` : ''}
-      </div></div>`;
+    // With push reminders on (2.35, K92) the calendar files are not needed
+    const ics = m => rmMeds() ? '' : `<button class="btn sm quiet" data-a="ics.med" data-id="${m.id}">In den Kalender</button>`;
+    return `<section class="hero"><div class="sec-head"><h2 class="sec-title">Heute</h2><button class="btn sm quiet" data-a="med.new">${ic('plus')}Medikament</button></div>
+        ${due.length ? `<ul class="checklist">${due.map(x => `<li class="${x.done ? 'done' : ''}"><button class="check" data-a="med.take" data-id="${x.m.id}" data-t="${x.t}" data-d="${t}" aria-pressed="${x.done}" aria-label="${esc(x.m.name)} um ${x.t}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(x.m.name)} <span class="muted num">${x.t}</span></div><div class="check-meta">${esc([x.skip ? 'heute ausgelassen' : '', x.m.dose, x.m.note].filter(Boolean).join(', '))}</div></div>${x.done ? '' : `<button class="btn sm ghost" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${t}" aria-label="${esc(x.m.name)} um ${x.t} heute auslassen">Auslassen</button>`}</li>`).join('')}</ul>` : '<p class="ink2">Heute ist nichts einzunehmen.</p>'}</section>
+      ${act.length ? `<div class="panel"><h2 class="sec-title">Aktuell</h2><ul class="checklist">${act.map(m => `<li><div class="check-body"><div class="check-name">${esc(m.name)}${m.dose ? ' <span class="muted">' + esc(m.dose) + '</span>' : ''}</div><div class="check-meta">${m.times.join(', ')} Uhr. ${medRange(m)}${m.by ? '. Verordnet von ' + esc(docName(m.by)) : ''}${m.note ? '. ' + esc(capF(m.note)) : ''}</div>
+            <div class="row wrap acts">${ics(m)}<button class="btn sm quiet" data-a="med.edit" data-id="${m.id}">Bearbeiten</button><button class="btn sm quiet" data-a="med.stop" data-id="${m.id}">Beenden</button></div></div></li>`).join('')}</ul></div>` : ''}
+      ${old.length ? `<div class="rows">${more('med-old', 'Frühere Medikamente', String(old.length), () => `<ul class="checklist">${old.map(m => `<li><div class="check-body"><div class="check-name">${esc(m.name)}</div><div class="check-meta">${medRange(m)}</div></div><button class="icon-btn" data-a="med.del" data-id="${m.id}" aria-label="Eintrag löschen">${ic('trash')}</button></li>`).join('')}</ul>`)}</div>` : ''}
+      <p class="small muted page-foot">Dosierung immer so, wie sie dir verordnet wurde. Fragen dazu beantwortet die Arztpraxis oder die Apotheke.</p>`;
   }
 
   // ---------- Bericht ----------
@@ -476,27 +359,23 @@
     const R = ui.rep;
     preloadObsPhotos();
     const data = reportData();
-    return `<div class="two-col"><div class="panel"><h2 class="sec-title" style="margin-bottom:10px">Was soll in den Bericht?</h2>
-        <div class="hrow"><span class="hlbl">Zeitraum</span>${seg('Zeitraum', REP_RANGES, R.range, { a: 'rep.range' })}</div>
+    return `<section class="hero"><div class="hrow"><span class="hlbl">Zeitraum</span>${seg('Zeitraum', REP_RANGES, R.range, { a: 'rep.range' })}</div>
         <div class="hrow top"><span class="hlbl">Für</span><div class="schips">${[['alle', 'Alle Bereiche'], ...Object.entries(H.FACH)].map(([k, l]) => `<button class="chip" data-a="rep.fach" data-v="${k}" aria-pressed="${R.fach === k}">${esc(k === 'allg' ? 'Hausarzt' : l)}</button>`).join('')}</div></div>
         <div class="hrow"><span class="hlbl">Fotos</span><label class="toggle"><input type="checkbox" data-c="rep.photos"${R.photos ? ' checked' : ''}><span class="small">Fotos von Beobachtungen mitdrucken</span></label></div>
-        <div class="row wrap" style="margin-top:16px"><button class="btn" data-a="rep.open">${ic('print')}Bericht öffnen</button><button class="btn quiet" data-a="rep.csv">${ic('download')}Alle Daten als CSV</button></div>
-        <p class="small muted" style="margin-top:10px">Der Bericht öffnet sich in einem neuen Tab. Dort druckst du ihn oder speicherst ihn als PDF.</p></div>
-      <div class="panel"><h2 class="sec-title" style="margin-bottom:10px">Inhalt</h2>
-        <ul class="checklist">
+        <button class="btn block big" data-a="rep.open">Bericht öffnen</button></section>
+      <div class="rows">${more('rep-in', 'Inhalt', pl(data.days, 'Tag', 'Tage'), () => `<ul class="checklist">
           <li><div class="check-body"><div class="check-name">${pl(data.days, 'Tag', 'Tage')} mit Einträgen, ${pl(data.rows.length, 'Tag', 'Tage')} mit Beschwerden</div><div class="check-meta">${data.top.length ? 'Häufig: ' + esc(data.top.slice(0, 4).map(x => x.label + ' (' + x.n + '×)').join(', ')) : 'Keine Beschwerden in diesem Zeitraum'}</div></div></li>
           <li><div class="check-body"><div class="check-name">${pl(data.eps.length, 'Infekt-Episode', 'Infekt-Episoden')}</div></div></li>
           <li><div class="check-body"><div class="check-name">${pl(data.obs.length, 'Beobachtung', 'Beobachtungen')}</div></div></li>
           <li><div class="check-body"><div class="check-name">${pl(data.meds.length, 'Medikament', 'Medikamente')}</div></div></li>
           <li><div class="check-body"><div class="check-name">${pl(data.qs.length, 'offene Frage', 'offene Fragen')}, ${pl(data.talks.length, 'Gesprächsnotiz', 'Gesprächsnotizen')}</div></div></li>
-        </ul>
-        <h3 class="mini-h" style="margin-top:14px">Feste Angaben im Bericht</h3>
-        <label class="field" style="margin-top:6px"><span>Name</span><input value="${esc(S.health.record.name || S.profile.name || '')}" data-c="rec.set" data-k="name"></label>
+        </ul>`)}
+      ${more('rep-fix', 'Feste Angaben', S.health.record.allergies || S.health.record.conditions ? 'ausgefüllt' : '', () => `<label class="field"><span>Name</span><input value="${esc(S.health.record.name || S.profile.name || '')}" data-c="rec.set" data-k="name"></label>
         <label class="field" style="margin-top:10px"><span>Allergien und Unverträglichkeiten</span><input value="${esc(S.health.record.allergies || '')}" data-c="rec.set" data-k="allergies" placeholder="keine bekannt"></label>
         <label class="field" style="margin-top:10px"><span>Vorerkrankungen</span><input value="${esc(S.health.record.conditions || '')}" data-c="rec.set" data-k="conditions" placeholder="optional"></label>
         <label class="field" style="margin-top:10px"><span>Nahrungsergänzung</span><input value="${esc(S.health.record.supplements || '')}" data-c="rec.set" data-k="supplements" placeholder="optional"></label>
-        <label class="field" style="margin-top:10px"><span>Weitere Hinweise</span><textarea class="area" rows="2" data-c="rec.set" data-k="notes" placeholder="optional">${esc(S.health.record.notes || '')}</textarea></label>
-        <p class="small muted" style="margin-top:8px">Bleibt nur hier im Browser gespeichert.</p></div></div>`;
+        <label class="field" style="margin-top:10px"><span>Weitere Hinweise</span><textarea class="area" rows="2" data-c="rec.set" data-k="notes" placeholder="optional">${esc(S.health.record.notes || '')}</textarea></label>`)}
+      <button class="fold-head row-btn" data-a="rep.csv"><span class="fold-main"><span class="fold-title">Alle Daten als CSV</span></span></button></div>`;
   }
   function reportData() {
     const R = ui.rep || { range: '90', fach: 'alle', photos: true };
@@ -656,17 +535,15 @@
   function homeBuilder() {
     ui.home = ui.home || { focus: 'ganz', min: 30, picks: {} };
     const plan = H.homePlan(ui.home.focus, ui.home.min, ui.home.picks);
-    return `<div class="panel"><div class="sec-head"><h3 style="font-size:20px;font-stretch:80%">Heimtraining mit Kurzhanteln</h3><span class="sec-meta">wenn du nicht ins Gym kommst</span></div>
-      <div class="hrow"><span class="hlbl">Dauer</span>${seg('Dauer', [['20', '20 Min.'], ['30', '30 Min.'], ['45', '45 Min.']], String(ui.home.min), { a: 'home.min' })}</div>
+    return `<div class="hrow"><span class="hlbl">Dauer</span>${seg('Dauer', [['20', '20 Min.'], ['30', '30 Min.'], ['45', '45 Min.']], String(ui.home.min), { a: 'home.min' })}</div>
       <div class="hrow top"><span class="hlbl">Fokus</span>${chipGroup('Fokus', Object.entries(H.HOME_FOCUS), ui.home.focus, 'home.focus')}</div>
       <ul class="ex-list" style="margin:10px 0 14px">${plan.map(p => { const ex = exById(p.ex); return `<li class="ss-bar${p.slot % 2 === 0 && p.slot ? ' pair-start' : ''}"><div><div class="ex-name"><span class="focus-dot focus-${ex.focus}" aria-hidden="true"></span>${esc(ex.name)}${p.slot % 2 === 0 ? ' <span class="tag denim">Supersatz</span>' : ''}</div><div class="ex-where">${esc(ex.where)}</div></div>
         <div style="text-align:right"><div class="ex-dose">${doseText(ex)}</div>${p.opts.length > 1 ? `<select class="inline-sel" data-c="home.pick" data-slot="${p.slot}" aria-label="Übung tauschen: ${esc(ex.name)}">${p.opts.map(o => `<option value="${o}"${o === p.ex ? ' selected' : ''}>${o === p.ex ? 'Tauschen' : esc(exById(o).name)}</option>`).join('')}</select>` : ''}</div></li>`; }).join('')}</ul>
-      <p class="small muted" style="margin:-6px 0 12px">Immer zwei Übungen abwechselnd als Supersatz. Es zählt für dein Wochenziel Kraft. ${S.training.equipment && S.training.equipment.dumbbells ? 'Deine Hanteln gehen bis je ' + S.training.equipment.dumbbells.max + ' kg, also in 2-kg-Schritten (je Seite eine 1-kg-Scheibe). Sind sie ausgereizt, steigert die App die Wiederholungen.' : ''}</p>
-      <button class="btn block" data-a="home.start">${ic('play')}Heimtraining starten</button></div>`;
+      <button class="btn block" data-a="home.start">Heimtraining starten</button>
+      <p class="small muted">Immer zwei Übungen abwechselnd als Supersatz. Zählt für dein Wochenziel Kraft.</p>`;
   }
   function viewHome() {
-    return `<p class="lead" style="margin-bottom:16px">Dehnen mit Figur, Timer und Ansage, gezielt für die Stellen, die beim Krafttraining zu kurz kommen. Dazu ein Kurzhantel-Training für Tage ohne Gym.</p>
-      <div class="two-col"><div>${stretchBuilder()}</div>${homeBuilder()}</div>`;
+    return `${stretchBuilder()}<div class="rows">${stretchRows()}${more('home', 'Heimtraining', 'mit Kurzhanteln', homeBuilder)}</div>`;
   }
 
   // ---------- Pflege: reminders + routine ----------
@@ -674,37 +551,25 @@
     const d = E.today();
     const all = S.grooming.tasks.map(t => ({ t, du: E.due(S, t, d) }));
     const off = all.filter(x => x.t.off), rh = all.filter(x => !x.t.off).sort((a, b) => (a.du.diff == null ? -999 : a.du.diff) - (b.du.diff == null ? -999 : b.du.diff));
-    const showHint = !S.meta.dismissed.careStart && E.diffDays(S.meta.setup || d, d) < 21;
     const isDue = du => du.state === 'overdue' || du.state === 'today';
     const skipTxt = t => { const k = (S.grooming.skip || {})[t.id]; return k && (!S.grooming.last[t.id] || k > S.grooming.last[t.id]) ? ', ausgelassen ' + E.fmtRel(k) : ''; };
     const row = ({ t, du }) => `<li><button class="check" data-a="care.done" data-id="${t.id}" data-d="${d}" aria-pressed="false" aria-label="${esc(t.name)} heute erledigt">${ic('check')}</button>
-      <div class="check-body"><div class="row" style="align-items:baseline"><div class="check-name grow">${esc(t.name)}</div><span class="small muted">${E.everyText(t.every)}${t.weekend ? ', am Wochenende' : ''}</span></div>
+      <div class="check-body"><div class="check-name">${esc(t.name)}</div>
       <div class="check-meta ${du.state === 'overdue' ? 'over' : du.state === 'today' ? 'due' : ''}">${dueText(du)}${S.grooming.last[t.id] ? ', zuletzt ' + E.fmtRel(S.grooming.last[t.id]) : ''}${skipTxt(t)}</div>
-      ${isDue(du) ? `<div class="care-drop-row">${dropBtn(t)}</div>` : ''}
-      <details class="how"><summary>Wie und womit, Datum ändern</summary><p class="how-text">${esc(t.how)}</p>${t.with ? `<p class="how-with">Womit: ${esc(t.with)}</p>` : ''}
+      <details class="how"><summary>Wie und womit</summary>${howHtml(t)}<p class="how-with">${capF(E.everyText(t.every))}${t.weekend ? ', am Wochenende' : ''}</p>
         <div class="row wrap" style="margin-top:10px"><label class="small ink2">Zuletzt erledigt <input type="date" class="inline-num" style="width:auto;padding:0 8px" value="${S.grooming.last[t.id] || ''}" data-c="care.last" data-id="${t.id}"></label>
         <label class="small ink2">Rhythmus in Tagen <input type="number" class="inline-num" min="1" value="${t.every}" data-c="care.every" data-id="${t.id}"></label>
-        ${t.custom ? `<button class="btn sm ghost" data-a="care.del" data-id="${t.id}">${ic('trash')}Entfernen</button>` : ''}<button class="btn sm ghost" data-a="care.off" data-id="${t.id}">Nicht mehr erinnern</button></div></details></div></li>`;
+        ${t.custom ? `<button class="btn sm ghost" data-a="care.del" data-id="${t.id}">${ic('trash')}Entfernen</button>` : ''}${isDue(du) ? `<button class="btn sm quiet" data-a="care.skip" data-id="${t.id}">Diesmal auslassen</button>` : ''}<button class="btn sm quiet" data-a="care.off" data-id="${t.id}">Nicht mehr erinnern</button></div></details></div></li>`;
     const offRow = ({ t }) => `<li><div class="check-body"><div class="check-name">${esc(t.name)}</div><div class="check-meta">${E.everyText(t.every)}, ausgeschaltet</div></div><button class="btn sm quiet" data-a="care.on" data-id="${t.id}" aria-label="${esc(t.name)} wieder erinnern">Wieder erinnern</button></li>`;
     const R = S.grooming.routine;
-    const due = rh.filter(x => isDue(x.du));
-    return `${showHint ? `<div class="note info" style="margin-bottom:18px">${ic('info')}<div class="grow">Die Startdaten sind geschätzt, damit nicht alles am ersten Tag fällig ist. Hake ab, was du zuletzt gemacht hast, oder trag das Datum in den Details ein.</div><button class="icon-btn" data-a="dismiss" data-k="careStart" aria-label="Hinweis schließen">${ic('x')}</button></div>` : ''}
-      <div class="two-col care-cols">
-        <div class="panel" style="padding-bottom:8px"><div class="sec-head"><h2 class="sec-title">Erinnerungen im Rhythmus</h2><span class="sec-meta">${due.length ? due.length + ' fällig' : 'nichts fällig'}</span></div>
-          <p class="small muted" style="margin:-4px 0 4px">Abhaken, wenn erledigt. Dann startet der Rhythmus neu.</p>
-          <ul class="checklist">${rh.map(row).join('')}</ul>
-          ${off.length ? `<details class="care-off"><summary>Ausgeschaltet (${off.length})</summary><p class="small muted" style="margin:4px 0 2px">Daran erinnert die App nicht mehr, auch nicht im Menü, auf Heute oder in der Packliste.</p><ul class="checklist">${off.map(offRow).join('')}</ul></details>` : ''}
-          <div class="row wrap" style="margin:10px 0 8px"><button class="btn sm quiet" data-a="care.new">${ic('plus')}Eigene Erinnerung</button><button class="btn sm ghost" data-a="care.icsOpen">${ic('cal')}In den Kalender</button></div></div>
-        <div>
-          <div class="panel"><div class="sec-head"><h2 class="sec-title">Deine Routine</h2><button class="btn sm ghost" data-a="routine.editOpen">${ic('edit')}Ändern</button></div>
-            <p class="small muted" style="margin:-4px 0 10px">Läuft von allein, hier gibt es nichts abzuhaken.</p>
-            <div class="routine-grid"><div><h3 class="mini-h">${ic('sun')}Morgens</h3><ul class="plain-list">${R.morgens.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
-              <div><h3 class="mini-h">${ic('timer')}Abends</h3><ul class="plain-list">${R.abends.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
-            <div class="note info" style="margin-top:14px">${ic('sun')}<div class="grow">An sonnigen Tagen gehört Sonnenschutz LSF 30 auf Gesicht, Ohren und Kopf, auch im Winter. Die App erinnert dich auf der Startseite, sobald der UV-Index bei 3 oder höher liegt.</div></div></div>
-          <div class="panel" style="margin-top:16px"><h2 class="sec-title" style="margin-bottom:6px">Gut zu wissen</h2>
-            <p class="small ink2">Ob deine Abendroutine mit Nasenspülung und Zahnseide wirkt, zeigt sich unter Gesundheit, Muster: Trag beim Check-in ein, wenn du etwas ausgelassen hast. Die App vergleicht das mit deinem Atem am nächsten Morgen und mit Infekt-Anzeichen.</p></div>
-        </div>
-      </div>`;
+    const due = rh.filter(x => isDue(x.du)), next = rh.filter(x => !isDue(x.du));
+    return `<section class="hero">${due.length ? `<ul class="checklist">${due.map(row).join('')}</ul>` : `<p class="ink2">Heute ist nichts dran.${next[0] && next[0].du.date ? ' Als Nächstes: ' + esc(next[0].t.name) + ' ' + E.fmtRel(next[0].du.date) + '.' : ''}</p>`}</section>
+      <div class="rows">${next.length ? more('care-next', 'Später dran', String(next.length), () => `<ul class="checklist">${next.map(row).join('')}</ul>`) : ''}
+        ${more('care-daily', 'Tägliche Routine', '', () => `<div class="routine-grid"><div><h3 class="mini-h">Morgens</h3><ul class="plain-list">${R.morgens.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+          <div><h3 class="mini-h">Abends</h3><ul class="plain-list">${R.abends.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div><button class="btn sm quiet" data-a="routine.editOpen">Ändern</button>`)}
+        ${off.length ? more('care-off', 'Ausgeschaltet', String(off.length), () => `<ul class="checklist care-off">${off.map(offRow).join('')}</ul>`) : ''}
+        <button class="fold-head row-btn" data-a="care.new"><span class="fold-main"><span class="fold-title">Eigene Erinnerung</span></span>${ic('plus')}</button>
+        <button class="fold-head row-btn" data-a="care.icsOpen"><span class="fold-main"><span class="fold-title">In den Kalender</span></span></button></div>`;
   }
   function careIcsDialog() {
     openDialog(`${dlgHead('Pflege-Erinnerungen in den Kalender')}<p class="how-text" style="margin-bottom:12px">Für jede gewählte Aufgabe entsteht eine Terminserie im festen Rhythmus, ab dem nächsten Fälligkeitstag. Der Kalender auf PC und Handy erinnert dich dann um 9 Uhr, auch wenn diese App zu ist. Er weiß allerdings nicht, wann du etwas früher erledigt hast.</p>
@@ -806,7 +671,7 @@
       const start = f.get('start') || E.today(), days = +f.get('days');
       const data = { name, dose: String(f.get('dose') || '').trim(), times, start, end: days ? E.addDays(start, days - 1) : null, note: String(f.get('note') || '').trim(), by: f.get('by') || '' };
       if (ui.medId) Object.assign(S.health.meds.find(m => m.id === ui.medId), data); else S.health.meds.push(Object.assign({ id: uid('med'), stopped: null }, data));
-      save(); closeDialog(); render(); toast('Medikament gespeichert. Tipp: Erinnerungen in den Kalender übernehmen.');
+      save(); closeDialog(); render(); toast(rmMeds() ? 'Medikament gespeichert. Die Erinnerung kommt zur Uhrzeit aufs Handy.' : 'Medikament gespeichert');
     },
     'med.stop': el => { const m = S.health.meds.find(x => x.id === el.dataset.id); m.stopped = E.today(); save(); render(); toast('Beendet', () => { m.stopped = null; }); },
     'med.del': el => { S.health.meds = S.health.meds.filter(m => m.id !== el.dataset.id); save(); closeDialog(); render(); },
@@ -834,7 +699,7 @@
     },
     'ics.jan': () => {
       const t = E.today(), ny = (+t.slice(0, 4)) + (t.slice(5) > '01-15' ? 1 : 0), date = H.firstMondayJan(ny);
-      download('jahres-vorsorge-januar.ics', H.ics([{ uid: 'jan-vorsorge', date, time: '09:00', minutes: 15, title: 'Vorsorge-Termine für das Jahr vereinbaren', desc: 'Check-up, Hautkrebs-Screening, Zahnarzt und Impfpass prüfen. Was fällig ist, zeigt Chris OS unter Gesundheit, Ärzte und Vorsorge.', rrule: 'FREQ=YEARLY', alarms: ['PT0M'] }]), 'text/calendar');
+      download('jahres-vorsorge-januar.ics', H.ics([{ uid: 'jan-vorsorge', date, time: '09:00', minutes: 15, title: 'Vorsorge-Termine für das Jahr vereinbaren', desc: 'Check-up, Hautkrebs-Screening, Zahnarzt und Impfpass prüfen. Was fällig ist, zeigt Chris OS auf Heute und unter Gesundheit, Ärzte.', rrule: 'FREQ=YEARLY', alarms: ['PT0M'] }]), 'text/calendar');
     },
     'ics.bed': () => {
       const P = S.health.profile || {}, bed = P.bed || '22:30';
@@ -842,10 +707,6 @@
       let date = E.today(); while (![0, 1, 2, 3, 4].includes(E.weekday(date))) date = E.addDays(date, 1);
       download('bettzeit-erinnerung.ics', H.ics([{ uid: 'bettzeit', date, time: rem, minutes: 15, title: 'Schlafenszeit: in 15 Minuten ins Bett', desc: 'Damit du um ' + bed + ' Uhr im Bett bist und auf ' + n0(P.sleepGoal || 7.5) + ' Stunden kommst.' + ((P.triggers || []).includes('schlaf') ? ' Schlafmangel ist dein häufigster Erkältungs-Auslöser.' : ''), rrule: 'FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH', alarms: ['PT0M'] }]), 'text/calendar');
       toast('Kalender-Datei gespeichert: Sonntag bis Donnerstag um ' + rem + ' Uhr.');
-    },
-    'ics.checkin': () => {
-      download('check-in-erinnerung.ics', H.ics([{ uid: 'check-in', date: E.today(), time: '21:00', minutes: 5, title: 'Check-in: Wie war dein Tag?', desc: 'Kurz in Chris OS unter Gesundheit eintragen: Befinden, Schlaf, Beschwerden.', rrule: 'FREQ=DAILY', alarms: ['PT0M'] }]), 'text/calendar');
-      toast('Kalender-Datei gespeichert: jeden Abend um 21 Uhr.');
     },
     'ics.fu': el => { const f = S.health.followups.find(x => x.id === el.dataset.id); let date = E.addDays(f.by, -14); if (date < E.today()) date = E.today(); download('termin-vereinbaren.ics', H.ics([{ uid: f.id, date, allDay: true, title: f.text, desc: 'Bis ' + E.fmtDate(f.by), alarms: ['PT9H'] }]), 'text/calendar'); },
     'ics.med': el => {

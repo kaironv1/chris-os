@@ -221,7 +221,8 @@
     return h;
   }
   const inMode = (V, o, m) => m === 'alle' ? true : m === 'top' ? !!o.rank : m === 'fav' ? !!V.c.fav[o.id] : o.group === m;
-  const hidden = (V, o, st) => (st || state(V, o).st) === 'weg' || (V.c.fb[o.id] || {}).v === -1;
+  // noBuy (2.35): shopping switched off in the settings, looks that need a purchase stay out
+  const hidden = (V, o, st) => { const s = st || state(V, o).st; return s === 'weg' || (V.noBuy && s === 'kauf') || (V.c.fb[o.id] || {}).v === -1; };
   const usesNo = (o, id) => SLOTS.some(k => slotIds(o.slots[k]).includes(id));
   function filter(V, f) {
     f = Object.assign({ mode: 'top' }, f);

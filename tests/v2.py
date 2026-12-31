@@ -46,22 +46,22 @@ async def main():
         await pg.goto(URL); await pg.wait_for_timeout(1000)
         out = []
         # ---------- Heute: compact check-in ----------
-        await pg.click('.ledger button[data-a="hc.set"][data-k="mood"][data-v="4"]'); await pg.wait_for_timeout(120)
-        await pg.click('.ledger button[data-a="hc.set"][data-k="sleepH"][data-v="6"]'); await pg.wait_for_timeout(120)
-        await pg.click('.ledger button[data-a="hc.step"][data-v="0.5"]'); await pg.wait_for_timeout(120)
-        await pg.click('.ledger button[data-a="hc.breath"][data-v="1"]'); await pg.wait_for_timeout(120)
-        await pg.click('.ledger button[data-a="hc.sym"][data-k="hals_kratzen"]'); await pg.wait_for_timeout(120)
+        await pg.click('[data-row="checkin"] button[data-a="hc.set"][data-k="mood"][data-v="4"]'); await pg.wait_for_timeout(120)
+        await pg.click('[data-row="checkin"] button[data-a="hc.set"][data-k="sleepH"][data-v="6"]'); await pg.wait_for_timeout(120)
+        await pg.click('[data-row="checkin"] button[data-a="hc.step"][data-v="0.5"]'); await pg.wait_for_timeout(120)
+        await pg.click('[data-row="checkin"] button[data-a="hc.breath"][data-v="1"]'); await pg.wait_for_timeout(120)
+        await pg.click('[data-row="checkin"] button[data-a="hc.sym"][data-k="hals_kratzen"]'); await pg.wait_for_timeout(120)
         out.append(('heute checkin', await st(pg, 'JSON.stringify(S.health.days[E.today()])')))
-        out.append(('warn pill after 1 sign', await pg.inner_text('.page-sub .wp') if await pg.query_selector('.page-sub .wp') else None))
+        out.append(('warning after 1 sign', await pg.inner_text('.day-alert') if await pg.query_selector('.day-alert') else None))
         # ---------- synthetic history + warning levels ----------
         out.append(('synth days', await pg.evaluate(SYNTH)))
         await pg.evaluate("(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E; S.health.days[E.today()] = { sym: { hals_kratzen: 1 }, meas: [], f: {}, sleepH: 6, mood: 3, t: Date.now() }; window.HaltungDebug.render(); })()")
         w1 = await st(pg, 'JSON.stringify(H.warning(S, E.today()))')
         out.append(('warning hals+sleep6', w1))
-        out.append(('training card hint', (await pg.inner_text('.ledger section:nth-child(2)'))[:240]))
+        out.append(('training row hint', await pg.eval_on_selector_all('[data-row="training"]', 'els => els.map(e => e.innerText)')))
         await pg.evaluate("(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E; Object.assign(S.health.days[E.today()].sym, { glieder: 2, fieber: 2 }); window.HaltungDebug.render(); })()")
         out.append(('warning +glieder+fieber', await st(pg, 'H.warning(S, E.today()).level')))
-        out.append(('training card schonen', (await pg.inner_text('.ledger section:nth-child(2)'))[:200]))
+        assert await pg.locator('[data-row="training"]').count() == 0, 'krank: kein Training auf Heute'
         await pg.screenshot(path='tests/v2_heute_schonen.png', full_page=True)
         await pg.evaluate("(() => { const S = window.HaltungDebug.state, E = window.HaltungDebug.E; S.health.days[E.today()].sym.atemnot = 1; window.HaltungDebug.render(); })()")
         out.append(('warning +atemnot', await st(pg, 'JSON.stringify([H.warning(S, E.today()).level, H.warning(S, E.today()).red])')))
@@ -74,7 +74,7 @@ async def main():
         out.append(('measure stats', await st(pg, 'H.measureStats(S, H.episodes(S, E.today())).map(x => x.m.l + " " + x.ok + "/" + x.n).join(", ")')))
         out.append(('onset factors', await st(pg, 'H.onsetFactors(S, H.episodes(S, E.today())).map(x => x.label + " " + Math.round(x.p*100) + "% vs " + Math.round(x.b*100) + "%").join(", ")')))
         out.append(('breath factors top3', await st(pg, 'H.breathFactors(S).factors.slice(0,3).map(f => f.label + " +" + f.diff.toFixed(2)).join(", ")')))
-        out.append(('muster headings', await pg.eval_on_selector_all('#view .sec-title', 'els => els.map(e => e.textContent)')))
+        out.append(('muster headings', await pg.eval_on_selector_all('#view .plan-name, #view .fold-title', 'els => els.map(e => e.textContent)')))
         out.append(('heat cells', await pg.eval_on_selector_all('.hc-cell', 'els => { const c = {}; els.forEach(e => { const k = e.className.replace("hc-cell ", ""); c[k] = (c[k] || 0) + 1; }); return c; }')))
         await pg.select_option('select[data-c="ep.out"] >> nth=0', 'krank'); await pg.wait_for_timeout(200)
         out.append(('epOut override', await st(pg, 'JSON.stringify(S.health.epOut)')))
@@ -178,7 +178,7 @@ async def main():
         await pg.screenshot(path='tests/v2_zuhause.png', full_page=True)
         await pg.click('button[data-a="home.start"]'); await pg.wait_for_timeout(400)
         out.append(('home session', await st(pg, 'JSON.stringify([S.training.active.plan, S.training.active.name, S.training.active.entries.map(e => e.ex)])')))
-        out.append(('home warmup', await pg.eval_on_selector_all('.warm .check-name, details .check-name', 'els => els.map(e => e.textContent.trim()).slice(0, 6)')))
+        out.append(('home warmup', await pg.eval_on_selector_all('.warm-list .check-name, details .check-name', 'els => els.map(e => e.textContent.trim()).slice(0, 6)')))
         await pg.click('button[data-a="set.done"][data-e="0"][data-s="0"]'); await pg.wait_for_timeout(150)
         await pg.click('button[data-a="rest.stop"]'); await pg.wait_for_timeout(100)
         await pg.click('.session-head button[data-a="session.finish"]'); await pg.wait_for_timeout(400); await pg.evaluate("(() => { const d = document.querySelector('#dlg'); if (d && d.open) d.close(); })()")  # 2.22: Zusammenfassung schließen
@@ -198,8 +198,8 @@ async def main():
             await pg.click('button[data-a="pl.next"]'); await pg.wait_for_timeout(30)
         await pg.wait_for_timeout(400)
         out.append(('player done', await pg.inner_text('#view h1'), await st(pg, 'JSON.stringify(S.training.routineLog.slice(-1))')))
-        # preset from Heute (Büro-Pause) logs via "nur eintragen"
-        await go(pg, '#/training', 300)
+        # preset logs via "nur eintragen"
+        await go(pg, '#/training/zuhause', 300)
         await pg.click('button[data-a="pl.preset"][data-k="haltung"]'); await pg.wait_for_timeout(300)
         out.append(('haltung preset items', await pg.eval_on_selector_all('.pl-list li', 'els => els.map(e => e.textContent)')))
         await pg.click('button[data-a="pl.log"]'); await pg.wait_for_timeout(200)
@@ -221,8 +221,7 @@ async def main():
         # ---------- Heute after everything ----------
         await go(pg, '#/heute', 500)
         await pg.screenshot(path='tests/v2_heute.png', full_page=True)
-        out.append(('heute reminders', (await pg.inner_text('.ledger section:nth-child(3)'))[:400]))
-        out.append(('badges', await pg.eval_on_selector_all('.rail [data-badge]', 'els => els.map(e => e.dataset.badge + "=" + (e.classList.contains("hidden") ? 0 : e.textContent))')))
+        out.append(('heute rows', await pg.eval_on_selector_all('.day-row', 'els => els.map(e => e.dataset.row)')))
         # ---------- Backup roundtrip with health data + photo ----------
         await go(pg, '#/einstellungen', 400)
         out.append(('version text', (await pg.inner_text('#view'))[-260:].replace('\n', ' ')))
