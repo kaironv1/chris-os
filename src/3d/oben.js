@@ -175,13 +175,17 @@
     const wd = o && { bund: o.role === 'knit' ? 2.3 : 1.9, vbund: 2.3, kapuze: o.role === 'knit' ? 1.6 : 0.5, steh: 0.5 }[o.c.collar]; if (!wd) return null;
     return (x, y, z) => sstep(-wd - 0.7, -wd + 0.2, Math.min(o.hole(x, y, z), z < 3 ? 99 : o.VX ? Math.abs(x) - o.VX(y) : o.c.front === 'offen' ? Math.abs(x) - o.edge(y, x) : 99));
   }
+  /* Oberkante eines Kragens: Der Ansatz liegt an den Seiten bis zu 4 cm höher als im Nacken. Folgte sie ihm, stünden dort zwei Zipfel. Also läuft
+     sie hinten fast waagerecht und fällt erst vorn ab, an den Seiten ist der Kragen dafür niedriger. vorn und hinten: Höhe der Kante dort,
+     mind: was an jeder Stelle über dem Ansatz b stehen bleibt */
+  const kante = (vorn, hinten, mind) => (w, b) => F.smax(mix(hinten, vorn, Math.pow(0.5 + 0.5 * Math.cos(w), 1.6)), b + mind, 1.6);
   /* Kragen mit Steg und Blatt: Der Steg steht auf dem Ausschnitt und folgt dem Hals, das Blatt fällt darüber auf den Stoff.
      o: w0 Beginn vorn (Winkel), steg [vorn, hinten], blatt [Spitze, Schulter, Nacken] (cm auf dem Stoff ab der Ansatznaht), dreh (Spitze zur Seite),
      luft [vorn, hinten] zum Hals, lift über dem Stoff. Unter einem Pullover verschwindet das Blatt im Ausschnitt */
   function shirtCollar(d, o) {
-    const { f, sh, parts, l, c } = d, ueb = unter(d.env.zone ? l.over : l.aussen), q = d.env.q, R = c.rim, ns = q ? 40 : 72, mehr = l.hals || 0, bu = ueb || o.lift < 0.2 ? 0.35 : 1, BL = F.curve([[0, o.blatt[0]], [0.3, mix(o.blatt[0], o.blatt[1], 0.72)], [0.55, o.blatt[1]], [1, o.blatt[2]]]);
+    const { f, sh, parts, l, c } = d, ueb = unter(d.env.zone ? l.over : l.aussen), q = d.env.q, R = c.rim, ns = q ? 40 : 72, mehr = l.hals || 0, bu = ueb || o.lift < 0.2 ? 0.35 : 1, BL = F.curve([[0, o.blatt[0]], [0.3, mix(o.blatt[0], o.blatt[1], 0.72)], [0.55, o.blatt[1]], [1, o.blatt[2]]]), ob = kante(R.at(o.w0)[1] + o.steg[0], R.at(Math.PI)[1] + o.steg[1] * 1.35, o.steg[1] * 0.5);
     const col = k => {
-      const w = mix(o.w0, Math.PI, k), n = R.point(w, 0.08), y = n[1] + mix(o.steg[0], o.steg[1], sstep(0, 0.75, k)), r0 = Math.hypot(n[0], n[2] - R.cz), r = clamp(halsR(R.cz, w, y) + mix(o.luft[0], o.luft[1], sstep(0, 0.6, k)) + mehr, r0 - 2.6, r0 + 0.4), fo = [r * Math.sin(w), y, R.cz + r * Math.cos(w)];
+      const w = mix(o.w0, Math.PI, k), n = R.point(w, 0.08), y = n[1] + mix(o.steg[0], ob(w, n[1]) - n[1], sstep(0.05, 0.5, k)), r0 = Math.hypot(n[0], n[2] - R.cz), r = clamp(halsR(R.cz, w, y) + mix(o.luft[0], o.luft[1], sstep(0, 0.6, k)) + mehr, r0 - 2.6, r0 + 0.4), fo = [r * Math.sin(w), y, R.cz + r * Math.cos(w)];
       const we = w + o.dreh * sstep(0.42, 0, k), a = R.point(we, 0), e = walk(f, a, [Math.sin(we) * 0.35, -1, Math.cos(we) * 0.35], BL(k)), ed = settle(f, e, o.lift); return { n, fo, ed, w };
     };
     const C = Array.from({ length: ns / 2 + 1 }, (_, i) => col(i / (ns / 2)));
@@ -206,8 +210,9 @@
   // Stehender Kragen, auch umgeschlagen: rows [Höhe über dem Ansatz, Abstand zum Hals] von unten nach oben (und wieder herunter)
   function neckRing(d, rows, o) {
     const { f, c, l } = d, q = d.env.q, R = c.rim, out = S.mesh(l.slot, o.mat || d.rib), ring = S.arc(R.a - 0.5, R.b - 0.5), n = rows.length - 1, gap = o.gap || 0, y = F.curve(rows.map((r, i) => [i, r[0]])), a = F.curve(rows.map((r, i) => [i, r[1]])), ns = q ? 48 : 84, mehr = l.hals || 0, tilt = o.tilt == null ? 0.5 : o.tilt;
+    const hoch = Math.max(...rows.map(r => r[0])), ob = kante(R.at(0)[1] + hoch * (1 - tilt * 0.36), R.at(Math.PI)[1] + hoch * (o.hinten || 1.3), hoch * 0.34);
     const B0 = Array.from({ length: ns + 1 }, (_, i) => R.point(gap ? mix(gap, TAU - gap, i / ns) : i / ns * TAU, 0.1));
-    const g = S.grid(ns, o.nt || n * 3, (s, t) => { const w = gap ? mix(gap, TAU - gap, s) : s * TAU, k = t * n, b = B0[Math.round(s * ns)], cx = Math.cos(w), sx = Math.sin(w), Y = b[1] + y(k) * (1 - tilt * 0.36 * (0.5 + 0.5 * cx)), r0 = Math.hypot(b[0], b[2] - R.cz), r = halsR(R.cz, w, Y) + a(k) + mehr + (gap ? (o.weit || 0) * sstep(0.2, 1, cx) * sstep(0, 1.5, k) : 0), q0 = mix(r0, r, sstep(0, 1, k)); return [q0 * sx, Y, R.cz + q0 * cx]; }, !gap);
+    const g = S.grid(ns, o.nt || n * 3, (s, t) => { const w = gap ? mix(gap, TAU - gap, s) : s * TAU, k = t * n, b = B0[Math.round(s * ns)], cx = Math.cos(w), sx = Math.sin(w), Y = b[1] + (ob(w, b[1]) - b[1]) * y(k) / hoch, r0 = Math.hypot(b[0], b[2] - R.cz), r = halsR(R.cz, w, Y) + a(k) + mehr + (gap ? (o.weit || 0) * sstep(0.2, 1, cx) * sstep(0, 1.5, k) : 0), q0 = mix(r0, r, sstep(0, 1, k)); return [q0 * sx, Y, R.cz + q0 * cx]; }, !gap);
     if (o.um) { const N = F.normals(g), nt = o.nt; let k = 0; for (let i = 0; i < ns; i++) for (let j = Math.ceil(nt * 0.75); j <= nt; j++) { const v = (i * (nt + 1) + j) * 3; k += N[v] * g.P[v] + N[v + 2] * (g.P[v + 2] - R.cz); } if (k < 0) turn(g); } else face(g, (x, y2, z) => [x, 0, z - R.cz]);
     S.cloth(out, g, g.P, (t, x, y2, z) => [ring(Math.atan2(x, z - R.cz)), y2, 0, 0], { thick: o.thick || 0.3, flat: true, inside: !!gap || !!o.um }); out.id = l.id; d.parts.push(out); return out;
   }
@@ -246,9 +251,9 @@
     const { c, l, env } = d, low = env.zone ? 0.06 : 0.75; if (l.weg) return; // unter einem Rollkragen sieht man ihn nicht
     if (c.collar === 'bund') ribBand(d, l.role === 'knit' ? 2.3 : 1.9, l.role === 'knit' ? 0.3 : 0.16);
     else if (c.collar === 'hemd') { const op = clamp(c.op, 0, 1), jk = l.role === 'shirt' ? 0 : 0.5; shirtCollar(d, { w0: mix(0.045, 0.56, op), steg: [mix(2.3, 1.5, op), 3.0 + jk * 0.4], blatt: [mix(6.0, 6.6, op) + jk, 2.0 + jk, 1.0 + jk], dreh: mix(0.36, 0.2, op), luft: [mix(0.55, 2.2, op), mix(0.55, 0.9, op)], lift: low, thick: env.zone ? 0.18 : c.thick }); }
-    else if (c.collar === 'polo') shirtCollar(d, { w0: 0.16, steg: [1.7, 2.5], blatt: [5.0, 1.7, 0.9], dreh: 0.3, luft: [0.9, 0.5], lift: 0.42, thick: 0.3, stitch: false });
-    else if (c.collar === 'roll') neckRing(d, [[0, 0.6], [2.4, 0.75], [5.0, 0.7], [6.3, 0.85], [6.6, 1.3], [6.0, 1.75], [3.9, 1.85], [1.6, 1.8]], { thick: 0.4, nt: 24, tilt: 0.7, um: true });
-    else if (c.collar === 'steh') { const k = c.dick ? 0.8 : 0; neckRing(d, [[0, 0.9 + k], [1.9, 1.1 + k], [3.8, 1.0 + k], [c.dick ? 6.0 : 4.9, 1.05 + k * 0.7]], { mat: l.role === 'jacket' && l.type !== 'bomber' || c.dick ? d.mat : null, gap: d.open ? 0.55 : c.leiste ? 0.05 : 0.03, weit: d.open ? 2.2 : 0, thick: c.dick ? 1.1 : 0.42, nt: 10, tilt: 0.7 }); }
+    else if (c.collar === 'polo') shirtCollar(d, { w0: 0.16, steg: [1.7, 2.9], blatt: [5.0, 1.7, 0.9], dreh: 0.3, luft: [0.9, 0.5], lift: 0.42, thick: 0.3, stitch: false });
+    else if (c.collar === 'roll') neckRing(d, [[0, 0.6], [2.4, 0.7], [5.0, 0.55], [6.3, 0.6], [6.6, 0.95], [6.0, 1.35], [3.9, 1.55], [1.6, 1.65]], { thick: 0.4, nt: 24, tilt: 0.25, hinten: 1.16, um: true });
+    else if (c.collar === 'steh') { const k = c.dick ? 0.8 : 0; neckRing(d, [[0, 0.9 + k], [1.9, 1.05 + k], [3.8, 0.85 + k], [c.dick ? 6.0 : 4.9, 0.6 + k * 0.7]], { mat: l.role === 'jacket' && l.type !== 'bomber' || c.dick ? d.mat : null, gap: d.open ? 0.55 : c.leiste ? 0.05 : 0.03, weit: d.open ? 2.2 : 0, thick: c.dick ? 1.1 : 0.42, nt: 10, tilt: 0.7 }); }
     else if (c.collar === 'vbund') vBand(d, c.leiste === undefined && l.role === 'cardigan' ? 2.6 : 2.3);
     else if (c.collar === 'kapuze') { hood(d, l.role === 'winter'); if (l.role === 'knit') ribBand(d, 1.6, 0.26); else neckRing(d, [[0, 0.9], [2.2, 1.1], [4.4, 1.0]], { mat: d.mat, gap: 0.55, weit: 2.0, thick: 0.5, nt: 8, tilt: 0.7 }); }
     else if (c.collar === 'revers') {

@@ -83,7 +83,7 @@ async def main():
         await pg.screenshot(path=str(SHOT / 'n_essen_handy.png'), full_page=True)
 
         # 2. Ernährung: Tagesbilanz, Eintrag ändern (Portion merken), Mahlzeit merken, Schnellwahl, CSV
-        assert await pg.locator('.tabs a[aria-current="page"]').inner_text() == 'Essen'
+        assert await pg.inner_text('#view h1') == 'Essen' and await pg.evaluate('location.hash') == '#/koerper/essen', 'alte Adresse führt hin'
         assert await pg.locator('.bal').count() == 0 and '51 g Eiweiß' in await pg.inner_text('.nf-now'), 'Bilanz in einer Zeile, der Rest auf Wunsch'
         await pg.evaluate(UNFOLD); await pg.reload(); await pg.wait_for_selector('.bal')
         bal = await pg.inner_text('.bal')
@@ -157,7 +157,7 @@ async def main():
 
         # 3. Verläufe am Handy: alle Teile, Zeiträume, Detail, Tooltip
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True)
-        await pg.goto(URL + '#/gesundheit/verlauf'); await pg.wait_for_selector('.tabs')
+        await pg.goto(URL + '#/gesundheit/verlauf'); await pg.wait_for_selector('.tr-range')
         assert 'braucht es ein paar Check-ins' in await pg.inner_text('#view .empty'), 'leer: Hinweis'
         n = await pg.evaluate(SYNTH); await pg.wait_for_timeout(300)
         assert n > 60
@@ -194,7 +194,7 @@ async def main():
         for dark in (False, True):
             b, ctx, pg, errs = await setup(p, 1440, 900, dark=dark)
             await pg.clock.set_fixed_time(NOON)
-            await pg.goto(URL + '#/gesundheit/verlauf'); await pg.wait_for_selector('.tabs')
+            await pg.goto(URL + '#/gesundheit/verlauf'); await pg.wait_for_selector('.tr-range')
             await pg.evaluate(SYNTH); await pg.wait_for_timeout(300)
             await pg.screenshot(path=str(SHOT / f'n_verlauf_pc{"_dunkel" if dark else ""}.png'), full_page=True)
             st = pg.locator('.chart[data-id="trst"]')
@@ -202,7 +202,7 @@ async def main():
             bb = await st.bounding_box()
             await pg.mouse.move(bb['x'] + bb['width'] * 0.8, bb['y'] + 40); await pg.wait_for_timeout(100)
             t2 = await pg.inner_text('.chart[data-id="trst"] .tip')
-            assert 'Schlaf' in t2 and 'Infekt-Anzeichen' in t2, t2
+            assert 'Schlaf' in t2 and 'Beschwerden' in t2 and await pg.locator('.chart[data-id="trst"] .st-band').count() == 7, t2  # seit 2.38 eine Zeitachse, Infekte als Bänder dahinter
             await pg.evaluate("location.hash = '#/training/ernaehrung'"); await pg.wait_for_selector('.bal')
             await type_food(pg, 'Spaghetti Bolognese, großer Salat mit Hähnchen')
             await pg.click('#view button[data-a="nf.add"]'); await pg.wait_for_timeout(200)

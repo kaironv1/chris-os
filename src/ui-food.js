@@ -158,6 +158,7 @@
       <div class="rows">${more('nf-slot', 'Eintragen als', FD.SLOT_NAME[sl], () => seg('Mahlzeit', FD.SLOTS.map(s => [s[0], s[1]]), sl, { a: 'nf.slot' }))}
         ${more('nf-bal', 'Tagesbilanz', T.n ? kcalText(T) : '', () => dayBalance(d))}
         ${more('nf-week', 'Letzte 14 Tage', '', () => weekCharts() + avgTiles())}
+        ${more('ziele', 'Ziele und Wochenplan', (S.settings.proteinGoal || GY.targets(S, t).protein) + ' g Eiweiß', () => foodPanel(t))}
         ${more('nf-foods', 'Meine Lebensmittel', S.nutrition.foods.length ? String(S.nutrition.foods.length) : '', ownFoods)}
         ${more('nf-meals', 'Meine Mahlzeiten', S.nutrition.meals.length ? String(S.nutrition.meals.length) : '', ownMeals)}
         ${more('nf-prot', 'Nur Eiweiß eintragen', '', () => `<div class="row wrap">${[10, 20, 30].map(x => `<button class="btn sm quiet" data-a="protein.add" data-v="${x}" data-d="${d}">+${x} g</button>`).join('')}<button class="btn sm quiet" data-a="protein.edit" data-d="${d}">Tagessumme korrigieren</button></div>`)}

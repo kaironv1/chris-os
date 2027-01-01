@@ -20,14 +20,15 @@
 
   // ---------- Lighter week ----------
   const deloadNow = () => !!(coach() && coach().deload && coach().deload === E.weekStart(E.today()));
-  function coachPlanNote() {
+  // On Training itself, because it changes what comes next; the suggestions wait one page further (2.38)
+  function deloadNote() {
     const co = coach() || {};
     const row = (t, s, act) => `<div class="row-note"><span class="grow">${t}${s ? `<span class="day-s">${s}</span>` : ''}</span>${act}</div>`;
     if (deloadNow()) return row('Leichte Woche', 'Je Übung ein Satz weniger, 3 bis 4 Wiederholungen Reserve', '<button class="day-act" data-a="deload.off">Beenden</button>');
     if (co.deload && co.deload > E.today()) return row('Leichte Woche', 'ab ' + E.fmtDate(co.deload), '<button class="day-act" data-a="deload.off">Doch nicht</button>');
-    const n = GY.tips(S, E.today(), coachCtx()).length;
-    return n ? row(n === 1 ? 'Ein Vorschlag vom Trainer' : n + ' Vorschläge vom Trainer', '', '<a class="day-act" href="#/training/trainer">Ansehen</a>') : '';
+    return '';
   }
+  const trainerTips = () => GY.tips(S, E.today(), coachCtx()).filter(x => x.kind !== 'ai' || areaOn('ki'));
   function coachCtx() {
     const T = GY.targets(S, E.today());
     const days = [...Array(7)].map((_, i) => E.addDays(E.today(), -i - 1)).filter(d => (S.nutrition.log[d] || []).length || S.training.protein[d]);
@@ -185,26 +186,29 @@
       <div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Schließen</button></div>`);
   }
 
-  // ---------- Trainer page ----------
-  // The next suggestion first, everything else behind rows (2.35)
+  // ---------- Plans and trainer ----------
+  // The next suggestion first, everything else behind rows (2.35); the plans themselves and the recovery are here since 2.38
   function viewTrainer() {
-    const t = E.today(), tips = GY.tips(S, t, coachCtx()).filter(x => x.kind !== 'ai' || areaOn('ki')), P = GY.profile(S), B = GY.balance(S, t).plan.share, need = needList(t), open = need.filter(x => !x[0]).length;
+    const t = E.today(), tips = trainerTips(), P = GY.profile(S), B = GY.balance(S, t).plan.share, need = needList(t), open = need.filter(x => !x[0]).length;
     return `${tipsPanel(tips)}<div class="rows">
+      ${more('plans', 'Deine Pläne', String(S.training.plans.length), planList)}
       ${areaOn('ki') ? more('ki', 'KI-Trainer', aiKey() ? 'verbunden' : 'über die Claude-App', aiPanel) : ''}
       ${B == null ? '' : more('focus', 'Haltung und Aufbau', pct0(B) + ' Haltung', () => focusPanel(t, tips))}
       ${more('vol', 'Sätze pro Muskel', '', () => volumePanel(t))}
-      ${more('coach-food', 'Essen für den Aufbau', n0(GY.targets(S, t).protein, 0) + ' g Eiweiß', () => foodPanel(t))}
+      ${areaOn('erholung') ? recoveryPanel() : ''}
       ${more('need', 'Was ich von dir brauche', open ? open + ' offen' : 'alles da', () => needPanel(need))}
       ${more('profile', 'Dein Profil', P.goal === 'halten' ? 'Muskeln halten' : 'Haltung und Aufbau', () => `<p class="small ink2">${esc([(S.settings.goals || {}).gym + '× Gym pro Woche', 'Training ' + P.trainTime, P.diet === 'vegetarisch' ? 'überwiegend vegetarisch' : P.diet].join(', '))}</p><button class="btn sm quiet" data-a="coach.profile">Ändern</button>`)}
       ${more('know', 'Kurz erklärt', '', knowPanel)}
       ${more('studio', 'Verlauf aus der Studio-App', '', () => `<p class="small ink2">Schick mir Fotos deines Trainingsprotokolls im Chat, dann mache ich daraus eine Liste. Oder tipp sie selbst: eine Zeile je Übung, zum Beispiel „20.11.2026; Beinpresse; 80 kg; 10, 10, 9“.</p><button class="btn sm quiet" data-a="imp.open">Verlauf einlesen</button>`)}</div>`;
   }
+  // Every plan with the way to change it, and a new one
+  const planList = () => `<ul class="checklist">${S.training.plans.map(p => { const T = todayPlan(p); return `<li><div class="check-body"><div class="check-name">${esc(p.name)}</div><div class="check-meta">${p.items.length ? T.items.length + ' Übungen, etwa ' + Math.round(T.secs / 60) + ' Minuten' : 'noch leer'}</div></div><button class="btn sm quiet" data-a="plan.edit" data-plan="${esc(p.id)}" aria-label="${esc(p.name)} bearbeiten">Bearbeiten</button></li>`; }).join('')}</ul><button class="btn sm quiet" data-a="plan.new">${ic('plus')}Neuer Plan</button>`;
   // ---------- Focus: posture and growth (2.31) ----------
   // One bar for the plans, one for the last four weeks, both against the goal of 60 % for posture
   const pct0 = v => Math.round(v * 100) + ' %', setsN = n => n0(n) + (n === 1 ? ' Satz' : ' Sätze');
   function focusPanel(t, tips) {
     const B = GY.balance(S, t), st = GY.focusState(B.plan.share); if (!st) return '';
-    const help = tips.some(x => x.id === 'focus:' + st) ? ' Was hilft, steht oben in den Vorschlägen.' : ' Mehr Sätze gibst du unter Plan, „Plan bearbeiten“.';
+    const help = tips.some(x => x.id === 'focus:' + st) ? ' Was hilft, steht oben in den Vorschlägen.' : ' Mehr Sätze gibst du unter „Deine Pläne“.';
     const say = { passt: 'Deine Pläne treffen das Ziel: rund 60 % der Sätze für die Haltung, 40 % für den Muskelaufbau.',
       haltung: 'Die Haltung kommt in deinen Plänen zu kurz. Ziel sind rund 60 % der Sätze.' + help, aufbau: 'Der Muskelaufbau kommt in deinen Plänen zu kurz. Ziel sind rund 40 % der Sätze.' + help }[st];
     const L = [['Geplant pro Woche', B.plan]]; if (B.done.share != null) L.push(['Letzte 4 Wochen, ' + B.done.n + (B.done.n === 1 ? ' Training' : ' Trainings'), B.done]);
@@ -254,7 +258,7 @@
       [allN > 0 && rirN >= allN * 0.5, 'Jedes Training: Reserve nach jedem Satz', 'Wie viele Wiederholungen noch gegangen wären, bei Planks wie viele Sekunden.'],
       rtGoal ? [rt >= rtGoal, rtGoal + '× pro Woche: Haltungsroutine oder Dehnen', 'Diese Woche ' + rt + ' von ' + rtGoal + '.' + (hr ? ' Die Haltungsroutine dauert ' + hr.minutes + ' Minuten und steht unter Dehnen.' : '')] : null,
       [!!bw && E.diffDays(bw.date, t) <= 8, 'Einmal pro Woche: Körpergewicht', bw ? 'Zuletzt ' + n0(bw.kg) + ' kg am ' + E.fmtDate(bw.date) + '.' : 'Morgens nach dem Aufstehen, gleicher Wochentag.'],
-      [prot != null, 'Täglich grob: Eiweiß', prot != null ? 'Zuletzt im Schnitt ' + Math.round(prot) + ' g am Tag.' : 'Auf Heute unter „Essen eintragen“, ungefähr reicht.'],
+      [prot != null, 'Täglich grob: Eiweiß', prot != null ? 'Zuletzt im Schnitt ' + Math.round(prot) + ' g am Tag.' : 'Unter Körper, Essen; ungefähr reicht.'],
       [!recent.some(s => s.entries.some(e => e.pain)), 'Wenn etwas zwickt: „Zwickt“ antippen', 'Dann schlage ich eine schonendere Variante vor.'],
       [!est.length, 'Einmalig: Startgewichte für neue Geräte', est.length ? 'Noch geschätzt: ' + est.slice(0, 4).map(x => x.name).join(', ') + (est.length > 4 ? ' und ' + (est.length - 4) + ' mehr' : '') + '.' : 'Alles eingetragen.'],
       [!!(coach().profile && coach().profile.trainTime), 'Bei Änderungen: Profil', 'Trainingstage und Uhrzeit, Ernährung, was du nicht magst.']
@@ -324,7 +328,7 @@
       ['Was heißt Supersatz?', 'Zwei Übungen direkt hintereinander, erst danach die Pause; zum Beispiel Face Pull und Seitheben. Am besten für Muskeln, die sich nicht gegenseitig ermüden. Spart Zeit, ohne dass das Wachstum leidet. Zwischen den beiden Übungen nur kurz durchatmen (Vorgabe 20 Sekunden), dann die normale Pause. In einem vollen Studio klappt das selten, weil du zwei Geräte zugleich brauchst; deshalb sind Supersätze aus. Einschalten kannst du sie unter „Plan bearbeiten“.'],
       ['Woher kommt der Vorschlag für den nächsten Satz?', `Aus deinen Wiederholungen plus Reserve weiß die App, wie viele möglich waren. Davon zieht sie ab, was die Pause nicht zurückbringt: Nach einem Satz bis ans Limit fehlt deutlich mehr als mit 2 in Reserve. Sie lernt mit, wie schnell du ermüdest. Ziel sind 1 bis 2 Wiederholungen Reserve, im letzten Satz an Maschinen und Kabeln höchstens eine. Passt das Gewicht nicht mehr zum Bereich der Übung, ändert sie es. ${src('tired')}`],
       ['Wie aufwärmen?', `Ein paar lockere Bewegungen für die Gelenke, die gleich arbeiten, dann ein leichter Satz der ersten großen Übung mit etwa halbem Gewicht. Fachleute raten bei wenig Zeit, sich auf diesen Aufwärmsatz zu beschränken. Lange gehaltene Dehnungen gehören nicht davor: Über 60 Sekunden je Muskel kosten sie Kraft. Dein Aufwärmen richtet sich nach den Übungen des Tages und nach deinem Beweglichkeits-Check. ${src('time')} ${src('delphi')}`],
-      ['Wenig Zeit?', `Dann zählen die großen Übungen für Beine, Rücken und Brust am meisten; schon zwei harte Sätze je Übung bringen viel. Genau so kürzt die App, wenn du unter Plan „Weniger Zeit“ wählst, und hält dabei Haltung und Aufbau im Gleichgewicht. ${src('time')}`],
+      ['Wenig Zeit?', `Dann zählen die großen Übungen für Beine, Rücken und Brust am meisten; schon zwei harte Sätze je Übung bringen viel. Genau so kürzt die App, wenn du auf Training „Weniger Zeit“ wählst, und hält dabei Haltung und Aufbau im Gleichgewicht. ${src('time')}`],
       ['Wie lange Pause?', 'Bei großen Übungen 2 bis 3 Minuten, bei kleinen 1 bis 1½ Minuten. Längere Pausen bringen in den nächsten Sätzen mehr Wiederholungen und damit mehr Reiz. Die Pause stellst du je Übung im Training mit „Pause“ ein.'],
       ['Wie schwer steigern?', 'Doppelte Progression: Erst die Wiederholungen bis zur oberen Zahl hochziehen, dann das Gewicht um eine Stufe erhöhen und wieder unten anfangen. Genau so rechnet der Vorschlag im Training.'],
       ['Wie viel Eiweiß und wann?', `Etwa 1,6 bis 2,2 g je kg Körpergewicht am Tag, verteilt auf 3 bis 5 Mahlzeiten mit je rund 0,4 g je kg. Vegetarisch gut: Skyr, Magerquark, Hüttenkäse, Eier, Tofu, Tempeh, Seitan, Linsen und Kichererbsen. ${src('prot')} ${src('meal')}`],
@@ -866,7 +870,7 @@
     'ai.pasteDo': () => { const t = String(($('#ai-ans') || {}).value || '').trim(); if (!t) { toast('Bitte die Antwort einfügen.'); return; } if (ui.coach.lastQ) aiPush('user', ui.coach.lastQ); aiPush('assistant', t); coach().ai.lastCheck = E.today(); aiTake(t); ui.coach.lastQ = null; save(); closeDialog(); render(); const p = coach().ai.pending; toast(p ? 'Eingelesen. Vorschläge stehen unter KI-Trainer.' : 'Eingelesen.'); },
     'ai.apply': el => { const p = coach().ai.pending, c = p && p.changes[+el.dataset.i]; if (!c) return; const ok = GY.applyChange(S, c); p.changes.splice(+el.dataset.i, 1); if (!p.changes.length && !p.week) coach().ai.pending = null; save(); render(); toast(ok ? 'Übernommen: ' + changeText(c) : 'Ließ sich nicht übernehmen.'); },
     'ai.skip': el => { const p = coach().ai.pending; if (!p) return; p.changes.splice(+el.dataset.i, 1); if (!p.changes.length && !p.week) coach().ai.pending = null; save(); render(); },
-    'ai.weekUse': () => { const p = coach().ai.pending; if (!p || !p.week) return; const t = E.today(), mon = E.weekStart(t), next = E.weekday(t) >= 5 || E.weekday(t) === 0; coach().week = GY.weekFromAi(S, p.week, next ? E.addDays(mon, 7) : mon); p.week = null; if (!p.changes.length) coach().ai.pending = null; save(); render(); toast('Wochenplan übernommen'); },
+    'ai.weekUse': () => { const p = coach().ai.pending; if (!p || !p.week) return; const t = E.today(), mon = E.weekStart(t), next = E.weekday(t) >= 5 || E.weekday(t) === 0; coach().week = GY.weekFromAi(S, p.week, next ? E.addDays(mon, 7) : mon); p.week = null; if (!p.changes.length) coach().ai.pending = null; save(); render(); toast('Wochenplan übernommen. Er steht unter Körper, Essen.'); },
     'ai.clear': () => { coach().ai.chat = []; coach().ai.pending = null; save(); render(); },
     'ai.preview': () => aiPreview(),
     'imp.open': () => trainImportDialog(),

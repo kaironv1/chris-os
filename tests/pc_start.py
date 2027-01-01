@@ -24,12 +24,13 @@ async def main():
         assert n == len(data['state']['wardrobe']['items']), n
         assert await pg.locator('#dlg[open]').count() == 0, 'ohne Sperre kein Angebot'
         await pg.evaluate("location.hash='#/einstellungen'"); await pg.wait_for_timeout(300)
-        txt = await pg.inner_text('#view')
-        assert await pg.locator('[data-fold="set-lock"]').count() == 0 and 'lokal in deinem Browser' in txt and 'Danach kannst du ein Backup einspielen' in txt
+        txt = await pg.text_content('#view'); assert 'Sperre' not in txt and 'lokal in deinem Browser' in txt, txt
+        await pg.evaluate("location.hash='#/einstellungen/app'"); await pg.wait_for_timeout(200); assert await pg.locator('[data-a="lock.on"]').count() == 0 and await pg.locator('[data-a="theme"]').count() == 3
+        await pg.evaluate("location.hash='#/einstellungen/daten'"); await pg.wait_for_timeout(200); assert 'Danach kannst du ein Backup einspielen' in await pg.inner_text('#view')
         print('Backup eingespielt, Einstellungen ohne Sperre ok')
         await pg.reload(); await pg.wait_for_selector('.shell')
         assert await pg.evaluate('window.HaltungDebug.state.wardrobe.items.length') == n
-        await pg.evaluate("location.hash='#/einstellungen'"); await pg.wait_for_timeout(300)
+        await pg.evaluate("location.hash='#/einstellungen/daten'"); await pg.wait_for_timeout(300)
         await pg.click('button[data-a="reset"]'); await pg.wait_for_timeout(200)
         async with pg.expect_navigation():
             await pg.click('button[data-a="confirm.ok"]')

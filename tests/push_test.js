@@ -38,7 +38,7 @@ const Q = R.plan(r, tasks);
 eq(Q.care.tasks.length, 3, 'ohne Datum bleibt draußen');
 let c = R.compose(Q, at('2027-01-05', '06:00'));
 eq(c.map(x => x.title), ['Heute pflegen', 'Vitamin D und Kreatin']);
-eq([c[0].body, c[0].act, c[0].url, c[0].ids], ['Nägel kürzen und Bart trimmen', 'Alles erledigt', '#/pflege', ['naegel', 'bart']], 'am längsten Fälliges zuerst');
+eq([c[0].body, c[0].act, c[0].url, c[0].ids], ['Nägel kürzen und Bart trimmen', 'Alles erledigt', '#/koerper/pflege', ['naegel', 'bart']], 'am längsten Fälliges zuerst');
 eq(R.compose(Q, at('2027-01-05', '21:00')).map(x => x.title), ['Magnesium'], 'abends ohne Pflege');
 eq(R.compose(Q, at('2027-01-02', '06:00')).map(x => x.title), ['Vitamin D und Kreatin'], 'nichts fällig');
 c = R.compose(Q, at('2027-01-04', '06:00')); eq([c[0].body, c[0].act], ['Nägel kürzen, seit gestern fällig', 'Erledigt']);

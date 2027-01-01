@@ -31,8 +31,9 @@ async def main():
     async with async_playwright() as p:
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True)
         await pg.goto(URL + '#/training'); await pg.wait_for_selector('.plan-card')
-        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('[data-fold="rec"]')
-        # 1. Erholungskarte
+        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('.plan-card')
+        # 1. Erholungskarte, seit 2.38 unter „Pläne und Trainer“
+        assert await pg.locator('[data-fold="rec"]').count() == 0; await pg.click('a.go-row[href="#/training/trainer"]'); await pg.wait_for_selector('[data-fold="rec"]')
         if not await pg.locator('[data-fold="rec"].open').count():
             await pg.click('button.fold-head[data-k="rec"]'); await pg.wait_for_selector('.rec-figs')
         assert await pg.locator('.rec-figs svg.mus-fig').count() == 2
@@ -48,6 +49,7 @@ async def main():
         await wide(pg, 'Erholungskarte')
         await pg.locator('[data-fold="rec"]').screenshot(path=str(SHOTS / 'erholung.png'))
         # 2. Hinweis im Plan A, Auslassen öffnet die Muskelwahl
+        await pg.click('.page-up'); await pg.wait_for_selector('.plan-card')
         await pick_plan(pg, 'A'); hint = pg.locator('.plan-card[data-plan="A"] .rec-hint')
         assert await hint.count() == 1, 'kein Hinweis bei Plan A'
         assert 'Noch stark belastet' in await hint.inner_text()
@@ -98,7 +100,7 @@ async def main():
         await b.close()
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True, dark=True)
         await pg.goto(URL + '#/training'); await pg.wait_for_selector('.plan-card')
-        await pg.evaluate(PREP); await pg.reload(); await pg.wait_for_selector('[data-fold="rec"]')
+        await pg.evaluate(PREP); await pg.evaluate("location.hash = '#/training/trainer'"); await pg.reload(); await pg.wait_for_selector('[data-fold="rec"]')
         if not await pg.locator('[data-fold="rec"].open').count():
             await pg.click('button.fold-head[data-k="rec"]'); await pg.wait_for_selector('.rec-figs')
         await pg.locator('[data-fold="rec"]').screenshot(path=str(SHOTS / 'erholung-dunkel.png'))

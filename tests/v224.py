@@ -199,10 +199,11 @@ async def gh_part(p, dark=False):
         auth.append(route.request.url)
         await route.fulfill(status=200, content_type='text/html', body='<!doctype html><title>Google</title><p>Anmelden</p>')
     await ctx.route('https://accounts.google.com/**', google)
-    await pg.goto(URL + '#/einstellungen'); await pg.wait_for_selector('#gh-box')
+    await pg.goto(URL + '#/einstellungen/google'); await pg.wait_for_selector('#gh-box')
     await pg.evaluate(PREP_GH + f"('{D(0)}', '{D(1)}')"); await pg.reload(); await pg.wait_for_selector('#gh-box')
     box = pg.locator('#gh-box')
-    assert await pg.inner_text('[data-fold="set-google"] .fold-state') == 'im Test'
+    await pg.click('.page-up'); await pg.wait_for_selector('a.go-row[href="#/einstellungen/google"]'); assert await pg.inner_text('a.go-row[href="#/einstellungen/google"] .fold-state') == 'im Test'
+    await pg.click('a.go-row[href="#/einstellungen/google"]'); await pg.wait_for_selector('#gh-box')
     # 1. Zugriff prüfen ohne Anmeldung
     await pg.click('[data-a="gh.probe"]'); await pg.wait_for_timeout(300)
     assert 'Klappt' in await pg.locator('#gh-probe').inner_text(), await pg.locator('#gh-probe').inner_text()
@@ -228,7 +229,7 @@ async def gh_part(p, dark=False):
     scope = 'https://www.googleapis.com/auth/googlehealth.sleep.readonly%20https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly'
     await pg.goto(URL + f'#access_token=ya29.test-token&token_type=Bearer&expires_in=3599&scope={scope}&state={state}')
     await pg.wait_for_selector('#gh-rep'); await pg.wait_for_timeout(150)
-    assert await pg.evaluate('location.hash') == '#/einstellungen'
+    assert await pg.evaluate('location.hash') == '#/einstellungen/google'
     steps = await pg.eval_on_selector_all('#gh-rep .gh-steps li', 'els => els.map(e => e.className + ": " + e.textContent)')
     assert len(steps) == 6 and all(s.startswith('ok') for s in steps), steps
     rep = await pg.inner_text('#gh-rep')
@@ -272,7 +273,7 @@ async def gh_part(p, dark=False):
     # 7. CORS blockiert: mit gültigem Zugang läuft der Test sofort, Bericht nennt die Sperre
     await ctx.unroute('https://health.googleapis.com/**')
     await api_routes(ctx, cors=False)
-    await pg.evaluate("location.hash = '#/einstellungen'"); await pg.wait_for_selector('#gh-box')
+    await pg.evaluate("location.hash = '#/einstellungen/google'"); await pg.wait_for_selector('#gh-box')
     await pg.click('[data-a="gh.test"]'); await pg.wait_for_timeout(600)
     steps = await pg.eval_on_selector_all('#gh-rep .gh-steps li', 'els => els.map(e => e.className + ": " + e.textContent)')
     assert len(steps) == 2 and steps[0].startswith('ok') and steps[1].startswith('bad') and 'CORS' in steps[1], steps
@@ -296,11 +297,11 @@ async def gh_part(p, dark=False):
     q = parse_qs(urlparse(auth[-1]).query)
     assert len(auth) == n0 + 1 and q['prompt'] == ['none'], q
     # 10. Entfernen
-    await pg.goto(URL + '#/einstellungen'); await pg.wait_for_selector('#gh-box')
+    await pg.goto(URL + '#/einstellungen/google'); await pg.wait_for_selector('#gh-box')
     await pg.click('[data-a="gh.remove"]'); await pg.click('#dlg [data-a="confirm.ok"]'); await pg.wait_for_timeout(120)
     s = await pg.evaluate("JSON.parse(localStorage.getItem('haltung.v1')).settings.gh")
     assert 'clientId' not in s and 'last' not in s, s
-    about = await pg.inner_text('[data-a="about.tap"]')
+    await pg.click('.page-up'); about = await pg.inner_text('[data-a="about.tap"]')
     assert 'Zuletzt neu: ' in about, about
     assert not real_errors(errs), errs
     await b.close()

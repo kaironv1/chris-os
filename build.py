@@ -30,7 +30,7 @@ FAVICON = 'data:image/svg+xml;base64,' + base64.b64encode(ICON_SVG.encode()).dec
 def sources():
     js = [(root / 'src' / f).read_text(encoding='utf-8') for f in NAMES]
     ia = NAMES.index('app.js')
-    ui = '\n'.join((root / 'src' / f).read_text(encoding='utf-8') for f in ('ui-today.js', 'ui-health.js', 'ui-style.js', 'ui-figure.js', 'ui-food.js', 'ui-trends.js', 'ui-review.js', 'ui-exp.js', 'ui-trip.js', 'ui-vault.js', 'ui-coach.js', 'ui-plan.js', 'ui-pulse.js', 'ui-ghealth.js', 'ui-mob.js', 'ui-closet.js', 'ui-remind.js'))
+    ui = '\n'.join((root / 'src' / f).read_text(encoding='utf-8') for f in ('ui-today.js', 'ui-health.js', 'ui-body.js', 'ui-style.js', 'ui-figure.js', 'ui-food.js', 'ui-trends.js', 'ui-review.js', 'ui-exp.js', 'ui-trip.js', 'ui-vault.js', 'ui-coach.js', 'ui-plan.js', 'ui-pulse.js', 'ui-ghealth.js', 'ui-mob.js', 'ui-closet.js', 'ui-remind.js'))
     assert js[ia].count(MARK) == 1, 'marker missing in app.js'
     js[ia] = js[ia].replace(MARK, ui.strip())
     return js

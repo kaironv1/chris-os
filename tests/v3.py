@@ -100,6 +100,7 @@ async def main():
         out.append(('hunger', await st(pg, 'JSON.stringify(S.health.days[E.today()].f)')))
         await pg.screenshot(path='tests/v3_heute_health.png', full_page=True)
         await go(pg, '#/gesundheit/muster', 800)
+        await pg.click('.warn-card details.how > summary')  # „Mehr dazu“: Bilanz, Schlafkonto und die Erinnerung ans Bett
         fn, ics = await dl_text(pg, 'button[data-a="ics.bed"]')
         out.append(('bed ics', fn, [l for l in ics.splitlines() if l.startswith(('DTSTART', 'RRULE', 'SUMMARY'))]))
         out.append(('hunch', (await pg.inner_text('.hunch'))[:200].replace('\n', ' ') if await pg.query_selector('.hunch') else None))

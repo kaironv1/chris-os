@@ -120,4 +120,29 @@ eq(H.describe(S4.health.days[T]), 'Lippenherpes mittel');
 S4.health.days[T].sym.hals_kratzen = 1;
 eq([H.infScore(S4.health.days[T]), H.warning(S4, T).reasons[0]], [1, 'Halskratzen leicht']);
 
+// 2.38: „Aufgefallen“ unter Körper, Verlauf: höchstens drei Sätze, der deutlichste zuerst, keine zwei über dasselbe, nie ein Warum
+const jahr = f => { const S = state(); S.health.profile.sleepGoal = 7.5; for (let k = -59; k <= 0; k++) S.health.days[add(k)] = Object.assign({ sym: {}, meas: [], f: {}, sleepH: 7.5, none: true }, f(k) || {}); return S; };
+const auf = (S, k = -29) => H.noticed(S, add(k), T).map(s => s.replace(/\u00a0/g, ' '));
+const KO = [-3, -7, -11, -15, -19, -23], KURZ = [-5, -13, -21];
+let L = auf(jahr(k => (KO.includes(k) ? { sym: { kopf: 2 }, none: false, sleepH: 5.5 } : KURZ.includes(k) ? { sleepH: 6 } : null)));
+eq(L[0], 'Kopfschmerzen: An 6 von 6 Tagen hattest du unter 6,5 h geschlafen, sonst an 13 % der Tage.');
+ok(L.length <= 3 && L.includes('Beschwerden häufiger als in der Zeit davor: an 20 % der Tage statt an 0 %.'), L);
+// Zwei Beschwerden mit demselben Begleiter: nur ein Satz darüber
+L = auf(jahr(k => (KO.includes(k) ? { sym: { kopf: 2, 'bm:nacken': 1 }, none: false, sleepH: 5.5 } : null)));
+eq(L.filter(s => s.includes('unter 6,5 h geschlafen')).length, 1, L);
+// Infekte: die drei Nächte davor gegen normale Nächte
+L = auf(jahr(k => ([-20, -19, -18, -6, -5, -4].includes(k) ? { sym: { hals_kratzen: 1, nase_lauf: 2 }, none: false } : [-23, -22, -21, -9, -8, -7].includes(k) ? { sleepH: 5.5 } : null)));
+eq(L[0], 'Infekte: In den Nächten davor hast du im Schnitt 5,5 h geschlafen, sonst 7,5 h.');
+// Ein Wochentag sticht heraus; der 27.11.2026 ist ein Freitag, dienstags also -3, -10, -17, -24
+L = auf(jahr(k => ([-3, -10, -17, -24].includes(k) ? { sym: { 'bm:nacken': 1 }, none: false } : null)));
+ok(L.some(s => s.startsWith('Beschwerden vor allem dienstags: an 4 von 4 Tagen, sonst an 0 %')), L);
+// Nichts Auffälliges oder zu wenig Einträge: kein Satz
+eq(auf(jahr(() => null)), []);
+eq(auf(jahr(k => (KO.includes(k) ? { sym: { kopf: 2 }, none: false, sleepH: 5.5 } : null)), -9), [], 'zehn Tage reichen nicht');
+// Jeder Begleiter, den die Auswertung kennt, hat ein Satzende; kein Satz nennt einen Grund
+const src = require('fs').readFileSync(path.join(__dirname, '..', 'src', 'health.js'), 'utf8'), Env = require(path.join(__dirname, '..', 'src', 'env.js'));
+const say = src.slice(src.indexOf('const SAY = {'), src.indexOf('const sayOf')), det = src.slice(src.indexOf('function symDetail'), src.indexOf('const factors = [];', src.indexOf('function symDetail'))), ons = src.slice(src.indexOf('function onsetFactors'), src.indexOf('const res = [];'));
+const labels = (det + ons).match(/\['[^']+', \(?d/g).map(x => x.slice(2, x.indexOf("',"))).concat(Env.tests({ days: {} }, Env.sel(state())).map(t => t[0]).filter(l => !/pollen /i.test(l)));
+ok(labels.length >= 20, labels.length); labels.forEach(l => ok(say.includes("'" + l + "': '"), 'Satzende fehlt: ' + l)); ok(!/weil|wegen|führt|verursach|deshalb|Grund/.test(say), 'kein Warum');
+
 console.log('health_test: ' + n + ' Prüfungen bestanden');

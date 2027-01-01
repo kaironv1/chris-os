@@ -60,8 +60,8 @@ async def app(p):
 
     # 1. Gym-Plan: Hinweis auf Vorschläge, Beinstrecker über die Suche hinzufügen
     assert await pg.locator('a[href="#/training/trainer"]').count() >= 1
-    tabs = await pg.eval_on_selector_all('nav.tabs[aria-label="Training"] a', 'els => els.map(e => e.textContent)')
-    assert tabs == ['Plan', 'Dehnen', 'Trainer', 'Essen', 'Verlauf', 'Fortschritt'], tabs
+    rows = await pg.eval_on_selector_all('.rows .go-row .fold-title', 'els => els.map(e => e.textContent)')
+    assert rows == ['Verlauf', 'Pläne und Trainer'] and await pg.locator('nav.tabs').count() == 0, rows
     await pick_plan(pg, 'A')
     await pg.click('[data-a="plan.add"][data-plan="A"]'); await pg.wait_for_selector('#pick-list')
     await wide(pg, 'Auswahl', bad)
@@ -165,6 +165,7 @@ async def app(p):
     assert 'Was ich von dir brauche' in need and 'Reserve nach jedem Satz' in need
 
     # 5. Ernährung: Ziele übernehmen, Wochenplan, Tage, Einkaufsliste, Gegessen
+    await go(pg, '#/koerper/essen', 300)  # seit 2.38 steht das Essen für den Aufbau bei den Einträgen
     await pg.click('[data-a="food.adopt"]'); await pg.wait_for_timeout(150)
     s = await st(pg); assert s['settings']['proteinGoal'] == 130 and 2600 <= s['settings']['kcalGoal'] <= 3200
     await pg.click('[data-a="week.make"][data-v="0"]'); await pg.wait_for_timeout(250)
@@ -179,6 +180,7 @@ async def app(p):
     assert s['nutrition']['log'][iso(0)][-1]['slot'] in ('frueh', 'mittag', 'snack', 'abend')
 
     # 6. KI ohne Schlüssel: Paket nur mit Trainingsdaten, Antwort einfügen, Vorschläge übernehmen
+    await go(pg, '#/training/trainer', 300)
     await pg.click('#coach-ai details:has-text("Was die KI sieht") summary')
     await pg.click('[data-a="ai.preview"]'); await pg.wait_for_selector('#dlg .ai-pack')
     ctx_txt = await pg.input_value('#dlg .ai-pack')

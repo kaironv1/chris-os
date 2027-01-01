@@ -57,7 +57,7 @@ async def make_backup(p):
     await pg.click('button[data-a="item.edit"][data-id="mantel"]'); await pg.wait_for_timeout(300)
     await pg.set_input_files('input[data-c="item.photo"]', str(ROOT / 'tests' / 'fixtures' / 'foto.jpg')); await pg.wait_for_timeout(800)
     await pg.click('button[data-a="item.save"]'); await pg.wait_for_timeout(500)
-    await pg.evaluate("location.hash='#/einstellungen'"); await pg.wait_for_timeout(300)
+    await pg.evaluate("location.hash='#/einstellungen/daten'"); await pg.wait_for_timeout(300)
     async with pg.expect_download() as dl:
         await pg.click('button[data-a="backup.export"]')
     await (await dl.value).save_as(str(BACKUP))
@@ -184,7 +184,7 @@ async def main():
             print('Sperre liegt über offenen Fenstern')
 
             # 9. Einstellungen: jetzt sperren, ausschalten, wieder einrichten
-            await pg.evaluate("location.hash='#/einstellungen'")
+            await pg.evaluate("location.hash='#/einstellungen/app'")
             await pg.wait_for_selector('[data-a="lock.now"]')
             await pg.locator('[data-a="lock.now"]').scroll_into_view_if_needed()
             await pg.screenshot(path=str(SHOT / 'w_settings.png'))

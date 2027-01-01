@@ -151,7 +151,8 @@ async def coach_part(p, dark=False):
     assert s['coach']['week']['src'] == 'ki' and len(s['coach']['week']['days']) == 7
     ab = s['coach']['week']['days'][0]['items'][3]
     assert ab['p'] >= 30, ab  # zwei vegane Bratwürste zählen mit dem Eiweiß der veganen Bratwurst
-    await fits(pg, 'Trainer mit Wochenplan der KI' + (' dunkel' if dark else ''))
+    assert 'unter Körper, Essen' in await pg.inner_text('#toast'); await fits(pg, 'Trainer nach dem Übernehmen' + (' dunkel' if dark else ''))
+    await pg.evaluate("location.hash = '#/koerper/essen'"); await pg.wait_for_selector('#coach-food'); await pg.wait_for_timeout(150); await fits(pg, 'Essen mit Wochenplan der KI' + (' dunkel' if dark else ''))
     await pg.locator('#coach-food').screenshot(path=str(SHOTS / f'ki-wochenplan{"-dunkel" if dark else ""}.png'))
     if not dark:
         for v in ('week.day',):

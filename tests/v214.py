@@ -114,7 +114,7 @@ async def storage(p):
     await pg.goto(URL); await pg.wait_for_timeout(700)
     await pg.evaluate("""new Promise(res => { const r = indexedDB.open('haltung-fotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p');
       r.onsuccess = () => { const t = r.result.transaction('p', 'readwrite'); t.objectStore('p').put(new Blob([new Uint8Array(150 * 1024)], { type: 'image/jpeg' }), 'probe'); t.oncomplete = () => { r.result.close(); res(); }; }; })""")
-    await pg.goto(URL + '#/einstellungen'); await pg.reload(); await pg.wait_for_timeout(900)
+    await pg.goto(URL + '#/einstellungen/daten'); await pg.reload(); await pg.wait_for_timeout(900)
     row = await text(pg, '[data-row="storage"]')
     assert row.startswith('Speicher auf diesem Gerät'), row
     m = re.search(r'Einträge (\d+) KB von etwa 5 MB \((\d+) %\), Fotos (\d+) KB\.', row)
@@ -126,13 +126,13 @@ async def storage(p):
     note = await text(pg, '[data-note="storage"]')
     m = re.search(r'zu (\d+) % belegt', note)
     assert m and 85 <= int(m.group(1)) <= 95 and 'Backup speichern' in note, note
-    await pg.goto(URL + '#/einstellungen'); await pg.wait_for_timeout(700)
+    await pg.goto(URL + '#/einstellungen/daten'); await pg.wait_for_timeout(700)
     assert 'Fast voll: Speichere ein Backup.' in await text(pg, '[data-row="storage"]')
     await pg.evaluate("localStorage.removeItem('test.fuellung')")
     await pg.goto(URL + '#/heute'); await pg.reload(); await pg.wait_for_timeout(500)
     assert await pg.locator('[data-note="storage"]').count() == 0
     # Speichern scheitert: Hinweis bleibt stehen, Backup aus dem Speicher der Seite, verschwindet, sobald es klappt
-    await pg.goto(URL + '#/einstellungen'); await pg.wait_for_timeout(600)
+    await pg.goto(URL + '#/einstellungen/ich'); await pg.wait_for_timeout(600)
     before = await pg.evaluate("window.HaltungDebug.state.settings.coldSensitive")
     await pg.evaluate(FAIL_ON)
     await pg.click('label.toggle:has([data-c="cold"])'); await pg.wait_for_timeout(300)
@@ -158,7 +158,7 @@ async def storage(p):
     # Browser darf löschen (persist abgelehnt), PC dunkel
     b, ctx, pg, errs = await setup(p, dark=True)
     await ctx.add_init_script(STUB % ('false', 'false'))
-    await pg.goto(URL + '#/einstellungen'); await pg.wait_for_timeout(900)
+    await pg.goto(URL + '#/einstellungen/daten'); await pg.wait_for_timeout(900)
     row = await text(pg, '[data-row="storage"]')
     assert 'darf der Browser die Daten löschen' in row and 'Fotos' not in row, row
     assert not errs, errs

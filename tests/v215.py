@@ -54,7 +54,7 @@ OVER = r"""((W) => {
 })"""
 
 STEPS = [
-    ('#/training', 'ex.edit'), ('#/training', 'run.open'), ('#/training/zuhause', 'routine.open'), ('#/training/fortschritt', 'weight.open'),
+    ('#/training', 'ex.edit'), ('#/training', 'run.open'), ('#/training/zuhause', 'routine.open'), ('#/koerper', 'weight.open'), ('#/koerper/verlauf', 'weight.open'),
     ('#/training/ernaehrung', 'nf.edit'), ('#/training/ernaehrung', 'nf.newFood'), ('#/training/ernaehrung', 'nf.editFood'),
     ('#/training/ernaehrung', 'nf.mealSave'), ('#/training/ernaehrung', 'protein.edit'),
     ('#/outfit', 'o.choose'), ('#/outfit/reisen', 'trip.new'), ('#/outfit/reisen', 'trip.edit'),
@@ -65,7 +65,7 @@ STEPS = [
     ('#/gesundheit/medikamente', 'med.new'), ('#/gesundheit/medikamente', 'med.edit'),
     ('#/pflege', 'care.icsOpen'), ('#/pflege', 'care.new'), ('#/pflege', 'routine.editOpen'),
     ('#/outfit/schrank', 'item.new'), ('#/outfit/schrank', 'item.edit'), ('#/outfit/schrank', 'import.open'), ('#/outfit/schrank', 'photos.bulk'),
-    ('#/einstellungen', 'loc.open'),
+    ('#/einstellungen/ich', 'loc.open'),
 ]
 
 
@@ -117,13 +117,13 @@ async def dialogs(p):
     await pg.locator('[data-a="pl.preset"]').first.click(); await pg.wait_for_timeout(400)
     sub.append(('Dehnen-Player', await pg.evaluate(OVER, W)))
     await pg.locator('[data-a="pl.stop"]').first.click(); await pg.wait_for_timeout(300)
-    await pg.evaluate("location.hash = '#/training/zuhause'"); await pg.wait_for_timeout(300)
+    await pg.evaluate("location.hash = '#/training'"); await pg.wait_for_timeout(300)
     await pg.locator('[data-a="home.start"]').first.click(); await pg.wait_for_timeout(400)
     sub.append(('Heimtraining', await pg.evaluate(OVER, W)))
     sub = [x for x in sub if x[1]['bad'] or x[1]['sw'] > W + 1 or x[1]['iw'] > W + 1]
     assert not sub, sub
     # Ortssuche: Feld und Knopf nebeneinander im Dialog
-    await open_dlg(pg, '#/einstellungen', 'loc.open')
+    await open_dlg(pg, '#/einstellungen/ich', 'loc.open')
     q, btn = await pg.locator('#loc-q').bounding_box(), await pg.locator('[data-a="loc.search"]').bounding_box()
     dl = await pg.locator('#dlg').bounding_box()
     assert btn['x'] + btn['width'] <= dl['x'] + dl['width'] - 20 and q['width'] > 120 and abs(q['y'] - btn['y']) < 30, (q, btn, dl)

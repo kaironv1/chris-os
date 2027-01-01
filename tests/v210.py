@@ -64,7 +64,7 @@ async def main():
             assert await pg.evaluate('document.documentElement.scrollWidth') <= w, 'Rückblick ragt nicht heraus'
             await pg.screenshot(path=str(SHOT / f"v210_review_{'handy' if mobile else 'pc'}.png"), full_page=True)
             await pg.click('[data-row="review"] a.rv-exp'); await pg.wait_for_timeout(300)
-            assert await pg.evaluate('location.hash') == '#/gesundheit/experimente'
+            assert await pg.evaluate('location.hash') == '#/koerper/experimente'
             assert await pg.locator('.exp-card, .exp-run, .exp-strip').count() >= 1 or 'Kein Kaffee nach 14 Uhr' in await pg.inner_text('#view')
             # 2. Am Sonntag beendet: Ergebnis in Worten, zu wenige Einträge davor für den Vergleich
             await pg.evaluate("location.hash = '#/heute'")

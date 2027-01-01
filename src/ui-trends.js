@@ -1,4 +1,4 @@
-  // ---------- Verläufe (Gesundheit) – inserted into app.js at build time ----------
+  // ---------- Körper, Verlauf: one time axis, what stands out, the details behind rows (2.7, one page since 2.38) – inserted into app.js at build time ----------
   const TR_RANGES = [['30', '30 Tage'], ['90', '3 Monate'], ['365', '12 Monate']];
   const trunc = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
   const pl2 = (n, a, b) => n + ' ' + (n === 1 ? a : b);
@@ -77,7 +77,7 @@
     CHARTS[id] = { type: 'stack', cols, panels, opt };
     const head = ['Zeitraum', ...panels.map(p => p.label)];
     const rows = cols.map((col, i) => [col.tip, ...panels.map(p => p.vals[i] == null ? '' : p.fmt(p.vals[i]))]).filter(r => r.slice(1).some(Boolean));
-    return `<div class="chart st" data-chart="stack" data-id="${id}" tabindex="0" role="img" aria-label="${esc(opt.label)}. Mit den Pfeiltasten durch die Tage gehen."><div class="tip" style="display:none"></div></div>` + tableHtml(head, rows.reverse());
+    return `<div class="chart st" data-chart="stack" data-id="${id}" tabindex="0" role="img" aria-label="${esc(opt.label)}. Mit den Pfeiltasten durch die Tage gehen."><div class="tip" style="display:none"></div></div>${opt.legend || ''}` + tableHtml(head, rows.reverse());
   }
   SVGR.stack = (c, W) => {
     const { cols, panels, opt } = c, n = cols.length, L = 34, R = 6, LH = 22, GP = 14, B = 20;
@@ -162,79 +162,77 @@
   // ---------- View ----------
   const fmtH = (v, ax) => n0(v, ax ? 0 : 1) + ' h';
   const fmtS = v => n0(v, 1);
+  // A value per column with the gaps between two entries filled in, for a line through weekly weights
+  function between(vals) {
+    const out = vals.slice(), at = vals.map((v, i) => (v == null ? -1 : i)).filter(i => i >= 0);
+    at.forEach((i, k) => { const j = at[k + 1]; if (j == null) return; for (let x = i + 1; x < j; x++) out[x] = vals[i] + (vals[j] - vals[i]) * (x - i) / (j - i); });
+    return out;
+  }
   function viewTrends() {
     const t = E.today(), R = ui.trRange || '30', from = E.addDays(t, -(+R) + 1);
-    const T = H.trend(S, from, t), D = S.health.days;
+    const T = H.trend(S, from, t), D = S.health.days, P = patterns(), W = weights(), kg = W[W.length - 1];
     const filters = `<div class="row wrap tr-range">${seg('Zeitraum', TR_RANGES, R, { a: 'tr.range' })}</div>`;
-    if (T.logged.length < 3) return `${filters}<div class="empty">Für Verläufe braucht es ein paar Check-ins. <a href="#/gesundheit">Zum Check-in</a></div>`;
+    const more1 = `${more('gewicht', 'Gewicht', kg ? n0(kg.kg) + ' kg' : '', weightPanel)}${goRow('koerper/tag', 'Tageseintrag', 'auch frühere Tage')}`, inf = more('infekte', 'Infekte', P.state, P.infect) + more('pt-meas', 'Was bei dir wirkt', P.works, P.measures) + more('pt-br', 'Atem', P.breathState, P.breath);
+    if (T.logged.length < 3) return `${P.card}${filters}<div class="empty">Für Verläufe braucht es ein paar Check-ins. <a href="#/koerper/tag">Zum Check-in</a></div><div class="rows">${inf}${more1}</div>`;
     const cols = trCols(from, t), daily = cols[0].days.length === 1, unitW = daily ? 'Tag' : 'Woche';
     const goal = (S.health.profile || {}).sleepGoal || 7.5;
-    // Tiles
+    // One time axis: sleep, complaints and weight below each other, infections as bands behind them
+    const sleepV = cols.map(col => { const v = col.days.map(d => (D[d] || {}).sleepH).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; });
+    const symK = x => Object.keys(x.sym || {}).filter(k => x.sym[k]), symV = colVals(cols, x => symK(x).length), symMax = Math.max(3, ...symV.filter(v => v != null).map(v => Math.ceil(v)));
+    const symTips = cols.map(col => { const ds = col.days.filter(d => H.hasData(D[d])), on = ds.filter(d => symK(D[d]).length); return !ds.length ? 'kein Eintrag' : !on.length ? 'keine' : col.days.length === 1 ? H.describe(D[on[0]], symK(D[on[0]])) : 'an ' + pl2(on.length, 'Tag', 'Tagen'); });
+    const bands = T.eps.map(e => ({ i0: Math.max(0, cols.findIndex(c => c.days.includes(e.start) || c.days[0] > e.start)), i1: (() => { let k = -1; cols.forEach((c, i) => { if (c.days[0] <= e.end) k = i; }); return k; })(), e })).filter(b => b.i0 >= 0 && b.i1 >= b.i0);
+    const panels = [
+      { label: 'Schlaf', kind: 'bar', vals: sleepV, min: 0, max: 10, goal, color: 'var(--c1)', fmt: fmtH, h: 80, note: 'Linie: Ziel ' + n0(goal) + ' h' },
+      { label: 'Beschwerden', kind: 'bar', vals: symV, min: 0, max: symMax, color: 'var(--cognac)', fmt: (v, ax) => ax ? n0(v, 0) : n0(v), tips: symTips, h: 46, note: daily ? 'Anzahl am Tag' : 'im Schnitt je Tag' }];
+    const kgV = cols.map(col => { const v = W.filter(b => col.days.includes(b.date)).map(b => +b.kg); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }), kgN = kgV.filter(v => v != null);
+    if (kgN.length > 1) panels.push({ label: 'Gewicht', kind: 'dots', vals: kgV, mean: between(kgV), min: Math.floor(Math.min(...kgN) - 0.4), max: Math.ceil(Math.max(...kgN) + 0.4), r: 3, color: 'var(--c1)', fmt: (v, ax) => n0(v, ax ? 0 : 1) + (ax ? '' : ' kg'), h: 46, note: 'kg' });
+    const axis = `<section class="hero tr-axis">${stackChart('trst', cols, panels, { label: 'Schlaf, Beschwerden' + (kgN.length > 1 ? ' und Gewicht' : '') + ' je ' + unitW, bands, legend: bands.length ? '<div class="legend"><span><span class="sw st-band-sw"></span>Anzeichen für einen Infekt</span></div>' : '' })}</section>`;
+    const say = H.noticed(S, from, t);
+    const seen = `<section class="tr-seen" aria-labelledby="tr-seen-h"><h2 class="sec-title" id="tr-seen-h">Aufgefallen</h2>${say.length ? `<ul class="seen">${say.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="small muted">${say.length === 1 ? 'Das ist ein Hinweis, kein Beweis.' : 'Das sind Hinweise, keine Beweise.'}</p>` : `<p class="ink2">${T.logged.length < 14 ? 'Ab zwei Wochen mit Einträgen steht hier, was zusammenfällt.' : 'Bisher fällt nichts Deutliches auf.'}</p>`}</section>`;
+    // Complaints: the numbers, the matrix of the most frequent ones, then all of them ranked
     const epLen = T.eps.length ? Math.round(T.eps.reduce((s, e) => s + e.length, 0) / T.eps.length * 10) / 10 : 0;
     const tiles = `<div class="stats tr-stats">
       <div class="stat"><div class="stat-val">${T.symDays} <span class="stat-of">von ${T.logged.length}</span></div><div class="stat-label">Tage mit Beschwerden</div></div>
       <div class="stat"><div class="stat-val">${T.eps.length}</div><div class="stat-label">${T.eps.length ? (T.eps.length === 1 ? 'Infekt' : 'Infekte') + ', im Schnitt ' + n0(epLen) + ' Tage' : 'Infekte im Zeitraum'}</div></div>
       <div class="stat"><div class="stat-val">${T.freeNow}</div><div class="stat-label">${T.freeNow === 1 ? 'Tag' : 'Tage'} ohne Beschwerden am Stück, längste Phase ${pl2(T.longest, 'Tag', 'Tage')}</div></div>
       <div class="stat"><div class="stat-val">${T.avg.sleepH != null ? n0(T.avg.sleepH) + ' h' : '–'}</div><div class="stat-label">Schlaf im Schnitt, dein Ziel ${n0(goal)} h</div></div></div>`;
-    // Matrix of the most frequent complaints
-    const top = T.top.slice(0, 8);
-    const rows = top.map(c => symRow(c.key, c.label, cols));
-    const mx = top.length ? `<section class="hero"><h2 class="sec-title">Beschwerden je ${unitW}</h2>
-        ${matrixChart('trmx', rows, cols, { label: 'Beschwerden je ' + unitW + ': ' + top.map(c => c.label + ' ' + c.n + ' Tage').join(', ') })}
-        <div class="legend" style="flex-wrap:wrap"><span><span class="sw" style="background:var(--h1)"></span>leicht</span><span><span class="sw" style="background:var(--h2)"></span>mittel</span><span><span class="sw" style="background:var(--h3)"></span>stark</span><span><span class="sw" style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)"></span>ohne</span><span class="muted">leer: kein Eintrag</span></div>
-        ${tableHtml(['Beschwerde', 'Tage', 'leicht', 'mittel', 'stark', 'zuletzt'], top.map(c => [c.label, String(c.n), String(c.lv[1]), String(c.lv[2]), String(c.lv[3]), E.fmtShort(c.last)]))}</section>`
-      : `<p class="ink2">In diesem Zeitraum hast du keine Beschwerden eingetragen.</p>`;
-    // Sleep and infection signs on one time axis, infections as bands
-    const sleepV = colVals(cols, x => x.sleepH);
-    const infV = colVals(cols, x => H.infScore(x), 'max');
-    const infTips = cols.map(col => { const ds = col.days.filter(d => H.hasData(D[d])); if (!ds.length) return 'kein Eintrag'; const sick = ds.filter(d => H.infScore(D[d]) > 0); return !sick.length ? 'keine' : col.days.length === 1 ? H.describe(D[sick[0]], H.infSyms(D[sick[0]])) : 'an ' + pl2(sick.length, 'Tag', 'Tagen'); });
-    const bands = T.eps.map(e => ({ i0: Math.max(0, cols.findIndex(c => c.days.includes(e.start) || c.days[0] > e.start)), i1: (() => { let k = -1; cols.forEach((c, i) => { if (c.days[0] <= e.end) k = i; }); return k; })(), e })).filter(b => b.i0 >= 0 && b.i1 >= b.i0);
-    const sb = T.sleepBefore;
-    const sleepNote = sb.n >= 2 && sb.before != null && sb.other != null ? (sb.before < sb.other - 0.3 ? `Vor ${sb.n === T.eps.length ? 'deinen' : sb.n + ' deiner'} Infekten hast du im Schnitt ${n0(sb.before)} h geschlafen, sonst ${n0(sb.other)} h. Das passt zu deinem Auslöser Schlafmangel.` : `Vor deinen Infekten hast du im Schnitt ${n0(sb.before)} h geschlafen, sonst ${n0(sb.other)} h. Ein klarer Unterschied zeigt sich bisher nicht.`) : 'Sobald zwei Infekte mit Schlafangaben davor erfasst sind, vergleicht die App den Schlaf vor einem Infekt mit normalen Tagen.';
-    const maxInf = Math.max(4, ...infV.filter(v => v != null));
-    const stack = () => `${stackChart('trst', cols, [
-        { label: 'Schlaf', kind: 'bar', vals: sleepV, min: 4, max: 10, goal, color: 'var(--c1)', fmt: fmtH, h: 70, note: 'Linie: Ziel ' + n0(goal) + ' h' },
-        { label: 'Infekt-Anzeichen', kind: 'area', vals: infV, min: 0, max: maxInf, color: 'var(--h2)', stroke: 'var(--h3)', fmt: (v, ax) => ax ? (v ? 'stark' : '0') : n0(v), tips: infTips, h: 52 }
-      ], { label: 'Schlaf und Infekt-Anzeichen je ' + unitW, bands })}
-      ${bands.length ? `<div class="legend"><span><span class="sw st-band-sw"></span>Infekt-Episode</span></div>` : ''}
-      <p class="small ink2">${esc(sleepNote)}</p>`;
-    // Ranked complaints
+    const top = T.top.slice(0, 8), LV = '<span><span class="sw" style="background:var(--h1)"></span>leicht</span><span><span class="sw" style="background:var(--h2)"></span>mittel</span><span><span class="sw" style="background:var(--h3)"></span>stark</span>';
     const maxN = Math.max(1, ...T.top.map(c => c.n));
-    const rank = () => `${T.top.length ? `<ul class="rank">${T.top.slice(0, 10).map(c => `<li><span class="rk-l">${esc(c.label)}</span><span class="rk-b" title="leicht ${c.lv[1]}, mittel ${c.lv[2]}, stark ${c.lv[3]}">${[1, 2, 3].map(v => c.lv[v] ? `<i class="v${v}" style="width:${(c.lv[v] / maxN * 100).toFixed(1)}%"></i>` : '').join('')}</span><span class="rk-n num">${c.n}</span></li>`).join('')}</ul>
-        <div class="legend"><span><span class="sw" style="background:var(--h1)"></span>leicht</span><span><span class="sw" style="background:var(--h2)"></span>mittel</span><span><span class="sw" style="background:var(--h3)"></span>stark</span></div>` : '<p class="small ink2">Keine Beschwerden im Zeitraum.</p>'}`;
+    const symp = () => !top.length ? `${tiles}<p class="small ink2">In diesem Zeitraum hast du keine Beschwerden eingetragen.</p>` : `${tiles}<h3 class="mini-h">Je ${unitW}</h3>${matrixChart('trmx', top.map(c => symRow(c.key, c.label, cols)), cols, { label: 'Beschwerden je ' + unitW + ': ' + top.map(c => c.label + ' ' + c.n + ' Tage').join(', ') })}
+        <div class="legend" style="flex-wrap:wrap">${LV}<span><span class="sw" style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)"></span>ohne</span><span class="muted">leer: kein Eintrag</span></div>
+        ${tableHtml(['Beschwerde', 'Tage', 'leicht', 'mittel', 'stark', 'zuletzt'], top.map(c => [c.label, String(c.n), String(c.lv[1]), String(c.lv[2]), String(c.lv[3]), E.fmtShort(c.last)]))}
+        <h3 class="mini-h">Am häufigsten</h3><ul class="rank">${T.top.slice(0, 10).map(c => `<li><span class="rk-l">${esc(c.label)}</span><span class="rk-b" title="leicht ${c.lv[1]}, mittel ${c.lv[2]}, stark ${c.lv[3]}">${[1, 2, 3].map(v => c.lv[v] ? `<i class="v${v}" style="width:${(c.lv[v] / maxN * 100).toFixed(1)}%"></i>` : '').join('')}</span><span class="rk-n num">${c.n}</span></li>`).join('')}</ul>`;
     // Body map and weekdays
     const regs = T.regions;
-    const body = () => `${regs.length ? bodyHeat('trbody', regs) + `<div class="legend" style="justify-content:center"><span><span class="sw" style="background:var(--h1)"></span>selten</span><span><span class="sw" style="background:var(--h2)"></span>öfter</span><span><span class="sw" style="background:var(--h3)"></span>am häufigsten</span></div>
-        <p class="small ink2" style="margin-top:8px">${esc(regs.slice(0, 3).map(r => H.regById(r.id).l + ' an ' + pl2(r.n, 'Tag', 'Tagen')).join(', '))}.</p>` : '<p class="small ink2">Keine Schmerzstellen eingetragen.</p>'}`;
     const wdOk = T.wd.filter(x => x.n >= 2);
     const wMax = wdOk.length ? wdOk.reduce((a, b) => (b.sym / b.n > a.sym / a.n ? b : a)) : null;
     const wSl = wdOk.filter(x => x.sleep != null);
     const wMin = wSl.length ? wSl.reduce((a, b) => (b.sleep < a.sleep ? b : a)) : null;
     const wdNote = [wMax && wMax.sym ? 'Am häufigsten Beschwerden: ' + E.WD_LONG[wMax.w] + ' (' + Math.round(wMax.sym / wMax.n * 100) + ' %)' : '', wMin && wSl.length >= 3 ? 'am wenigsten Schlaf: ' + E.WD_LONG[wMin.w] + ' (' + n0(wMin.sleep) + ' h)' : ''].filter(Boolean).join(', ');
-    const week = () => `<div class="wdg">${T.wd.map(x => { const p = x.n ? Math.round(x.sym / x.n * 100) : 0; const wt = (S.settings.week || {})[x.w]; return `<div class="wdc" title="${esc(E.WD_LONG[x.w] + ': ' + (x.n ? x.sym + ' von ' + x.n + ' Tagen mit Beschwerden' : 'kein Eintrag') + (x.sleep != null ? ', Schlaf ' + n0(x.sleep) + ' h' : ''))}"><span class="wdv num">${x.n ? p + ' %' : '–'}</span><div class="wdb"><i style="height:${p}%"></i></div><b>${E.WD[x.w]}</b><span class="wdt" title="${wt === 'buero' ? 'Bürotag' : wt === 'ho' ? 'Homeoffice' : 'Frei'}">${ic(wt === 'buero' ? 'office' : wt === 'ho' ? 'home' : 'free')}</span><span class="wds num">${x.sleep != null ? n0(x.sleep) + ' h' : ''}</span></div>`; }).join('')}</div>
+    const where = () => `${regs.length ? bodyHeat('trbody', regs) + `<div class="legend" style="justify-content:center"><span><span class="sw" style="background:var(--h1)"></span>selten</span><span><span class="sw" style="background:var(--h2)"></span>öfter</span><span><span class="sw" style="background:var(--h3)"></span>am häufigsten</span></div>
+        <p class="small ink2">${esc(regs.slice(0, 3).map(r => H.regById(r.id).l + ' an ' + pl2(r.n, 'Tag', 'Tagen')).join(', '))}.</p>` : '<p class="small ink2">Keine Schmerzstellen eingetragen.</p>'}
+      <h3 class="mini-h">Nach Wochentag</h3><div class="wdg">${T.wd.map(x => { const p = x.n ? Math.round(x.sym / x.n * 100) : 0; const wt = (S.settings.week || {})[x.w]; return `<div class="wdc" title="${esc(E.WD_LONG[x.w] + ': ' + (x.n ? x.sym + ' von ' + x.n + ' Tagen mit Beschwerden' : 'kein Eintrag') + (x.sleep != null ? ', Schlaf ' + n0(x.sleep) + ' h' : ''))}"><span class="wdv num">${x.n ? p + ' %' : '–'}</span><div class="wdb"><i style="height:${p}%"></i></div><b>${E.WD[x.w]}</b><span class="wdt" title="${wt === 'buero' ? 'Bürotag' : wt === 'ho' ? 'Homeoffice' : 'Frei'}">${ic(wt === 'buero' ? 'office' : wt === 'ho' ? 'home' : 'free')}</span><span class="wds num">${x.sleep != null ? n0(x.sleep) + ' h' : ''}</span></div>`; }).join('')}</div>
       <p class="small muted">Anteil der Tage mit Beschwerden, darunter der Schlaf im Schnitt.</p>
       ${wdNote ? `<p class="small ink2">${esc(capF(wdNote))}.</p>` : ''}`;
     // Mood, energy, stress
     const mk = (key, label) => { const v = colVals(cols, x => x[key]); return { label, kind: 'dots', vals: v, mean: daily ? roll(v, 7) : v, min: 1, max: 5, color: 'var(--c1)', fmt: (x, ax) => ax ? String(x) : n0(x) + ' von 5', h: 46, note: T.avg[key] != null ? 'im Schnitt ' + n0(T.avg[key]) : '' }; };
     const moodPanels = [mk('mood', 'Befinden'), mk('energy', 'Energie'), mk('stress', 'Stress')].filter(p => p.vals.some(v => v != null));
     const mood = () => `${stackChart('trmood', cols, moodPanels, { label: 'Befinden, Energie und Stress je ' + unitW })}<p class="small muted">1 bis 5${daily ? ', Linie: Schnitt der letzten 7 Tage' : ', je Woche'}</p>`;
-    return `${filters}${mx}<div class="rows">
-      ${more('tr-sum', 'Zusammenfassung', pl2(T.logged.length, 'Tag', 'Tage') + ' erfasst', () => tiles)}
-      ${more('tr-sleep', 'Schlaf und Infekte', T.avg.sleepH != null ? 'im Schnitt ' + n0(T.avg.sleepH) + ' h' : '', stack)}
+    return `${P.card}${filters}${axis}${seen}<div class="rows">
+      ${more('beschwerden', 'Beschwerden', T.symDays ? 'an ' + pl2(T.symDays, 'Tag', 'Tagen') : 'keine', symp)}
+      ${top.length ? more('tr-one', 'Einzelne Beschwerde', trunc(H.symLabel(ui.trSym && T.top.some(c => c.key === ui.trSym) ? ui.trSym : top[0].key), 22), () => detailPanel(T, from, t, cols)) : ''}
+      ${more('tr-body', 'Stellen und Wochentage', regs.length ? trunc(H.regById(regs[0].id).l, 22) : '', where)}
+      ${inf}
       ${moodPanels.length ? more('tr-mood', 'Befinden, Energie, Stress', T.avg.mood != null ? 'Befinden ' + n0(T.avg.mood) : '', mood) : ''}
-      ${more('tr-rank', 'Häufigste Beschwerden', top.length ? trunc(top[0].label, 22) : '', rank)}
-      ${more('tr-body', 'Wo es weh tut', regs.length ? trunc(H.regById(regs[0].id).l, 22) : '', body)}
-      ${more('tr-week', 'Nach Wochentag', '', week)}
       ${more('tr-env', 'Wetter, Pollen und Luft', '', () => envPanel(T, from, t, cols, daily, unitW, bands))}
-      ${more('tr-one', 'Eine Beschwerde genauer', '', () => detailPanel(T, from, t, cols))}</div>
-      <p class="small muted page-foot">Zusammenhänge sind Hinweise aus deinen Einträgen, keine Beweise.</p>`;
+      ${more1}</div>`;
   }
   // ---------- Wetter, Pollen und Luft (2.8) ----------
   const ENV_SRC = 'Quellen: Wetter von Open-Meteo.com; Pollen und Luftqualität von Open-Meteo.com aus „CAMS European air quality forecasts, ENSEMBLE data“ des Copernicus Atmosphere Monitoring Service (CAMS); ältere Wettertage aus ERA5, erzeugt mit Informationen des Copernicus Climate Change Service. Pollen als Tagesmittel, Stufen nach MeteoSchweiz.';
   // The pollen types Chris reacts to (2.9, K48): Heute names only these, the Verläufe put them first
   function polChips(cls) {
     const EV = window.Env, sel = EV.sel(S) || [], src = EV.selSource(S);
-    const hint = src === 'bericht' ? 'Aus deinen Angaben zu Allergien übernommen. Tippe an, um es zu ändern.' : sel.length ? 'Oben auf Heute stehen nur diese Arten, in den Verläufen stehen sie vorn.' : 'Ohne Auswahl zählen alle Arten.';
+    const hint = src === 'bericht' ? 'Aus deinen Angaben zu Allergien übernommen. Tippe an, um es zu ändern.' : sel.length ? 'Oben auf Heute stehen nur diese Arten, im Verlauf stehen sie vorn.' : 'Ohne Auswahl zählen alle Arten.';
     return `<div class="pol-sel${cls ? ' ' + cls : ''}"><span class="pol-l">Deine Pollen</span><div class="schips" role="group" aria-label="Pollen, auf die du reagierst">${EV.POLLEN.map(p => `<button class="chip" data-a="pol.sel" data-k="${p.id}" aria-pressed="${sel.includes(p.id)}">${esc(p.l)}</button>`).join('')}</div><span class="small muted pol-hint">${esc(hint)}</span></div>`;
   }
   function envPanel(T, from, t, cols, daily, unitW, bands) {
@@ -261,7 +259,7 @@
       return e.length ? 'bis ' + e.map(([l, k]) => l + ' ' + EV.LEVEL[k]).join(', ') : 'keine';
     });
     const step5 = (v, up) => (up ? Math.ceil(v / 5) : Math.floor(v / 5)) * 5;
-    const panels = [{ label: 'Beschwerden', kind: 'bar', vals: symN, min: 0, max: Math.max(2, ...symN.filter(v => v != null).map(v => Math.ceil(v))), color: 'var(--h2)', h: 44,
+    const panels = [{ label: 'Beschwerden', kind: 'bar', vals: symN, min: 0, max: Math.max(2, ...symN.filter(v => v != null).map(v => Math.ceil(v))), color: 'var(--cognac)', h: 44,
       fmt: (v, ax) => ax ? n0(v, 0) : !v ? 'keine' : daily ? pl2(Math.round(v), 'Beschwerde', 'Beschwerden') : n0(v) + ' je Tag', note: daily ? 'Anzahl am Tag' : 'im Schnitt je Tag' }];
     if (tV.length) { const lo = step5(Math.min(...tV.map(v => v[0]))), hi = step5(Math.max(...tV.map(v => v[1])), true); panels.push({ label: 'Temperatur', kind: 'range', vals: temp, min: lo, max: hi > lo ? hi : lo + 5, color: 'var(--c1)', h: 60, fmt: (v, ax) => ax ? n0(v, 0) + '°' : n0(v[0], 0) + ' bis ' + n0(v[1], 0) + ' °C', note: daily ? 'tiefster bis höchster Wert' : 'Schnitt der Tiefst- und Höchstwerte' }); }
     if (pV.length) { const lo = step5(Math.min(...pV)), hi = step5(Math.max(...pV), true); panels.push({ label: 'Luftdruck', kind: 'dots', vals: pres, mean: pres, min: lo, max: hi > lo ? hi : lo + 5, color: 'var(--c1)', h: 46, fmt: (v, ax) => Math.round(v) + (ax ? '' : ' hPa'), note: 'hPa auf Meereshöhe, Tagesmittel' }); }
@@ -288,7 +286,7 @@
     return `<div class="tr-env">
       ${polChips()}
       ${stackChart('trenv', cols, panels, { label: 'Beschwerden, Wetter, Pollen und Luft je ' + unitW, bands })}
-      ${bands.length ? `<div class="legend"><span><span class="sw st-band-sw"></span>Infekt-Episode</span></div>` : ''}
+      ${bands.length ? `<div class="legend"><span><span class="sw st-band-sw"></span>Anzeichen für einen Infekt</span></div>` : ''}
       <div class="two-col tr-env-cols" style="margin-top:14px">
         <div><h3 class="mini-h">Im Zeitraum</h3><ul class="tr-env-sum">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>
         <div><h3 class="mini-h">Mit deinen Beschwerden</h3>${linkHtml}</div></div>

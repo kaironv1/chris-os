@@ -1,9 +1,10 @@
 # Chris OS
 
-Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher „Haltung“). Eine einzige HTML-Datei, als installierbare Web-App (PWA) von Vercel: am Handy (Hauptgerät) und am PC in Chrome oder Edge (K39, K40). Ohne Konto, alle Daten bleiben auf dem Gerät; das andere Gerät bekommt sie per Backup. Für Erinnerungen kennt ein kleiner Server-Teil nur Uhrzeiten, Zeitzone und die Zustelladresse des Geräts.
+Persönliche App mit vier Bereichen: Heute, Training, Körper und Outfit (früher „Haltung“). Eine einzige HTML-Datei, als installierbare Web-App (PWA) von Vercel: am Handy (Hauptgerät) und am PC in Chrome oder Edge (K39, K40). Ohne Konto, alle Daten bleiben auf dem Gerät; das andere Gerät bekommt sie per Backup. Für Erinnerungen kennt ein kleiner Server-Teil nur Uhrzeiten, Zeitzone und die Zustelladresse des Geräts.
 
 ## Stand
 
+- Version 2.38 (01.01.2027): Vier Bereiche statt sechs. Gesundheit, Pflege und Essen stehen zusammen unter Körper, die Einstellungen hinter einem Zeichen oben auf Heute. Alte Adressen führen an den neuen Ort. Siehe „Seiten und Adressen“ unten.
 - Version 2.37.1 (01.01.2027): Figur zum Drehen: Hosenfalten und Pullover stoßen nicht mehr durch die Lage darüber, durchgehende Reißverschlüsse.
 - Version 2.37 (31.12.2026): Die große Figur zum Drehen: eine Schaufensterpuppe trägt das Outfit mit den eigenen Fotos, gerechnet auf dem Gerät. Siehe „Figur zum Drehen“ unten.
 - Version 2.36.1 (31.12.2026): Jede Erinnerung lässt sich auf der Nachricht abhaken („Eingenommen“ oder „Erledigt“), und Antippen führt zur passenden Zeile auf Heute. Siehe „Erinnerungen als Push“.
@@ -37,22 +38,23 @@ Persönliche App für Heute, Training, Gesundheit, Pflege und Outfit (früher �
 | `src/env.js` | Wetter, Pollen und Luft je Tag: Belastungsstufen (Pollen nach MeteoSchweiz, Europäischer Luftqualitätsindex), Tageswerte aus Stundenwerten, was abgefragt wird (`need`), Adressen, Einflüsse für die Muster (`tests`), Überblick (`summary`) (`window.Env`) |
 | `src/weather.js` | Wetter für Heute: Abfrage, jetzt gemessen oder aus der Stundenvorhersage, Tageswerte mit Regenzeiten, Wind, Sonne, Texte; Ortssuche (`search`) (`window.Weather`) |
 | `src/food.js` | Ernährung: Lebensmitteltabelle (Werte je 100 g), Texterkennung `Food.parse(text, { foods, portions, meals })`, Tagessummen, Faktoren für die Muster (`window.Food`) |
-| `src/health.js` | Gesundheit: Symptome, Tageszeiten (`TZ`, `parts`, `tzEntry`, `syncDay`, `course`), Frühwarnung, Schlafkonto, Vorsorge, Heimtraining, Kalender-Dateien, Verläufe (`trend`, `symDetail`) (`window.Health`) |
+| `src/health.js` | Gesundheit: Symptome, Tageszeiten (`TZ`, `parts`, `tzEntry`, `syncDay`, `course`), Frühwarnung, Schlafkonto, Vorsorge, Heimtraining, Kalender-Dateien, Verläufe (`trend`, `symDetail`), höchstens drei Sätze über einen Zeitraum (`noticed`) (`window.Health`) |
 | `src/exp.js` | Selbstexperimente: Vorlagen, Messgrößen, Anlegen (`create`), Tage und Zustand, Frage im Check-in (`askDay`), Erkennung aus vorhandenen Daten (`auto`, `kept`), Vergleich (`evaluate`), Wörter, Erinnerung, Vorschläge aus den eigenen Daten (`hints`), Zeile für den Wochenrückblick (`week`, `weekText`, `weekSum`) (`window.Exp`) |
 | `src/app.js` | Oberfläche, Router, Speicher, Migration, Diagramme (`SVGR` und `HOVER` je Diagrammtyp). Der Marker `/*@@UI_HEALTH@@*/` wird beim Build durch alle `ui-*.js` ersetzt (Reihenfolge in `build.py`); sie teilen sich den Scope von `app.js` |
 | `src/ui-today.js` | Heute: Datum, Wetter, Figur, kurze Abfrage, Punkte zum Abhaken, drei Trainings, Erledigtes (siehe „Startseite“) |
-| `src/ui-health.js` | Oberfläche Gesundheit, Heimtraining, Pflege-Erinnerungen |
+| `src/ui-body.js` | Körper: die letzten vier Wochen, Verlauf (Hinweise, Infekte, Atem), Arzt (Termine, Medikamente, Vorsorge, Bericht), Pflege; dazu das Training zuhause in seiner Zeile unter Training |
+| `src/ui-health.js` | Check-in, Beschwerden, Dialoge für Ärzte, Termine und Medikamente, Bericht, Frühwarnung, Pflege-Erinnerungen |
 | `src/mob.js`, `src/pose.js`, `src/ui-mob.js` | Dehnen und Mobilität: Regeln und Übungen, gezeichnete Figur, Oberfläche mit Timer (siehe unten) |
 | `src/ui-style.js` | Outfit: einzelnes Teil tauschen, Stil-Inspiration |
 | `src/ui-figure.js` | Outfit: Umschalter Figur oder Teile, Teile-Liste mit Marke, Tausch und Auswahl an der Figur; große Ansicht (`figZoom`) mit Fotos und Details je Teil |
 | `src/ui-food.js` | Ernährung: Eingabe mit Live-Erkennung, Tagesbilanz, Liste, Dialoge, eigene Lebensmittel und Mahlzeiten, CSV |
-| `src/ui-trends.js` | Gesundheit, Verläufe: Matrix der Beschwerden, kleine Diagramme auf einer Zeitachse, Rangliste, Körperkarte, Wochentage, Wetter, Pollen und Luft, Detail |
+| `src/ui-trends.js` | Körper, Verlauf: Schlaf, Beschwerden und Gewicht auf einer Zeitachse, „Aufgefallen“, dahinter Matrix der Beschwerden, einzelne Beschwerde, Körperkarte, Wochentage, Wetter, Pollen und Luft |
 | `src/ui-review.js` | Heute: Wochenrückblick (montags bis mittwochs) und Monatsrückblick (1. bis 5.) als Zeile zum Aufklappen |
 | `src/trip.js` | Reisen: Anlegen, Tage, Anlass, Wetter am Ziel (`wxUrl`, `wxDaily`), Kontext, Outfits mit wenig Gepäck (`plan`), Packliste (`list`), Fortschritt, Zeile für Heute (`window.Trip`) |
 | `src/ui-trip.js` | Outfit, Reisen: Liste, Dialog mit Zielsuche, Detail mit Tagen und Packliste, Hinweis auf Heute, Wetter laden |
 | `src/vault.js` | Verschlüsselter Raum: Schlüssel aus Passphrase und PRF, Datenschlüssel verpacken, Inhalt lesen und schreiben, Datenmodell, Import und Export, Klang-Check, Motive (`window.Vault`) |
 | `src/ui-vault.js` | Verschlüsselter Raum: verstecktes Tor, Einrichten und Öffnen, Chronik, Muster, Gespräch, Türschwelle, Check-in, Mehr |
-| `src/ui-exp.js` | Gesundheit, Experimente: Vorlagen, Dialog, laufendes Experiment mit Tagen, Ergebnis mit Hantel-Diagramm und Tag für Tag, Zeile im Check-in, Abschnitt im Bericht |
+| `src/ui-exp.js` | Körper, Experimente: Vorlagen, Dialog, laufendes Experiment mit Tagen, Ergebnis mit Hantel-Diagramm und Tag für Tag, Zeile im Check-in, Abschnitt im Bericht |
 | `src/remind.js`, `src/ui-remind.js` | Erinnerungen als Push: Zeiten, Texte und Plan (auch im Service Worker), Oberfläche mit Einschalten, Test und Ausschalten (siehe unten) |
 | `server/` | Server-Teil der Erinnerungen, landet als `api/` im Web-Build (siehe unten) |
 | `src/styles.css` | Design (Archivo, Denimblau, Oliv, Cognac; hell und dunkel) |
@@ -95,19 +97,20 @@ python3 tests/test_pwa.py    # Handy-Version mit CSP: Begrüßung, Backup-Import
 python3 tests/pc_start.py    # PC-Datei ohne Startdaten (nach test_pwa.py, nutzt dessen Backup)
 python3 tests/zwei_geraete.py # Handy (Android) und PC (Windows) im Wechsel: Datenstand, Hinweise, Warnungen, Windows Hello (nach test_pwa.py)
 python3 tests/v26.py         # Klappzeilen auf allen Seiten auf und zu, Übung anpassen, Marken angleichen
-python3 tests/v27.py         # Ernährungsprotokoll, Verläufe unter Gesundheit
+python3 tests/v27.py         # Ernährungsprotokoll, Verlauf unter Körper
 python3 tests/v28.py         # Wochenrückblick, Wetter, Pollen und Luft je Tag, Verläufe mit Umwelt, Archiv, Störung, Web-Build unter der CSP (nach test_pwa.py)
 python3 tests/v29.py         # Selbstexperimente (anlegen, abhaken, erkennen, Ergebnis, Bericht), eigene Pollenarten, Web-Build unter der CSP (nach test_pwa.py)
 python3 tests/v210.py        # Experiment im Wochenrückblick: laufend mit Zwischenstand, beendet mit Ergebnis, ohne Experiment keine Zeile
 python3 tests/v211.py        # Reisen mit Packliste: anlegen mit Zielsuche, Outfits je Tag, Anlass ändern, Packliste, Heute-Hinweis, Vorjahreswerte, bearbeiten, löschen
 python3 tests/v212.py        # Verschlüsselter Raum: Einstieg, Einrichten, Import, Chronik, Muster, Vorbereitung, Türschwelle, Check-in, Schließen, PRF am PC (startet einen http.server auf localhost)
 python3 tests/v213.py        # Check-in im Raum mit Schlaf, Schlafqualität und Energie aus „Wie geht’s dir?“: markiert, eigene Werte und Leeren, Korrektur folgt, nichts fließt zurück, Export
-python3 tests/v216.py        # Beschwerden je Tageszeit auf Heute und unter Gesundheit, Nachtragen für frühere Tage, Körperkarte, Fieber, Rückgängig, schlichte Form, „Wann am Tag“ in den Verläufen, Bericht und CSV, alles bei 360 px
+python3 tests/v216.py        # Beschwerden je Tageszeit auf Heute und im Tageseintrag, Nachtragen für frühere Tage, Körperkarte, Fieber, Rückgängig, schlichte Form, „Wann am Tag“ in den Verläufen, Bericht und CSV, alles bei 360 px
 python3 tests/v215.py        # Alle Dialoge bei 360 px, eigene Lebensmittel bearbeiten ohne Wertverlust, Reise-Detail am Handy; Raum bei 360 px; Gesprächsvorbereitung übersteht Neuaufbau, Reiterwechsel, Schließen und Seitenwechsel
 python3 tests/v214.py        # Ein Jahr erfundener Daten: Datenmenge, Zeit je Seite, kein seitliches Herausragen bei 360 px, Training-Verlauf mit Dehnen; Speicherzeile, Hinweis ab 85 %, Hinweis bei Speicherfehler mit Backup
 python3 tests/v234.py        # Erinnerungen als Push: einschalten, Testnachricht, Text und Abhaken im Service Worker, ändern, Fehler, ausschalten
 python3 tests/v235.py        # Punkte zum Abhaken morgens und abends, Bereiche aus und ein, alle Seiten zu und offen bei 360 px, Wörter je Seite, PC; Medikamente und Termine als Nachricht im Web-Build (einzelne Teile mit Namen, z. B. `python3 tests/v235.py abends`)
 python3 tests/v237.py        # Figur zum Drehen: drehen, vergrößern, antippen, Speicher, Fotos, Web-Version ohne Netz, ohne WebGL, PC
+python3 tests/v238.py        # Vier Bereiche: Menü, Zeichen für die Einstellungen, alle alten Adressen (geöffnet, angetippt, aus einer Nachricht), Zurück, Budget und Höhe je Seite, Körper, Verlauf, Arzt, Einstellungen, Schrank; jede Aktion von 2.37 gibt es noch, Blättern ändert keinen Eintrag (einzelne Teile mit Namen, z. B. `python3 tests/v238.py adressen`)
 node tests/figur3d_test.js   # Figur in 3D ohne Browser: jede Art von Teil, Lagen übereinander, Fotos, mehrere Worker (rund 2 Minuten)
 python3 tests/v236.py        # Startseite: Datum, Wetter an ein und zwei Orten, Ortssuche, kurze Abfrage, Symptome, drei Trainings, große Figur mit Fotos und Details, abends, PC
 node tests/push_test.js      # Erinnerungen: Zeiten, Texte, Plan, Medikamente, Termine; Server mit nachgestellten Diensten (anmelden, pünktlich klingeln, fremde Geräte, Ausfälle)
@@ -116,7 +119,7 @@ node tests/weather_test.js   # Wetter für Heute: jetzt, Regenzeiten, Wind, Sonn
 node tests/env_test.js       # Pollen-Stufen, Luftqualität, Tageswerte, was abgefragt wird, Einflüsse, Vergleich mit Beschwerden, eigene Pollenarten
 node tests/exp_test.js       # Selbstexperimente: Anlegen, Tage, Frage, Erkennung, Vergleich, Wörter, Erinnerung, Vorschläge, Zeile für den Wochenrückblick
 node tests/trip_test.js      # Reisen: Anlegen, Anlass, Wetter-Adressen und Tageswerte, Kontext, Budgets, Plan, Packliste, Zeile für Heute
-node tests/health_test.js    # Tageszeiten: Einträge, Tagessumme, schlichte Form, Verlauf in Worten, „Wann am Tag“; Episoden, Verläufe und Frühwarnung mit der Tagessumme
+node tests/health_test.js    # Tageszeiten: Einträge, Tagessumme, schlichte Form, Verlauf in Worten, „Wann am Tag“; Episoden, Verläufe und Frühwarnung mit der Tagessumme; Sätze unter „Aufgefallen“
 node tests/vault_test.js     # Verschlüsselter Raum: Schlüssel, Verpacken, Lesen und Schreiben, Import und Export, Matrix, Motive, Klang-Check
 python3 tests/dichte.py       # kein Test: misst Wörter, Tippflächen und Kästen auf dem ersten Bildschirm und die Höhe jeder Seite
 python3 dev/figur-vorschau/build_preview.py && python3 dev/figur-vorschau/tests/test_preview.py
@@ -163,9 +166,18 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 
 - Je Seite eine Hauptsache, oben und ohne Rahmen (`.hero`), höchstens ein gefüllter Knopf. Alles Weitere sind Zeilen (`.rows`): `more(Schlüssel, Titel, Stand, Inhalt)` in `app.js` zeigt Titel und Stand in zwei, drei Wörtern, der Inhalt entsteht erst beim Aufklappen. Trennlinien statt Karten, keine Absätze, die die App erklären, keine Zahlen im Menü.
 - Heute (`src/ui-today.js`): `tdRows(d)` sammelt, was ansteht, mit einem Gewicht, höchstens fünf Punkte sind zu sehen (`TD_MAX`), der Rest steht hinter „n weitere“. `tdRow({ id, lead, name, sub, act, more, body })` ist eine Zeile, `tdDone(d)` das Erledigte samt Weg zurück. Was eine offene Praxis braucht, wartet abends. Der Rest der Seite steht seit 2.36 fest, siehe „Startseite“.
-- Bereiche: `AREAS`, `areaOn(k)`, `AREA_OF` (Adressen). Ein ausgeschalteter Bereich verschwindet aus Reitern, Heute, Check-in und Bericht, seine Adresse führt auf die erste Seite des Menüpunkts.
+- Bereiche: `AREAS`, `areaOn(k)`, `AREA_OF` (Adressen). Ein ausgeschalteter Bereich verschwindet aus Menüseiten, Heute, Check-in und Bericht, seine Adresse führt auf die Hauptseite des Menüpunkts.
 - Lange Listen zeigen den Anfang, `listAll` den Rest. Das laufende Training, Timer, Dialoge und der Raum behalten ihre Karten.
-- Messen: `python3 tests/dichte.py`; Budget als Prüfung in `tests/v235.py`.
+- Messen: `python3 tests/dichte.py`; Budget als Prüfung in `tests/v235.py` und `tests/v238.py`.
+
+## Seiten und Adressen (2.38)
+
+- Menü: `heute`, `training`, `koerper`, `outfit`, unten am Handy, links am PC. Die Einstellungen (`#/einstellungen`) öffnet das Zeichen oben rechts auf Heute; dort bleibt Heute markiert.
+- Jede Hauptseite zeigt ihre Hauptsache und darunter Zeilen: `goRow(Adresse, Titel, Stand)` führt auf eine Unterseite, `more(…)` klappt auf. Eine Unterseite baut `sheet(UP.koerper, Titel, Inhalt)`: oben der Weg zurück, dann der Titel. `tabs` gibt es nur noch im Schrank (Teile, Looks).
+- Unterseiten: `training/` zuhause (Dehnen), verlauf, trainer (Pläne und Trainer); `koerper/` verlauf, tag (Tageseintrag), essen, pflege, arzt, experimente; `outfit/` schrank, looks, reisen, analyse, inspiration, einkauf; `einstellungen/` erinnerungen, bereiche, ich, google, daten, app.
+- Alte Adressen: `MOVED` in `app.js` nennt zu jeder Adresse von vor 2.38 die neue. `landing()` ersetzt sie beim Zeichnen ohne Schritt im Verlauf des Browsers; so funktionieren Nachrichten, Kalendereinträge und Lesezeichen von früher weiter. Ein dritter Teil öffnet eine Zeile: `#/koerper/arzt/medikamente`. Wer eine Seite umzieht, trägt die alte Adresse dort ein.
+- Alles hat einen Ort: feste Angaben zur Gesundheit nur unter Einstellungen, Über mich; die Tabelle aller Check-ins unter Einstellungen, Daten; Erholung und die Liste der Pläne unter Pläne und Trainer.
+- „Aufgefallen“ im Verlauf (`Health.noticed`): höchstens drei Sätze, der deutlichste zuerst, keine zwei über dasselbe. Sie sagen, was nebeneinander steht, nie warum; darunter steht „Das sind Hinweise, keine Beweise“.
 
 ## Startseite (2.36)
 
@@ -192,9 +204,9 @@ Ohne fremde Bibliothek, ohne Dienst, ohne Netz. Maße wie in `src/figure.js`: 18
 - Ansehen beim Ändern: `python3 dev/figur-3d/werkbank.py bild.png sakko foto-offen --winkel -25,155`. Outfits in `outfits.py`, erfundene Fotos in `foto.py`. Echte Fotos kommen nie ins Repository.
 
 ## Fotografierter Kleiderschrank (2.27)
-- Unter Outfit: Looks, Kleiderschrank, Einkauf. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Oberfläche in `src/ui-closet.js`.
+- Unter Outfit, Schrank: Teile und Looks; die Einkaufsliste dahinter. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Oberfläche in `src/ui-closet.js`.
 - Die Daten kommen als ZIP (Paketformat 1.0.0 mit `daten/*.json` und `fotos/`) direkt in der App auf das Gerät. Im Repository liegt davon nichts; die Tests nutzen den erfundenen Kleiderschrank aus `tests/closet_fixture.js`.
-- Einlesen: Outfit, Looks, „Datei wählen“. Wiederholen, zurücknehmen und exportieren: Outfit, Kleiderschrank, „Import und Export“.
+- Einlesen: Outfit, Schrank, „Datei wählen“. Wiederholen, zurücknehmen und exportieren: Outfit, Schrank, „Import und Export“.
 - Speicherort: IndexedDB `haltung-fotos` mit den Schlüsseln `ks:paket` und `ks:<Foto>` (Paket), `ku:` (eigene Fotos), `kh:` (schärfere Fotos aus den Originalarchiven, nicht im Backup), `kv:` (Kopien zum Zurücknehmen). Eigene Einträge stehen getrennt in `S.closet`, deshalb überschreibt ein zweiter Import nichts.
 - Tests: `node tests/closet_test.js`, `python3 tests/v227.py`.
 

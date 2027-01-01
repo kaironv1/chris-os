@@ -71,7 +71,7 @@ async def main_part(p, dark=False):
     assert await pg.evaluate(LEVEL) == 'achtung'
     t = await pg.inner_text('.day-alert.wp-warn')
     assert t.startswith('Achtung:') and 'Schnupfen im Anflug leicht' in t and 'Lippenherpes' not in t, t
-    assert await pg.get_attribute('.day-alert a', 'href') == '#/gesundheit/muster'
+    assert await pg.get_attribute('.day-alert a', 'href') == '#/koerper/verlauf'
     await fits(pg, 'Heute mit Achtung')
     await pg.screenshot(path=str(SHOTS / 'heute.png'), full_page=True)
     # Zweimal mehr antippen: stark; noch einmal: wieder aus

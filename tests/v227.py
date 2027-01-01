@@ -157,7 +157,7 @@ async def main_part(p, dark):
     await go(pg, 'outfit/schrank'); await pg.click('[data-a="ks.data"]')
     async with pg.expect_download() as dl: await pg.click('[data-a="ks.export"]')
     ex = TMP / 'export.zip'; await (await dl.value).save_as(ex); await close(pg)
-    await go(pg, 'einstellungen')
+    await go(pg, 'einstellungen/daten')
     async with pg.expect_download() as dl: await pg.click('[data-a="backup.export"]')
     bk = TMP / 'backup.json'; await (await dl.value).save_as(bk); assert not [k for k in json.loads(bk.read_text())['photos'] if re.match('k[hv]:', k)]
     PIC = f'JSON.stringify([{ST}.fav, {ST}.fb, {ST}.dec, {ST}.edits, {ST}.buy, {ST}.items, {ST}.gen.length, [...{KEYS}].filter(k => /^k[su]:/.test(k)).sort()])'; want = await pg.evaluate(PIC)
@@ -167,7 +167,7 @@ async def main_part(p, dark):
         if how == 'export':
             t = await imp(pg, str(ex)); assert '1 gemerkte Looks, 5 eigene Teile' in t, t
         else:
-            await go(pg, 'einstellungen'); await pg.wait_for_timeout(600); await pg.set_input_files('[data-c="backup.import"]', str(bk)); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('text=Backup geladen')
+            await go(pg, 'einstellungen/daten'); await pg.wait_for_timeout(600); await pg.set_input_files('[data-c="backup.import"]', str(bk)); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('text=Backup geladen')
         got = await pg.evaluate(PIC); assert got == want, (how, got, want)
         if how == 'backup':
             await looks(pg, '', 'core'); await pg.wait_for_function("[...document.querySelectorAll('.lk img[data-ks]')].some(i => i.naturalWidth > 0)")

@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser, WT = window.Weather;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.37.1';
+  const VERSION = '2.38';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -390,7 +390,7 @@
       if (!got && !gap) return;
       save(true);
       const r = route();
-      if (got && (r.top === 'heute' || (r.top === 'gesundheit' && r.sub === 'verlauf'))) render();
+      if (got && (r.top === 'heute' || (r.top === 'koerper' && r.sub === 'verlauf'))) render();
     } finally { envBusy = false; }
   }
 
@@ -486,12 +486,15 @@
   }
   // One switch per line, in the settings
   const swRow = (id, label, on, attr, hint) => `<div class="sw-row"><span class="lbl grow" id="${id}">${label}${hint ? `<span class="hint">${hint}</span>` : ''}</span><button class="switch" role="switch" ${attr} aria-checked="${!!on}" aria-labelledby="${id}"><i></i></button></div>`;
-  // Tabs of a page; those of a switched-off area are left out, a single one needs no bar
-  function tabs(label, top, L, sub) {
-    const on = L.filter(([k]) => !AREA_OF[top + '/' + k] || areaOn(AREA_OF[top + '/' + k])); if (on.length < 2) return '';
-    return `<nav class="tabs" aria-label="${label}">${on.map(([k, l]) => `<a href="#/${top}${k ? '/' + k : ''}" aria-current="${(sub || '') === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
-  }
+  // Two sides of one page, e.g. pieces and looks of the wardrobe
+  const tabs = (label, L, cur) => `<nav class="tabs" aria-label="${label}">${L.map(([k, l]) => `<a href="#/${k}" aria-current="${cur === k ? 'page' : 'false'}">${l}</a>`).join('')}</nav>`;
+  // The four pages of the menu have only their name, every other page the way back to the one it belongs to (2.38): up = [address, name]
+  const UP = { heute: ['heute', 'Heute'], training: ['training', 'Training'], koerper: ['koerper', 'Körper'], outfit: ['outfit', 'Outfit'], schrank: ['outfit/schrank', 'Schrank'], einstellungen: ['einstellungen', 'Einstellungen'] };
+  const pageUp = up => `<a class="page-up" data-a="page.up" href="#/${up[0]}">${ic('back')}${up[1]}</a>`;
   const pageHead = (t, side) => `<header class="page-head"><h1 class="page-title">${t}</h1>${side || ''}</header>`;
+  const sheet = (up, t, body, o) => `<div class="page${o && o.wide ? ' wide' : ''}">${up ? pageUp(up) : ''}${pageHead(t, o && o.side)}${body}</div>`;
+  // A row that leads to a page of its own, its state on the right
+  const goRow = (href, title, state) => `<a class="fold-head go-row" href="#/${href}"><span class="fold-main"><span class="fold-title">${esc(title)}</span></span>${state ? `<span class="fold-state">${esc(state)}</span>` : ''}<span class="go-chev" aria-hidden="true">${ic('chev')}</span></a>`;
   // Long lists show their first entries, one tap shows all
   const listAll = (k, n, what) => foldOpen(k) ? '' : `<button class="btn quiet list-all" data-a="fold" data-k="${k}" aria-expanded="false">Alle ${n} ${what}</button>`;
 
@@ -502,29 +505,31 @@
     const title = 'Outfit für ' + (today ? 'heute' : E.diffDays(E.today(), d) === 1 ? 'morgen' : E.fmtLong(d)), ov = S.wardrobe.tempOverride[d];
     const temp = ctx.src === 'wetter' ? degs(ctx.home.tMin, ctx.home.tMax) : tdNum(Math.round(ctx.tOut)) + ' Grad' + (ctx.src === 'manuell' ? ', selbst gesetzt' : ' wie üblich');
     const line = `<p class="page-sub fit-s">${esc((today ? '' : 'Morgen, ') + E.OCC[occ].label + ', ' + temp)}</p>`;
-    const when = more('fit-when', 'Tag, Anlass, Temperatur', '', () => `<div class="hrow"><span class="hlbl">Tag</span>${seg('Tag', [['heute', 'Heute'], ['morgen', 'Morgen']], ui.oday, { a: 'oday' })}</div>
+    // Behind three text buttons, as on Training (2.38): other pieces or another outfit, day and occasion, the reasons
+    const part = (k, body) => foldOpen(k) ? `<div class="fit-more" data-fold="${k}">${body()}</div>` : '';
+    const acts = L => `<div class="hero-acts">${L.map(([k, l]) => `<button class="btn sm quiet" data-a="fold" data-k="${k}" aria-expanded="${foldOpen(k)}">${l}</button>`).join('')}</div>`;
+    const when = () => part('fit-when', () => `<div class="hrow"><span class="hlbl">Tag</span>${seg('Tag', [['heute', 'Heute'], ['morgen', 'Morgen']], ui.oday, { a: 'oday' })}</div>
         ${worn ? '' : `<div class="hrow"><span class="hlbl">Anlass</span>${seg('Anlass', Object.entries(E.OCC).map(([k, v]) => [k, v.label]), occ, { a: 'occ', d })}</div>`}
         <div class="hrow"><span class="hlbl">Temperatur</span><span class="row wrap"><input type="number" class="inline-num" value="${ov == null ? '' : ov}" placeholder="°C" data-c="temp.set" data-d="${d}" aria-label="Temperatur in Grad selbst setzen">${ov != null ? `<button class="link-btn small" data-a="temp.clear" data-d="${d}">Wetter verwenden</button>` : `<span class="small muted">${ctx.src === 'wetter' ? 'gefühlt ' + round(ctx.tOut) + ' unterwegs, ' + round(ctx.tDay) + ' tagsüber' : ''}</span>`}</span></div>`);
-    if (!o) return `<section class="board" aria-label="${esc(title)}">${line}<div class="empty">Für diesen Anlass findet die App gerade keine Kombination. Vielleicht sind zu viele Teile in der Wäsche.</div></section><div class="rows">${when}${ksUseNote()}</div>`;
+    const board1 = body => `<section class="board" aria-label="${esc(title)}">${line}${body}</section>`, WHEN = ['fit-when', worn ? 'Anderer Tag' : 'Tag und Anlass'];
+    if (!o) return board1(`<div class="empty">Für diesen Anlass findet die App gerade keine Kombination. Vielleicht sind zu viele Teile in der Wäsche.</div>${acts([WHEN])}${when()}`);
     const names = `<p class="fit-n">${esc(fitNames(o))}</p>`;
-    if (worn) return `<section class="board" aria-label="${esc(title)}">${line}${names}
+    if (worn) return board1(`${names}
         <h2 class="mini-h">Was davon kommt in die Wäsche?</h2>${layout(o, { big: true, wash: true })}
-        <div class="board-actions"><span class="worn-note">${ic('check')}Heute getragen</span><span class="grow"></span><button class="btn quiet" data-a="wear.undo" data-d="${d}">Rückgängig</button></div></section><div class="rows">${when}</div>`;
+        <div class="board-actions"><span class="worn-note">${ic('check')}Heute getragen</span><span class="grow"></span><button class="btn quiet" data-a="wear.undo" data-d="${d}">Rückgängig</button></div>${acts([WHEN])}${when()}`);
     const rated = S.wardrobe.ratings[o.key], hints = healthOutfitHint(d, ctx, o);
-    return `<section class="board" aria-label="${esc(title)}">${line}${outfitPic(o, d)}${names}
+    return board1(`${outfitPic(o, d)}${names}
         ${hints.map(h => `<p class="small fit-hint">${ic('alert')}<span>${esc(h)}</span></p>`).join('')}
-        <div class="board-actions">${today ? `<button class="btn big" data-a="wear" data-d="${d}" data-k="${esc(o.key)}">Ziehe ich an</button>` : ''}<button class="btn quiet" data-a="reroll" data-d="${d}">Anderes</button></div></section>
-      <div class="rows">${more('fit-parts', 'Teile tauschen', '', () => fitParts(o, d))}
-      ${when}
-      ${res.alts.length ? more('fit-alts', 'Alternativen', String(res.alts.length), () => `<div class="alts">${res.alts.map((a, i) => `<button class="alt" data-a="pick" data-d="${d}" data-k="${esc(a.key)}" aria-label="Alternative ${i + 1} übernehmen">${layout(a, { small: true })}<p class="alt-items">${itemsLine(a)}</p></button>`).join('')}</div>`) : ''}
-      ${more('fit-why', 'Warum dieses Outfit?', rated === 1 ? 'gefällt dir' : '', () => `<ul class="why">${o.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+        <div class="board-actions">${today ? `<button class="btn big" data-a="wear" data-d="${d}" data-k="${esc(o.key)}">Ziehe ich an</button>` : ''}<button class="btn quiet" data-a="reroll" data-d="${d}">Anderes</button></div>
+        ${acts([['fit-parts', 'Teile tauschen'], WHEN, ['fit-why', 'Warum?']])}
+        ${part('fit-parts', () => `${fitParts(o, d)}${res.alts.length ? `<h2 class="mini-h">Oder gleich ein anderes</h2><div class="alts">${res.alts.map((a, i) => `<button class="alt" data-a="pick" data-d="${d}" data-k="${esc(a.key)}" aria-label="Alternative ${i + 1} übernehmen">${layout(a, { small: true })}<p class="alt-items">${itemsLine(a)}</p></button>`).join('')}</div>` : ''}`)}${when()}
+        ${part('fit-why', () => `<ul class="why">${o.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
         <div class="row wrap"><button class="btn sm quiet" data-a="rate" data-d="${d}" data-k="${esc(o.key)}" data-v="1" aria-pressed="${rated === 1}">${ic('up')}Gefällt mir</button><button class="btn sm quiet" data-a="rate" data-d="${d}" data-k="${esc(o.key)}" data-v="-1" aria-pressed="${rated === -1}">${ic('down')}Nicht mehr vorschlagen</button></div>
         <details class="how"><summary>So entstehen die Vorschläge</summary><ul class="how-text">
           <li>Bewertet werden alle sinnvollen Kombinationen: Anlass, gefühlte Temperatur, Farben, Muster und Material.</li>
           <li>Pluspunkte gibt es für Lagen, Struktur und Hosen, die die Beine voller wirken lassen, dazu für deine Outfit-Liste und alles, was dir gefällt.</li>
           <li>Was du zuletzt getragen hast oder was in der Wäsche ist, rückt nach hinten.</li>
-          <li>Unter ${S.settings.winterBelow}° gefühlt Winterjacke, unter ${S.settings.coatBelow}° Mantel${S.settings.coldSensitive ? '; weil du schnell frierst, für die Lagen 2° kälter' : ''}. Ändern kannst du das in den Einstellungen.</li></ul></details>`)}
-      ${ksUseNote()}</div>`;
+          <li>Unter ${S.settings.winterBelow}° gefühlt Winterjacke, unter ${S.settings.coatBelow}° Mantel${S.settings.coldSensitive ? '; weil du schnell frierst, für die Lagen 2° kälter' : ''}. Ändern kannst du das in den Einstellungen unter „Über mich“, Kleidung.</li></ul></details>`)}`);
   }
 
   function healthOutfitHint(d, ctx, o) {
@@ -548,26 +553,28 @@
   function careSet(id, d) { const G0 = S.grooming, K = G0.skip = G0.skip || {}; (G0.was = G0.was || {})[id] = { d, last: G0.last[id] || null, skip: K[id] || null }; G0.last[id] = d; delete K[id]; }
   function careBack(id) { const G0 = S.grooming, w = (G0.was || {})[id]; if (!w) return; if (w.last) G0.last[id] = w.last; else delete G0.last[id]; if (w.skip) (G0.skip = G0.skip || {})[id] = w.skip; delete G0.was[id]; }
   // ---------- Training ----------
-  const TR_TABS = [['', 'Plan'], ['zuhause', 'Dehnen'], ['trainer', 'Trainer'], ['ernaehrung', 'Essen'], ['verlauf', 'Verlauf'], ['fortschritt', 'Fortschritt']];
+  // One page to start from, three behind it: stretching, what was done, plans and trainer (2.38)
   function viewTraining(sub) {
     if (sub === 'session') return viewSession();
     if (sub === 'dehnen') return viewPlayer();
     if (sub === 'check') return viewCheck();
-    const body = sub === 'zuhause' ? viewHome() : sub === 'trainer' ? viewTrainer() : sub === 'verlauf' ? viewHistory() : sub === 'fortschritt' ? viewProgress() : sub === 'ernaehrung' ? viewNutrition() : viewPlans();
-    return `<div class="page">${pageHead('Training')}${tabs('Training', 'training', TR_TABS, sub)}${body}</div>`;
+    if (sub === 'zuhause') return sheet(UP.training, 'Dehnen', `${stretchBuilder()}<div class="rows">${stretchRows()}</div>`);
+    if (sub === 'verlauf') return sheet(UP.training, 'Verlauf', viewHistory());
+    if (sub === 'trainer') return sheet(UP.training, 'Pläne und Trainer', viewTrainer());
+    return sheet(null, 'Training', viewPlans());
   }
   function doseText(ex, sets) { return (sets || ex.sets) + ' × ' + ex.repMin + '–' + ex.repMax + (ex.type === 'time' ? ' s' : '') + (ex.perSide ? ' je Seite' : ''); }
   function kgText(kg, ex) { if (ex.type === 'time') return ''; if (!kg) return 'Körpergewicht'; return n0(kg, 2) + ' ' + (ex.unit === 'kg je Hand' ? 'kg je Hand' : 'kg'); }
   // The next plan big with its start (2.35). Less time, another plan and single muscles behind text buttons, the exercises as one line
   function viewPlans() {
     const act = S.training.active, plans = S.training.plans, next = E.nextPlan(S), p = plans.find(x => x.id === ui.planPick) || plans.find(x => x.id === next) || plans[0];
-    const run = S.training.runs.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
+    const run = S.training.runs.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0], last = [...S.training.sessions, ...S.training.runs, ...S.training.routineLog].reduce((d, x) => (x.date > d ? x.date : d), ''), n = trainerTips().length;
     // The same names and the same three as on Heute (2.36): the gym large, below it what is next at home and for stretching
     return `${act ? `<section class="hero"><h2 class="hero-h">${TRAIN[act.plan === 'home' ? 'home' : 'gym']}</h2><p class="plan-name">${esc(trName(act.name))}</p><p class="plan-time">läuft seit ${minText(+clockText())}</p><a class="btn block big" href="#/training/session">Fortsetzen</a></section>` : p ? planHero(p) : ''}
-      <ul class="day-list hero-more" aria-label="Weitere Trainings">${trRow(E.today(), !(act && act.plan === 'home'))}${trStretch(E.today(), true)}</ul>
-      <div class="rows">${coachPlanNote()}
-        ${areaOn('erholung') && !act ? recoveryPanel() : ''}
-        <button class="fold-head row-btn" data-a="run.open"><span class="fold-main"><span class="fold-title">Lauf eintragen</span></span><span class="fold-state">${run ? 'zuletzt ' + E.fmtRel(run.date) : ''}</span></button></div>`;
+      <ul class="day-list hero-more" aria-label="Weitere Trainings">${trRow(E.today(), !(act && act.plan === 'home'), true)}${trStretch(E.today(), true)}</ul>
+      <div class="rows">${deloadNote()}
+        <button class="fold-head row-btn" data-a="run.open"><span class="fold-main"><span class="fold-title">Lauf eintragen</span></span><span class="fold-state">${run ? 'zuletzt ' + E.fmtRel(run.date) : ''}</span></button>
+        ${goRow('training/verlauf', 'Verlauf', last ? 'zuletzt ' + E.fmtRel(last) : '')}${goRow('training/trainer', 'Pläne und Trainer', n ? pl2(n, 'Vorschlag', 'Vorschläge') : '')}</div>`;
   }
   function planHero(p) {
     const T = todayPlan(p), time = foldOpen('time'), pick = foldOpen('pick'), L = T.items.map(it => exName(it.ex)), at = `data-plan="${esc(p.id)}"`;
@@ -664,7 +671,7 @@
     const wc = E.weekCounts(S, E.today()), g = S.settings.goals || {};
     const week = `<p class="page-sub week-line">Diese Woche: ${[['Kraft', wc.gym, g.gym], ['Laufen', wc.run, g.run], ['Dehnen', wc.routine, g.routine]].filter(x => x[1] || x[2]).map(([l, n, z]) => l + ' ' + n + (z ? ' von ' + z : '')).join(', ') || 'noch nichts'}</p>`;
     if (!items.length) return `${week}<div class="empty">Noch nichts eingetragen.</div>`;
-    return `${week}<div class="panel"><ul class="checklist">${(foldOpen('history') ? items : items.slice(0, 10)).map(x => {
+    return `${week}<section class="hero"><ul class="checklist">${(foldOpen('history') ? items : items.slice(0, 5)).map(x => {
       if (x.kind === 'gym') {
         const st = E.sessionStats(x.s, S.training.exercises);
         return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--c1)">${ic('training')}</span><div class="check-body"><div class="check-name">${esc(x.s.name)}</div><div class="check-meta">${E.fmtDate(x.date)}, ${st.sets} Sätze, Volumen ${n0(st.vol, 0)} kg${x.s.minutes ? ', ' + x.s.minutes + ' Min.' : ''}${x.s.hr ? ', Puls im Schnitt ' + x.s.hr.avg : ''}</div>
@@ -675,7 +682,8 @@
       // The stretching timer logs 'dehnen', which has no routine of its own
       const rn = (S.training.routines[x.id] || {}).name || (x.id === 'dehnen' ? 'Dehnen' : x.id);
       return `<li><span class="check" aria-hidden="true" style="box-shadow:none;color:var(--ink-2)">${ic('stretch')}</span><div class="check-body"><div class="check-name">${esc(rn)}${x.n > 1 ? ' ' + x.n + '×' : ''}</div><div class="check-meta">${E.fmtDate(x.date)}${x.min ? ', ' + x.min + ' Min.' : ''}${x.z.size ? ', ' + esc([...x.z].map(MB.zoneName).join(', ')) : ''}</div></div></li>`;
-    }).join('')}</ul>${items.length > 10 ? listAll('history', items.length, 'Einträge') : ''}</div>`;
+    }).join('')}</ul>${items.length > 5 ? listAll('history', items.length, 'Einträge') : ''}</section>
+      <div class="rows">${progressRows()}</div>`;
   }
 
   // ---------- Charts ----------
@@ -792,43 +800,56 @@
       }
     });
   }
-  function viewProgress() {
+  // Below the list of what was done (2.38): one exercise over time, and how often a week
+  function progressRows() {
     const planEx = [...new Set(S.training.plans.flatMap(p => p.items.map(i => i.ex)))];
     const withData = Object.keys(S.training.exercises).filter(id => E.series(S, id).length);
     const ids = [...new Set([...planEx.filter(id => E.series(S, id).length), ...withData])];
     if (!ui.prog || !ids.includes(ui.prog)) ui.prog = ids.includes('latpull') ? 'latpull' : ids[0];
     const ex = exById(ui.prog);
-    const pts = ex ? E.series(S, ex.id).map(p => ({ x: E.fmtShort(p.date), y: ex.type === 'time' ? p.reps : p.kg, tip: ex.type === 'time' ? p.reps + ' s' : n0(p.kg) + ' kg × ' + p.reps + (p.imported ? ' (importiert)' : '') })) : [];
+    const one = () => {
+      const pts = E.series(S, ex.id).map(p => ({ x: E.fmtShort(p.date), y: ex.type === 'time' ? p.reps : p.kg, tip: ex.type === 'time' ? p.reps + ' s' : n0(p.kg) + ' kg × ' + p.reps + (p.imported ? ' (importiert)' : '') }));
+      return `<label class="ks-sel prog-sel"><span class="sr-only">Übung</span><select data-c="prog">${ids.map(id => `<option value="${id}"${id === ui.prog ? ' selected' : ''}>${esc(exById(id).name)}</option>`).join('')}</select></label>
+        ${lineChart('ex', pts, { label: ex.name + ', Verlauf', unit: ex.type === 'time' ? 's' : 'kg', col: 'Bester Satz' })}<p class="small muted">${ex.type === 'time' ? 'Längste Haltezeit je Training' : 'Schwerster Satz je Training, in kg'}</p>`;
+    };
     // weekly bars
     const weeks = [];
     for (let i = 7; i >= 0; i--) {
       const ws = E.addDays(E.weekStart(E.today()), -7 * i), we = E.addDays(ws, 6);
       weeks.push({ label: 'KW ' + E.isoWeek(ws), short: 'KW ' + E.isoWeek(ws), gym: S.training.sessions.filter(s => !s.imported && s.date >= ws && s.date <= we).length, run: S.training.runs.filter(r => r.date >= ws && r.date <= we).length });
     }
-    const bw = S.training.bodyweight.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(b => ({ x: E.fmtShort(b.date), y: b.kg, tip: n0(b.kg) + ' kg am ' + E.fmtShort(b.date) }));
-    const last = bw[bw.length - 1], wk = weeks[weeks.length - 1];
-    return `${ex ? `<section class="hero"><label class="ks-sel prog-sel"><span class="sr-only">Übung</span><select data-c="prog">${ids.map(id => `<option value="${id}"${id === ui.prog ? ' selected' : ''}>${esc(exById(id).name)}</option>`).join('')}</select></label>
-        ${lineChart('ex', pts, { label: ex.name + ', Verlauf', unit: ex.type === 'time' ? 's' : 'kg', col: 'Bester Satz' })}<p class="small muted">${ex.type === 'time' ? 'Längste Haltezeit je Training' : 'Schwerster Satz je Training, in kg'}</p></section>` : '<div class="empty">Nach dem ersten Training siehst du hier, wie deine Gewichte steigen.</div>'}
-      <div class="rows">${more('pg-weeks', 'Trainings pro Woche', wk.gym + wk.run ? 'diese Woche ' + (wk.gym + wk.run) : '', () => barChart('weeks', weeks, { label: 'Trainings pro Woche', goal: S.settings.goals.gym + S.settings.goals.run, series: [{ key: 'gym', color: 'var(--c1)', name: 'Gym' }, { key: 'run', color: 'var(--c2)', name: 'Laufen' }], xcol: 'Woche' }))}
-        ${more('pg-kg', 'Körpergewicht', last ? n0(last.y) + ' kg' : '', () => `${bw.length ? lineChart('bw', bw, { label: 'Körpergewicht', unit: 'kg', col: 'Gewicht', pad: 0.5 }) : ''}<button class="btn sm quiet" data-a="weight.open">${ic('plus')}Eintragen</button>`)}</div>`;
+    const wk = weeks[weeks.length - 1];
+    return `${ex ? more('fortschritt', 'Fortschritt je Übung', trunc(ex.name, 26), one) : ''}
+        ${more('pg-weeks', 'Trainings pro Woche', wk.gym + wk.run ? 'diese Woche ' + (wk.gym + wk.run) : '', () => barChart('weeks', weeks, { label: 'Trainings pro Woche', goal: S.settings.goals.gym + S.settings.goals.run, series: [{ key: 'gym', color: 'var(--c1)', name: 'Gym' }, { key: 'run', color: 'var(--c2)', name: 'Laufen' }], xcol: 'Woche' }))}`;
   }
 
   // ---------- Pflege ----------
-  function viewPflege(sub) {
-    return `<div class="page">${pageHead('Pflege')}${tabs('Pflege', 'pflege', [['', 'Erinnerungen'], ['einkauf', 'Einkaufsliste']], sub)}${sub === 'einkauf' ? viewShop() : viewCare()}</div>`;
-  }
-  function viewShop() {
+  // What is still to buy for it, a row of the page (only with „Einkaufslisten“ switched on)
+  function shopRow() {
     const P = S.grooming.products;
     const need = P.filter(p => !p.have && !p.optional).length;
-    return `<p class="page-sub">${need ? 'Noch zu besorgen: ' + need : 'Du hast alles Nötige'}</p>
-      <div class="panel"><ul class="checklist">${P.map(p => `<li class="${p.have ? 'done' : ''}"><button class="check" data-a="shop" data-id="${p.id}" aria-pressed="${!!p.have}" aria-label="${esc(p.name)}: ${p.have ? 'habe ich' : 'noch besorgen'}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(p.name)}${p.optional ? ' <span class="tag">optional</span>' : ''}</div>${p.note ? `<div class="check-meta">${esc(p.note)}</div>` : ''}</div></li>`).join('')}</ul></div>`;
+    return more('einkauf', 'Einkaufsliste', need ? 'noch ' + need : 'alles da', () => `<ul class="checklist shop-list">${P.map(p => `<li class="${p.have ? 'done' : ''}"><button class="check" data-a="shop" data-id="${p.id}" aria-pressed="${!!p.have}" aria-label="${esc(p.name)}: ${p.have ? 'habe ich' : 'noch besorgen'}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(p.name)}${p.optional ? ' <span class="tag">optional</span>' : ''}</div>${p.note ? `<div class="check-meta">${esc(p.note)}</div>` : ''}</div></li>`).join('')}</ul>`);
   }
 
   // ---------- Outfit ----------
-  const FIT_TABS = [['', 'Vorschlag'], ['looks', 'Looks'], ['schrank', 'Schrank'], ['listen', 'Meine Outfits'], ['reisen', 'Reisen'], ['einkauf', 'Einkauf'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse']];
+  // The suggestion, behind it the wardrobe with its two sides and the trips (2.38). What is seldom needed hangs on the wardrobe
+  const FIT_MORE = [['analyse', 'Analyse'], ['inspiration', 'Inspiration'], ['einkauf', 'Einkauf']];
   function viewOutfit(sub) {
-    const body = sub === 'looks' ? viewLooks() : sub === 'einkauf' ? viewBuy() : sub === 'schrank' ? viewCloset() : sub === 'listen' ? viewLists() : sub === 'analyse' ? viewAnalysis() : sub === 'inspiration' ? viewInspiration() : sub === 'reisen' ? viewTrips() : viewSuggest();
-    return `<div class="page${sub ? ' wide' : ''}">${pageHead('Outfit')}${tabs('Outfit', 'outfit', FIT_TABS, sub)}${body}</div>`;
+    if (sub === 'schrank' || sub === 'looks') return sheet(UP.outfit, 'Schrank', viewWard(sub), { wide: true });
+    if (sub === 'reisen') return viewTrips();
+    const x = FIT_MORE.find(y => y[0] === sub);
+    if (x) return sheet(UP.schrank, x[1], sub === 'analyse' ? viewAnalysis() : sub === 'inspiration' ? viewInspiration() : viewBuy(), { wide: true });
+    const t = E.today(), n = ksReady() && S.closet.use ? [...KS.V.items.values()].filter(y => inGrp(y, 'alle')).length : S.wardrobe.items.filter(y => !y.ks && (y.status === 'aktiv' || y.status === 'ruht')).length;
+    const next = trips().filter(y => y.to >= t).sort((p, q) => (p.from < q.from ? -1 : 1))[0];
+    return sheet(null, 'Outfit', `${viewSuggest()}<div class="rows">${ksUseNote()}${goRow('outfit/schrank', 'Schrank', pl2(n, 'Teil', 'Teile'))}${areaOn('reisen') ? goRow('outfit/reisen', 'Reisen', !next ? 'keine geplant' : next.from <= t ? 'du bist unterwegs' : 'nächste ' + E.fmtRel(next.from)) : ''}</div>`);
+  }
+  // Pieces or looks; with the photographed wardrobe each side has the photographed ones and the list from before
+  function viewWard(sub) {
+    const looks = sub === 'looks', old = kui.side === 'alt', both = ksReady();
+    return `${tabs('Schrank', [['outfit/schrank', 'Teile'], ['outfit/looks', 'Looks']], 'outfit/' + sub)}
+      ${both ? `<div class="row wrap ks-sides">${seg('Kleiderschrank', [['neu', 'Fotografiert'], ['alt', looks ? 'Meine Outfits' : 'Bisherige Liste']], kui.side, { a: 'ks.side' })}</div>` : ''}
+      ${!both ? ksIntro() + (looks ? viewLists() : viewWardrobe()) : looks ? (old ? viewLists() : viewLooks()) : old ? `${S.closet.use ? '<p class="small muted ks-note">Kleidung aus dieser Liste ruht. Schuhe, Mäntel und Accessoires zählen weiter mit.</p>' : ''}${viewWardrobe()}` : viewCloset()}
+      <div class="rows ward-more">${FIT_MORE.filter(([k]) => areaOn(k)).map(([k, l]) => goRow('outfit/' + k, l)).join('')}</div>`;
   }
   const viewSuggest = () => board(ui.oday === 'morgen' ? E.addDays(E.today(), 1) : E.today());
   const GROUPS = [['alle', 'Alle'], ['Oberteile', 'Oberteile'], ['Strick', 'Strick'], ['Hosen', 'Hosen'], ['Schuhe', 'Schuhe'], ['Jacken', 'Jacken'], ['Accessoires', 'Accessoires'], ['wunsch', 'Wunschliste'], ['waesche', 'In der Wäsche'], ['offen', 'Angaben fehlen'], ['aus', 'Aussortiert']];
@@ -866,13 +887,13 @@
     if (q) items = items.filter(i => [i.label, i.brand, i.cat, i.colorName, (i.nos || []).join(' '), i.notes].join(' ').toLowerCase().includes(q));
     const order = WP.CAT_ORDER;
     items.sort((a, b) => (order.indexOf(a.cat) - order.indexOf(b.cat)) || ((a.nos[0] || 999) - (b.nos[0] || 999)));
-    const laundry = mine.filter(i => i.laundry).length;
+    const laundry = mine.filter(i => i.laundry).length, few = !q && !foldOpen('w-all') && items.length > 12;
     const count = (k) => k === 'wunsch' ? mine.filter(i => i.status === 'wunsch').length : k === 'waesche' ? laundry : k === 'offen' ? mine.filter(i => i.incomplete).length : k === 'aus' ? mine.filter(i => i.status === 'aussortiert').length : k === 'alle' ? mine.filter(i => here(i)).length : mine.filter(i => here(i) && i.group === k).length;
     return `<input class="search ks-find" type="search" placeholder="Suchen: Farbe, Marke, Nr." value="${esc(ui.ws)}" data-i="ws" aria-label="Kleiderschrank durchsuchen">
       <div class="row wrap ks-tools"><button class="btn sm quiet" data-a="item.new">${ic('plus')}Teil</button><button class="btn sm quiet" data-a="photos.bulk">Fotos zuordnen</button><button class="btn sm quiet" data-a="import.open">Liste importieren</button>${laundry ? `<button class="btn sm quiet" data-a="laundry.reset">Wäsche erledigt (${laundry})</button>` : ''}</div>
       ${brandNote()}
       <div class="filters">${GROUPS.map(([k, l]) => { const n = count(k); return (n || k === 'alle' || k === f) ? `<button class="chip" data-a="wf" data-v="${k}" aria-pressed="${k === f}">${l}${k === f ? ` <span class="num">${n}</span>` : ''}</button>` : ''; }).join('')}</div>
-      ${items.length ? `<div class="wgrid">${items.map(i => `<button class="wcard${i.laundry ? ' laundry' : ''}${i.status === 'wunsch' ? ' wish' : ''}" data-a="item.edit" data-id="${i.id}"><div class="g-art">${art(i)}</div><div class="wcard-name">${esc(capF(i.label))}</div><div class="wcard-sub">${esc(sub(i))}</div><div class="wcard-tags">${i.laundry ? '<span class="tag cognac">Wäsche</span>' : ''}${i.status === 'ruht' ? '<span class="tag">Ruht</span>' : ''}${i.incomplete ? '<span class="tag">Angaben fehlen</span>' : ''}${Photos.url(i.id) ? '' : ''}</div></button>`).join('')}</div>` : `<div class="empty">Keine Teile in dieser Auswahl.</div>`}`;
+      ${items.length ? `<div class="wgrid">${(few ? items.slice(0, 12) : items).map(i => `<button class="wcard${i.laundry ? ' laundry' : ''}${i.status === 'wunsch' ? ' wish' : ''}" data-a="item.edit" data-id="${i.id}"><div class="g-art">${art(i)}</div><div class="wcard-name">${esc(capF(i.label))}</div><div class="wcard-sub">${esc(sub(i))}</div><div class="wcard-tags">${i.laundry ? '<span class="tag cognac">Wäsche</span>' : ''}${i.status === 'ruht' ? '<span class="tag">Ruht</span>' : ''}${i.incomplete ? '<span class="tag">Angaben fehlen</span>' : ''}${Photos.url(i.id) ? '' : ''}</div></button>`).join('')}</div>${few ? listAll('w-all', items.length, 'Teile') : ''}` : `<div class="empty">Keine Teile in dieser Auswahl.</div>`}`;
   }
   function listOutfit(o) {
     const ids = [...o.base, ...o.layer, o.bottom, o.shoes].filter(Boolean);
@@ -899,12 +920,12 @@
     if (f === 'mag') all = all.filter(r => r.rating === 1);
     const cnt = { alle: rows.length + liked.length, tragbar: rows.filter(r => r.wearable).length + liked.length, neu: rows.filter(r => !r.wearable).length, mag: rows.filter(r => r.rating === 1).length + liked.length };
     return `<div class="filters">${[['alle', 'Alle'], ['tragbar', 'Sofort tragbar'], ['neu', 'Braucht Neues'], ['mag', 'Gefällt mir']].map(([k, l]) => `<button class="chip" data-a="lf" data-v="${k}" aria-pressed="${k === f}">${l}${k === f ? ` <span class="num">${cnt[k]}</span>` : ''}</button>`).join('')}</div>
-      ${all.length ? `<div class="olist">${(foldOpen('olist') ? all : all.slice(0, 10)).map(r => {
+      ${all.length ? `<div class="olist">${(foldOpen('olist') ? all : all.slice(0, 6)).map(r => {
         const need = r.missing.map(m => m ? capF(m.label) : 'fehlendes Teil');
         return `<article class="orow${r.wearable ? '' : ' needs'}"><div class="orow-art">${layout(r.built, { small: true })}</div><div class="orow-name">${esc(r.o.name)}</div><p class="alt-items">${itemsLine(r.built)}</p><div class="orow-meta">${[r.o.no ? 'Nr. ' + r.o.no : '', r.o.place].filter(Boolean).join(', ')}${r.wearable ? '' : (r.o.place || r.o.no ? '. ' : '') + 'Braucht: ' + esc(need.join(', '))}</div>
           <div class="orow-actions">${r.wearable && !worn ? `<button class="btn sm quiet" data-a="wear.list" data-k="${esc(r.key)}">Heute tragen</button>` : ''}<span class="grow"></span>
           ${r.key ? `<button class="icon-btn" data-a="rate" data-k="${esc(r.key)}" data-v="1" aria-pressed="${r.rating === 1}" aria-label="Gefällt mir: ${esc(r.o.name)}">${ic('up')}</button><button class="icon-btn" data-a="rate" data-k="${esc(r.key)}" data-v="-1" aria-pressed="${r.rating === -1}" aria-label="Passt nicht: ${esc(r.o.name)}">${ic('down')}</button>` : ''}</div></article>`;
-      }).join('')}</div>${all.length > 10 ? listAll('olist', all.length, 'Outfits') : ''}` : `<div class="empty">Keine Outfits in dieser Auswahl.</div>`}`;
+      }).join('')}</div>${all.length > 6 ? listAll('olist', all.length, 'Outfits') : ''}` : `<div class="empty">Keine Outfits in dieser Auswahl.</div>`}`;
   }
   function analysis(lazy) {
     const k = 'an|' + ver;
@@ -967,70 +988,109 @@
   }
 
   // ---------- Settings ----------
-  // One row per subject, its state on the right, the settings behind it (2.35)
-  function viewSettings() {
-    const s = S.settings, g = s.goals, rec = S.health.record;
-    const dayOpts = [['ho', 'Homeoffice'], ['buero', 'Büro'], ['frei', 'Frei']];
-    const lb = S.meta.lastBackup, rs = S.meta.restored, savedAt = S.meta.savedAt ? stamp(S.meta.savedAt) : lb ? E.fmtDate(lb) : '';
-    const off = AREAS.filter(([k]) => !areaOn(k)).length, office = Object.values(s.week).filter(v => v === 'buero').length;
+  // One row per subject, its state on the right, each with a small page of its own (2.38); the way here is the sign at the top of Heute
+  const setList = (...rows) => `<div class="settings-list">${rows.join('')}</div>`;
+  function viewSettings(sub) {
+    const s = S.settings, lb = S.meta.lastBackup, saved = S.meta.savedAt ? stamp(S.meta.savedAt) : lb ? E.fmtDate(lb) : '', off = AREAS.filter(([k]) => !areaOn(k)).length, office = Object.values(s.week).filter(v => v === 'buero').length;
+    const lock = WEB && !!(window.Lock && Lock.status().enabled);
+    const P = {
+      erinnerungen: ['Erinnerungen', remindState(), remindPanel],
+      bereiche: ['Bereiche', off ? off + ' ausgeschaltet' : 'alle an', () => `<p class="small muted">Ausgeschaltetes verschwindet, deine Einträge bleiben.</p>${setList(...AREAS.map(([k, l]) => swRow('ar-' + k, l, areaOn(k), `data-a="area" data-k="${k}"`)))}`],
+      ich: ['Über mich', office ? 'Büro an ' + (office === 1 ? 'einem Tag' : office + ' Tagen') : 'Woche, Orte, Ziele', setMe],
+      google: ['Google Health', ghOn() ? 'eingerichtet' : 'im Test', () => setList(ghSettings())],
+      daten: ['Daten', saved ? 'Backup ' + saved : 'noch kein Backup', setData],
+      app: WEB ? ['Sperre und Aussehen', lock ? (HELLO ? 'Windows Hello' : 'Fingerabdruck') : 'ohne Sperre', setApp] : ['Aussehen', { auto: 'automatisch', light: 'hell', dark: 'dunkel' }[s.theme] || '', setApp]
+    };
+    if (P[sub]) return sheet(UP.einstellungen, P[sub][0], P[sub][2]());
+    return sheet(UP.heute, 'Einstellungen', `<div class="rows">${Object.entries(P).filter(([k]) => !AREA_OF['einstellungen/' + k] || areaOn(AREA_OF['einstellungen/' + k])).map(([k, x]) => goRow('einstellungen/' + k, x[0], x[1])).join('')}</div>
+      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Januar 2027. Zuletzt neu: Das Menü hat vier Punkte. Gesundheit, Pflege und Essen stehen zusammen unter Körper, die Einstellungen hinter dem Zeichen oben auf Heute.</p>
+      <details class="how about"><summary>Über diese App</summary><p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p></details>`);
+  }
+  // Week, places, goals, clothes, health: four rows, each with what it says at the moment
+  function setMe() {
+    const s = S.settings, g = s.goals, rec = S.health.record, dayOpts = [['ho', 'Homeoffice'], ['buero', 'Büro'], ['frei', 'Frei']], office = Object.values(s.week).filter(v => v === 'buero').length;
     const num = (k, l, unit, ph) => `<div><span class="lbl">${l}</span><span><input type="number" class="inline-num" value="${s[k] || ''}" placeholder="${ph || ''}" data-c="set.num" data-k="${k}" aria-label="${l}"> ${unit}</span></div>`;
     const field = (k, l, ph) => `<div style="display:block"><label class="field"><span>${l}</span><input value="${esc(rec[k] || '')}" data-c="rec.set" data-k="${k}" placeholder="${ph}"></label></div>`;
-    const list = (...rows) => `<div class="settings-list">${rows.join('')}</div>`;
-    return `<div class="page">${pageHead('Einstellungen')}<div class="rows">
-      ${more('set-remind', 'Erinnerungen', remindState(), remindPanel)}
-      ${more('set-areas', 'Bereiche', off ? off + ' ausgeschaltet' : 'alle an', () => `<p class="small muted">Ausgeschaltetes verschwindet, deine Einträge bleiben.</p>${list(...AREAS.map(([k, l]) => swRow('ar-' + k, l, areaOn(k), `data-a="area" data-k="${k}"`)))}`)}
-      ${more('set-week', 'Woche und Wetter', office ? 'Büro an ' + (office === 1 ? 'einem Tag' : office + ' Tagen') : '', () => list(
+    return `<div class="rows">${more('me-week', 'Woche und Orte', office ? 'Büro an ' + (office === 1 ? 'einem Tag' : office + ' Tagen') : 'kein Bürotag', () => setList(
         `<div style="display:block"><div class="weekdays">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label>${E.WD_LONG[i]}<select data-c="week" data-i="${i}">${dayOpts.map(([v, l]) => `<option value="${v}"${s.week[i] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></div>`,
         `<div><div><span class="lbl">Wohnort</span><p class="hint">${esc(s.home ? s.home.name : 'nicht gesetzt')}</p></div><button class="btn sm quiet" data-a="loc.open" data-k="home">Ändern</button></div>`,
-        `<div><div><span class="lbl">Büro</span><p class="hint">${esc(s.office ? s.office.name : 'nicht gesetzt')}. An Bürotagen zählt die kältere Temperatur.</p></div><div class="row"><button class="btn sm quiet" data-a="loc.open" data-k="office">Ändern</button>${s.office ? `<button class="btn sm ghost" data-a="loc.clear">Entfernen</button>` : ''}</div></div>`,
+        `<div><div><span class="lbl">Büro</span><p class="hint">${esc(s.office ? s.office.name : 'nicht gesetzt')}. An Bürotagen zählt die kältere Temperatur.</p></div><div class="row"><button class="btn sm quiet" data-a="loc.open" data-k="office">Ändern</button>${s.office ? `<button class="btn sm ghost" data-a="loc.clear">Entfernen</button>` : ''}</div></div>`))}
+      ${more('me-goals', 'Ziele', [g.gym ? g.gym + '×\u00a0Kraft' : '', g.run ? g.run + '×\u00a0Laufen' : '', g.routine ? g.routine + '×\u00a0Dehnen' : ''].filter(Boolean).join(', '), () => setList(
+        ...[['gym', 'Kraft pro Woche'], ['run', 'Laufen pro Woche'], ['routine', 'Dehnen pro Woche']].map(([k, l]) => `<div><span class="lbl">${l}</span><input type="number" class="inline-num" min="0" value="${g[k]}" data-c="goal" data-k="${k}" aria-label="${l}"></div>`),
+        num('proteinGoal', 'Eiweiß pro Tag', 'g'), num('kcalGoal', 'Kalorien pro Tag', 'kcal', '–')))}
+      ${more('me-clothes', 'Kleidung', s.coldSensitive ? 'friert schnell' : '', () => setList(
         `<div><label class="toggle"><input type="checkbox" data-c="cold"${s.coldSensitive ? ' checked' : ''}><span><span class="lbl">Ich friere schnell</span><span class="hint" style="display:block">Rechnet für die Lagen 2° kälter.</span></span></label></div>`,
         num('winterBelow', 'Winterjacke unter', '° gefühlt'), num('coatBelow', 'Mantel unter', '° gefühlt')))}
-      ${more('set-goals', 'Ziele', g.gym + '× Kraft, ' + (s.proteinGoal || 0) + ' g Eiweiß', () => list(
-        ...[['gym', 'Kraft pro Woche'], ['run', 'Laufen pro Woche'], ['routine', 'Dehnen pro Woche']].map(([k, l]) => `<div><span class="lbl">${l}</span><input type="number" class="inline-num" min="0" value="${g[k]}" data-c="goal" data-k="${k}" aria-label="${l}"></div>`),
-        num('proteinGoal', 'Eiweiß pro Tag', 'g'), num('kcalGoal', 'Kalorien pro Tag', 'kcal', '–'),
-        `<div><label class="toggle"><input type="checkbox" data-c="sound"${s.sound ? ' checked' : ''}><span class="lbl">Ton und Vibration am Pausenende</span></label></div>`))}
-      ${more('set-health', 'Gesundheit', '', () => list(field('allergies', 'Allergien und Unverträglichkeiten', 'keine bekannt'), field('conditions', 'Vorerkrankungen', 'optional'), field('supplements', 'Nahrungsergänzung', 'optional'),
-        `<div style="display:block"><span class="lbl">Pollen, auf die du reagierst</span><p class="hint" style="margin-bottom:8px">Fliegt eine davon mäßig oder stärker, steht es oben auf Heute.</p>${polChips('in-settings')}</div>`,
-        `<div><div><span class="lbl">Alle Check-ins als Tabelle</span></div><button class="btn sm quiet" data-a="rep.csv">CSV speichern</button></div>`))}
-      ${areaOn('google') ? more('set-google', 'Google Health', ghOn() ? 'eingerichtet' : 'im Test', () => list(ghSettings())) : ''}
-      ${more('set-data', 'Daten', savedAt ? 'Backup ' + savedAt : 'noch kein Backup', () => list(
-        `<div><div><span class="lbl">Backup speichern</span><p class="hint">Eine Datei mit allem, inklusive Fotos.</p></div><button class="btn sm" data-a="backup.export">Backup speichern</button></div>`,
-        `<div><div><span class="lbl">Backup laden</span><p class="hint">Ersetzt alle Daten auf diesem Gerät.${rs ? ' Zuletzt eingespielt: ' + esc(backupLabel(rs.from, rs.exported)) + '.' : ''}</p></div><label class="btn sm quiet">Datei wählen<input type="file" accept=".json,application/json" data-c="backup.import" class="sr"></label></div>`,
-        `<div><div><span class="lbl">Hauptgerät</span><p class="hint">Hier ist dein ${DEV_NAME[DEVICE]}. Eingetragen wird am Hauptgerät, das andere bekommt die Daten per Backup.</p></div>${seg('Hauptgerät', [['handy', 'Handy'], ['pc', 'PC']], mainDevice(), { a: 'main.dev' })}</div>`,
-        `<div><div><span class="lbl">Kleiderliste einlesen</span><p class="hint">Excel, CSV oder Text.</p></div><div class="row"><button class="btn sm quiet" data-a="import.open">Importieren</button><button class="btn sm ghost" data-a="csv.template">CSV-Vorlage</button></div></div>`,
-        storageRow(),
-        `<div><div><span class="lbl">Alles zurücksetzen</span><p class="hint">${seedEl() ? 'Löscht deine Einträge und Fotos und lädt die Startdaten neu.' : 'Löscht alle Daten und Fotos auf diesem Gerät. Danach kannst du ein Backup einspielen.'}</p></div><button class="btn sm danger" data-a="reset">Zurücksetzen</button></div>`))}
-      ${lockPanel()}
-      ${more('set-look', 'Aussehen', { auto: 'automatisch', light: 'hell', dark: 'dunkel' }[s.theme] || '', () => seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' }))}
-      ${more('set-about', 'Über diese App', '', () => `<p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p>`)}</div>
-      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Dezember 2026. Zuletzt neu: Die große Figur lässt sich mit dem Finger drehen und vergrößern. Sie trägt dein Outfit mit deinen Fotos und entsteht nur auf deinem Gerät.</p>
-    </div>`;
+      ${more('me-health', 'Gesundheit', rec.allergies || rec.conditions || rec.supplements || rec.notes ? 'ausgefüllt' : 'noch leer', () => setList(field('allergies', 'Allergien und Unverträglichkeiten', 'keine bekannt'), field('conditions', 'Vorerkrankungen', 'optional'), field('supplements', 'Nahrungsergänzung', 'optional'), field('notes', 'Weitere Hinweise für den Arzt', 'optional'), field('name', 'Name im Bericht', esc(S.profile.name || 'optional')),
+        `<div style="display:block"><span class="lbl">Pollen, auf die du reagierst</span><p class="hint" style="margin-bottom:8px">Fliegt eine davon mäßig oder stärker, steht es oben auf Heute.</p>${polChips('in-settings')}</div>`))}</div>`;
   }
-  // Lock and updates: only in the web version, which embeds lock.js and pwa.js
-  function lockPanel() {
-    if (!WEB) return '';
-    const on = !!(window.Lock && Lock.status().enabled), ok = ui.lockOk;
+  function setData() {
+    const rs = S.meta.restored;
+    return setList(
+      `<div><div><span class="lbl">Backup speichern</span><p class="hint">Eine Datei mit allem, inklusive Fotos.</p></div><button class="btn sm" data-a="backup.export">Backup speichern</button></div>`,
+      `<div><div><span class="lbl">Backup laden</span><p class="hint">Ersetzt alle Daten auf diesem Gerät.${rs ? ' Zuletzt eingespielt: ' + esc(backupLabel(rs.from, rs.exported)) + '.' : ''}</p></div><label class="btn sm quiet">Datei wählen<input type="file" accept=".json,application/json" data-c="backup.import" class="sr"></label></div>`,
+      `<div><div><span class="lbl">Hauptgerät</span><p class="hint">Hier ist dein ${DEV_NAME[DEVICE]}. Eingetragen wird am Hauptgerät, das andere bekommt die Daten per Backup.</p></div>${seg('Hauptgerät', [['handy', 'Handy'], ['pc', 'PC']], mainDevice(), { a: 'main.dev' })}</div>`,
+      `<div><div><span class="lbl">Kleiderliste einlesen</span><p class="hint">Excel, CSV oder Text.</p></div><div class="row"><button class="btn sm quiet" data-a="import.open">Importieren</button><button class="btn sm ghost" data-a="csv.template">CSV-Vorlage</button></div></div>`,
+      `<div><div><span class="lbl">Alle Check-ins als Tabelle</span></div><button class="btn sm quiet" data-a="rep.csv">CSV speichern</button></div>`,
+      storageRow(),
+      `<div><div><span class="lbl">Alles zurücksetzen</span><p class="hint">${seedEl() ? 'Löscht deine Einträge und Fotos und lädt die Startdaten neu.' : 'Löscht alle Daten und Fotos auf diesem Gerät. Danach kannst du ein Backup einspielen.'}</p></div><button class="btn sm danger" data-a="reset">Zurücksetzen</button></div>`);
+  }
+  // Lock and updates exist only in the web version, which embeds lock.js and pwa.js
+  function setApp() {
+    const s = S.settings, on = WEB && !!(window.Lock && Lock.status().enabled), ok = ui.lockOk;
     const hint = on ? 'An. Beim Öffnen und nach einer Minute im Hintergrund fragt die App nach ' + (HELLO ? 'Windows Hello (Gesicht, Fingerabdruck oder PIN).' : 'Fingerabdruck, Gesicht oder Geräte-PIN.')
       : ok === false ? (HELLO ? 'Dieser PC bietet hier kein Windows Hello an. Richte in Windows unter Einstellungen, Konten, Anmeldeoptionen eine PIN ein, dann klappt es.' : 'Dieses Gerät bietet hier keine Bestätigung per Fingerabdruck, Gesicht oder PIN an. Am Handy klappt es in Chrome, sobald eine Displaysperre eingerichtet ist.')
       : (HELLO ? 'Aus. Schützt die App vor fremden Blicken, wenn jemand an deinen entsperrten PC kommt.' : 'Aus. Schützt die App vor fremden Blicken, auch wenn dein Handy entsperrt in anderen Händen ist.');
-    return more('set-lock', 'Sperre', on ? (HELLO ? 'Windows Hello' : 'Fingerabdruck') : 'aus', () => `<div class="settings-list">
-        <div><div><span class="lbl">${lockName()}</span><p class="hint">${hint}</p></div>${on ? '<div class="row"><button class="btn sm quiet" data-a="lock.now">Jetzt sperren</button><button class="btn sm ghost" data-a="lock.off">Ausschalten</button></div>' : `<button class="btn sm" data-a="lock.on"${ok === false ? ' disabled' : ''}>Einrichten</button>`}</div>
-        ${on ? '<div><div><span class="lbl">Kein Zugriff mehr?</span><p class="hint">Auf dem Sperrbildschirm „Kein Zugriff mehr?“ wählen. Dann löschst du die Daten auf diesem Gerät und spielst dein Backup neu ein.</p></div></div>' : ''}
-        <div><div><span class="lbl">App-Version</span><p class="hint">${ui.update ? 'Eine neue Version ist bereit.' : 'Version ' + VERSION + '. Neue Versionen kündigt die App an, du lädst sie auf Knopfdruck.'}</p></div>${ui.update ? '<button class="btn sm" data-a="app.update">Jetzt laden</button>' : ''}</div>
-      </div>`);
+    const look = [`<div><span class="lbl">Erscheinungsbild</span>${seg('Erscheinungsbild', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']], s.theme, { a: 'theme' })}</div>`,
+      `<div><label class="toggle"><input type="checkbox" data-c="sound"${s.sound ? ' checked' : ''}><span class="lbl">Ton und Vibration am Pausenende</span></label></div>`];
+    return !WEB ? setList(...look) : setList(
+      `<div><div><span class="lbl">${lockName()}</span><p class="hint">${hint}</p></div>${on ? '<div class="row"><button class="btn sm quiet" data-a="lock.now">Jetzt sperren</button><button class="btn sm ghost" data-a="lock.off">Ausschalten</button></div>' : `<button class="btn sm" data-a="lock.on"${ok === false ? ' disabled' : ''}>Einrichten</button>`}</div>`,
+      on ? '<div><div><span class="lbl">Kein Zugriff mehr?</span><p class="hint">Auf dem Sperrbildschirm „Kein Zugriff mehr?“ wählen. Dann löschst du die Daten auf diesem Gerät und spielst dein Backup neu ein.</p></div></div>' : '',
+      ...look,
+      `<div><div><span class="lbl">App-Version</span><p class="hint">${ui.update ? 'Eine neue Version ist bereit.' : 'Version ' + VERSION + '. Neue Versionen kündigt die App an, du lädst sie auf Knopfdruck.'}</p></div>${ui.update ? '<button class="btn sm" data-a="app.update">Jetzt laden</button>' : ''}</div>`);
   }
 
   // ---------- Router ----------
-  const VIEWS = { heute: viewHeute, training: viewTraining, gesundheit: viewHealth, pflege: viewPflege, outfit: viewOutfit, einstellungen: viewSettings };
-  // Pages of an area (2.35): switched off, their address leads to the first page of the menu item
-  const AREA_OF = { 'gesundheit/experimente': 'exp', 'outfit/inspiration': 'inspiration', 'outfit/analyse': 'analyse', 'outfit/einkauf': 'einkauf', 'outfit/reisen': 'reisen', 'pflege/einkauf': 'einkauf' };
-  function route() { const h = (location.hash || '#/heute').replace(/^#\/?/, '').split('/'), top = VIEWS[h[0]] ? h[0] : 'heute', a = AREA_OF[top + '/' + (h[1] || '')]; return { top, sub: a && S && !areaOn(a) ? '' : h[1] || '' }; }
+  const VIEWS = { heute: viewHeute, training: viewTraining, koerper: viewBody, outfit: viewOutfit, einstellungen: viewSettings };
+  // Pages of an area (2.35): switched off, their address leads to the page of the menu they belong to
+  const AREA_OF = { 'koerper/experimente': 'exp', 'outfit/inspiration': 'inspiration', 'outfit/analyse': 'analyse', 'outfit/einkauf': 'einkauf', 'outfit/reisen': 'reisen', 'einstellungen/google': 'google' };
+  // Where a page from before 2.38 is now. Messages on the lock screen, calendar entries and an app left open there still use the old addresses.
+  // A third part names the row that opens on the page: #/koerper/arzt/medikamente
+  const MOVED = {
+    gesundheit: 'koerper/tag', 'gesundheit/verlauf': 'koerper/verlauf', 'gesundheit/muster': 'koerper/verlauf', 'gesundheit/experimente': 'koerper/experimente', 'gesundheit/aerzte': 'koerper/arzt',
+    'gesundheit/medikamente': 'koerper/arzt/medikamente', 'gesundheit/bericht': 'koerper/arzt/bericht', pflege: 'koerper/pflege', 'pflege/einkauf': 'koerper/pflege/einkauf',
+    'training/ernaehrung': 'koerper/essen', 'training/fortschritt': 'training/verlauf/fortschritt', 'outfit/listen': 'outfit/looks'
+  };
+  const address = () => (location.hash || '#/heute').replace(/^#\/?/, '').split('/');
+  const moved = h => MOVED[h.slice(0, 2).filter(Boolean).join('/')] || MOVED[h[0]] || '';
+  function route() {
+    let h = address(); const to = moved(h); if (to) h = to.split('/');
+    const top = VIEWS[h[0]] ? h[0] : 'heute', a = AREA_OF[top + '/' + (h[1] || '')];
+    return { top, sub: a && S && !areaOn(a) ? '' : h[1] || '' };
+  }
+  // An old address or one with a row: the short address of today takes its place, without a step in the history, and the row is open
+  function landing() {
+    const h = address(), to = moved(h), L = to ? to.split('/') : h, row = L[2] || ''; if (!to && !row) return '';
+    if (h.join('/') === 'outfit/listen') kui.side = 'alt';
+    const hash = '#/' + L.slice(0, 2).filter(Boolean).join('/'); try { history.replaceState(history.state, '', hash); } catch (e) { location.replace(hash); }
+    if (row) openRow(row);
+    return row;
+  }
+  // A row by its name, whether it folds („medikamente“) or ticks („row:home“), and the way down to it
+  const openRow = row => { foldSet(row, true); foldSet('row:' + row, true); };
+  function toRow(row) { const el = document.querySelector(`#view [data-fold="${row}"], #view [data-row="${row}"]`); if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12)); }
   let lastRoute = '';
+  // The pages on the way here. If the last one is where the link on top of the page leads, it takes the step back that the phone's
+  // own gesture would take; otherwise the gesture would lead right back down again
+  const trail = [];
+  function walk(rk) { const n = trail.length; if (trail[n - 1] === rk) return; if (n > 1 && trail[n - 2] === rk) trail.pop(); else trail.push(rk); if (trail.length > 40) trail.shift(); }
+  function goUp(el) { const to = el.getAttribute('href').slice(2); if (trail[trail.length - 2] === (to.includes('/') ? to : to + '/')) history.back(); else location.hash = '#/' + to; }
   function render() {
-    const r = route();
-    const rk = r.top + '/' + r.sub;
-    // A day chosen in the check-in holds within Gesundheit; elsewhere and on coming back it is today again (2.16)
-    if (r.top !== 'gesundheit') ui.hDate = null;
+    const row = landing(), r = route();
+    const rk = r.top + '/' + r.sub; walk(rk);
+    // A day chosen in the check-in holds within Körper; elsewhere and on coming back it is today again (2.16)
+    if (r.top !== 'koerper') ui.hDate = null;
+    if (lastRoute === 'outfit/reisen' && rk !== lastRoute) ui.tripSel = null; // left Reisen: next time it starts with the list
     if (WEB && Lock.limited && Lock.limited() && !limitedOk(r)) Lock.lockNow();
     // Leaving the stretching timer pauses it (2.32): only what is held in front of it counts
     const stretching = r.top === 'training' && r.sub === 'dehnen';
@@ -1039,7 +1099,8 @@
     if (r.top !== 'training' || r.sub !== 'check') ui.chkDone = false;
     if (vaultRender(rk)) { lastRoute = rk; return; }
     const scroll = rk === lastRoute ? window.scrollY : 0;
-    document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', a.dataset.nav === r.top ? 'page' : 'false'));
+    const nav = r.top === 'einstellungen' ? 'heute' : r.top; // the settings belong to Heute
+    document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', a.dataset.nav === nav ? 'page' : 'false'));
     const active = document.activeElement;
     const focusKey = active && active.dataset && (active.dataset.a || active.dataset.c || active.dataset.i) ? [active.dataset.a || active.dataset.c || active.dataset.i, active.dataset.id || '', active.dataset.e || '', active.dataset.s || '', active.dataset.v || '', active.dataset.k || ''].join('|') : null;
     $('#view').innerHTML = VIEWS[r.top](r.sub);
@@ -1050,7 +1111,7 @@
     ksPaint();
     mobMount();
     sxRender(r.top === 'training' && r.sub === 'session');
-    document.querySelectorAll('.tabs').forEach(t => { const a = t.querySelector('[aria-current="page"]'); if (a && t.scrollWidth > t.clientWidth) t.scrollLeft = Math.max(0, a.offsetLeft - 24); });
+    if (row) toRow(row); // after the charts, which give the page its height
     if (focusKey) {
       const el = [...document.querySelectorAll('[data-a],[data-c],[data-i]')].find(x => [x.dataset.a || x.dataset.c || x.dataset.i, x.dataset.id || '', x.dataset.e || '', x.dataset.s || '', x.dataset.v || '', x.dataset.k || ''].join('|') === focusKey);
       if (el) el.focus({ preventScroll: true });
@@ -1481,6 +1542,7 @@
     'routine.open': el => routineDialog(el.dataset.id),
     'routine.tick': el => { const on = el.getAttribute('aria-pressed') !== 'true'; el.setAttribute('aria-pressed', on); el.closest('li').classList.toggle('done', on); },
     'routine.save': () => { S.training.routineLog.push(mobTicked(ui.routine.id, [...document.querySelectorAll('#routine-list .check')].map((b, i) => (b.getAttribute('aria-pressed') === 'true' ? i : -1)).filter(i => i >= 0))); save(); closeDialog(); render(); toast(S.training.routines[ui.routine.id].name + ' erledigt'); },
+    'page.up': goUp,
     'weight.open': () => openDialog(`${dlgHead('Körpergewicht eintragen')}<form class="form-grid" id="w-form" onsubmit="return false"><label class="field"><span>Datum</span><input type="date" name="date" value="${E.today()}"></label><label class="field"><span>Gewicht in kg</span><input type="number" step="0.1" name="kg" autofocus></label></form><div class="sheet-foot"><button class="btn quiet" data-a="dlg.close">Abbrechen</button><button class="btn" data-a="weight.save">Speichern</button></div>`),
     'weight.save': () => { const f = new FormData($('#w-form')); const kg = +String(f.get('kg')).replace(',', '.'); if (!kg) { toast('Bitte ein Gewicht eintragen.'); return; } const d = f.get('date') || E.today(); S.training.bodyweight = S.training.bodyweight.filter(b => b.date !== d); S.training.bodyweight.push({ date: d, kg }); save(); closeDialog(); render(); },
     'protein.add': el => { const d = el.dataset.d; S.training.protein[d] = (S.training.protein[d] || 0) + (+el.dataset.v); save(); render(); toast('+' + el.dataset.v + ' g Eiweiß', () => { S.training.protein[d] = Math.max(0, (S.training.protein[d] || 0) - (+el.dataset.v)); }); },
@@ -1564,15 +1626,13 @@
 
   // ---------- Boot ----------
   function shell() {
-    const nav = [['heute', 'today', 'Heute'], ['training', 'training', 'Training'], ['gesundheit', 'health', 'Gesundheit'], ['pflege', 'care', 'Pflege'], ['outfit', 'outfit', 'Outfit'], ['einstellungen', 'settings', 'Einstellungen']];
+    const nav = [['heute', 'today', 'Heute'], ['training', 'training', 'Training'], ['koerper', 'health', 'Körper'], ['outfit', 'outfit', 'Outfit']];
     document.body.insertAdjacentHTML('afterbegin', G.defs() + `
       <div class="shell">
         <nav class="rail" aria-label="Hauptnavigation"><div class="brand"><div class="brand-name">Chris OS</div></div>
-          ${nav.slice(0, 5).map(([k, i, l]) => `<a class="nav-item" href="#/${k}" data-nav="${k}">${ic(i)}<span>${l}</span></a>`).join('')}
-          <span class="spacer"></span>
-          <a class="nav-item" href="#/einstellungen" data-nav="einstellungen">${ic('settings')}<span>Einstellungen</span></a></nav>
+          ${nav.map(([k, i, l]) => `<a class="nav-item" href="#/${k}" data-nav="${k}">${ic(i)}<span>${l}</span></a>`).join('')}</nav>
         <main id="view" tabindex="-1"></main>
-        <nav class="tabbar" aria-label="Hauptnavigation">${nav.map(([k, i, l]) => `<a href="#/${k}" data-nav="${k}">${k === 'einstellungen' ? 'Mehr' : l}</a>`).join('')}</nav>
+        <nav class="tabbar" aria-label="Hauptnavigation">${nav.map(([k, i, l]) => `<a href="#/${k}" data-nav="${k}">${l}</a>`).join('')}</nav>
       </div>
       <div class="rest hidden" id="rest" role="timer" aria-live="polite"><div class="rest-time">0:00</div><div class="rest-mid"><div class="rest-label"></div><div class="rest-next"></div><div class="rest-hr hidden"></div></div><button class="btn sm" data-a="rest.stop">Weiter</button></div>
       <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
@@ -1609,7 +1669,7 @@
         <label class="btn welcome-btn">${ic('upload')}Backup einspielen<input type="file" accept=".json,application/json" class="sr" id="welcome-file"></label>
         <p class="welcome-msg${msg ? ' err' : ''}" role="status" aria-live="polite">${esc(msg || '')}</p>
         <ol class="welcome-steps">
-          <li>${DEVICE === 'pc' ? 'Am Handy in Chris OS: Mehr, Daten, „Backup speichern“.' : 'Am PC in Chris OS: Einstellungen, Daten, „Backup speichern“.'}</li>
+          <li>Am ${DEVICE === 'pc' ? 'Handy' : 'PC'} in Chris OS: auf Heute das Zeichen oben rechts, dann Daten, „Backup speichern“.</li>
           <li>Die Datei per Kabel oder Quick Share auf dieses Gerät holen, nicht über die Cloud.</li>
           <li>Hier auf „Backup einspielen“ ${DEVICE === 'pc' ? 'klicken' : 'tippen'} und die Datei wählen.</li>
         </ol>

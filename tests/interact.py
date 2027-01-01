@@ -89,7 +89,7 @@ async def main():
         out.append(('after import', await st(pg, '[S.wardrobe.items.length, S.wardrobe.outfits.length, S.wardrobe.items.find(i=>i.id==="mantel").brand]')))
         out.append(('toast', await pg.text_content('#toast')))
         # 8. backup export
-        await pg.evaluate("location.hash='#/einstellungen'"); await pg.wait_for_timeout(300)
+        await pg.evaluate("location.hash='#/einstellungen/daten'"); await pg.wait_for_timeout(300)
         async with pg.expect_download() as dl:
             await pg.click('button[data-a="backup.export"]')
         d = await dl.value
@@ -101,7 +101,7 @@ async def main():
         await pg.click('button[data-a="reset"]'); await pg.wait_for_timeout(200)
         await pg.click('button[data-a="confirm.ok"]'); await pg.wait_for_timeout(600)
         out.append(('after reset sessions', await st(pg, 'S.training.sessions.length')))
-        await pg.evaluate("location.hash='#/einstellungen'"); await pg.wait_for_timeout(300)
+        await pg.evaluate("location.hash='#/einstellungen/daten'"); await pg.wait_for_timeout(300)
         await pg.set_input_files('input[data-c="backup.import"]', path); await pg.wait_for_timeout(400)
         await pg.click('button[data-a="confirm.ok"]'); await pg.wait_for_timeout(900)
         out.append(('after restore', await st(pg, '[S.training.sessions.length, S.training.runs.length, S.wardrobe.items.find(i=>i.id==="mantel").brand]')))

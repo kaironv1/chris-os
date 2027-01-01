@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const F = root.Form3D, S = root.Schnitt3D, B = root.Foto3D, O = root.Oben3D, U = root.Unten3D, D = root.Dazu3D, P = root.Bild3D, { clamp, mix } = F;
-  const FASSUNG = 2; // gehört zum Schlüssel gespeicherter Figuren: bei jeder sichtbaren Änderung an den Schnitten hochzählen
+  const FASSUNG = 3; // gehört zum Schlüssel gespeicherter Figuren: bei jeder sichtbaren Änderung an den Schnitten hochzählen
   const now = () => (root.performance || Date).now();
 
   // ---------- Stoff aus den Angaben im Kleiderschrank ----------

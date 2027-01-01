@@ -96,7 +96,6 @@ p { margin: 0; }
 .nav-item svg { width: 21px; height: 21px; flex: none; }
 .nav-item:hover { background: var(--surface-2); color: var(--ink); }
 .nav-item[aria-current="page"] { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font-weight: 640; }
-.rail .spacer { flex: 1; }
 main { margin-left: var(--rail); padding: 34px 40px 120px; }
 /* One column for reading; only the pages with pictures use the whole width. Always from the left, so nothing jumps between them */
 .page { max-width: 720px; }
@@ -107,6 +106,9 @@ main { margin-left: var(--rail); padding: 34px 40px 120px; }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 22px; }
 .page-title { font-size: 38px; font-stretch: 80%; font-weight: 640; letter-spacing: -.005em; line-height: 1.1; }
 .page-sub { margin-top: 6px; color: var(--ink-2); font-size: 16px; }
+/* Above the name of every page behind the menu: the way back to the page it belongs to (2.38) */
+.page-up { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -10px 0 4px -7px; padding: 0 10px 0 0; border: 0; background: none; color: var(--denim); font-size: 16px; font-weight: 520; text-decoration: none; cursor: pointer; }
+.page-up svg { flex: none; width: 22px; height: 22px; }
 
 /* Week strip */
 
@@ -214,6 +216,9 @@ details.how[open] summary { margin-bottom: 6px; }
 .fold-chev svg { width: 17px; height: 17px; transform: rotate(90deg); transition: transform .2s ease; }
 .fold.open .fold-chev svg { transform: rotate(-90deg); }
 .fold-head > svg { width: 20px; height: 20px; color: var(--muted); }
+/* A row that leads to a page of its own points to the right, one that opens in place points down */
+.go-chev { flex: none; display: flex; color: var(--muted); }
+.go-chev svg { width: 17px; height: 17px; }
 .fold-body { padding: 2px 0 26px; }
 .fold-body > .mini-h:first-child, .fold-body > :first-child > .mini-h:first-child { margin-top: 0; }
 .fold-body > * + *, .fold-body > :first-child > * + .btn { margin-top: 12px; }
@@ -234,7 +239,10 @@ details.how[open] summary { margin-bottom: 6px; }
 .goal-row + .goal-row { margin-top: 8px; }
 
 /* ---------- Heute (2.35, 2.36): date and weather, the figure, the check-in, rows to tick off, everything done in one line ---------- */
-.day-head { margin-bottom: 20px; }
+.day-head { position: relative; margin-bottom: 20px; }
+.day-head .page-title { padding-right: 40px; }
+.day-set { position: absolute; top: -2px; right: -10px; width: 44px; height: 44px; }
+.day-set svg { width: 24px; height: 24px; }
 .day-head .page-sub { margin-top: 2px; }
 /* Weather: one place with its facts beside the degrees, two places as columns whose lines stand level */
 .wx { margin-top: 18px; color: var(--ink-2); font-size: 15px; line-height: 1.4; }
@@ -301,6 +309,7 @@ details.how[open] summary { margin-bottom: 6px; }
 /* Two groups of rows below each other: a little room says that something else begins */
 .day-due + .day-train { margin-top: 26px; }
 .hero-more { margin-bottom: 0; }
+.hero-more .day-more { padding-left: 0; }
 .day-list, .day-done { list-style: none; margin: 0; padding: 0; }
 .day-line, .day-open { display: flex; align-items: center; width: 100%; min-height: 62px; }
 .day-row.point { margin: 0 -12px; padding: 0 12px; border-radius: 12px; border-top-color: transparent; background: var(--olive-wash); }
@@ -336,12 +345,12 @@ details.how[open] summary { margin-bottom: 6px; }
 @media (forced-colors: active) { .switch { forced-color-adjust: none; background: GrayText; } .switch[aria-checked="true"] { background: Highlight; } }
 
 /* ---------- Outfit: the figure in the middle, one sentence, two buttons (2.35) ---------- */
-.board { padding-bottom: 26px; }
+.board { padding-bottom: 12px; }
 .fit-s { margin: -12px 0 14px; }
 .fit-n { margin: 12px auto 0; max-width: 30ch; min-height: 48px; font-size: 17px; line-height: 1.4; text-align: center; text-wrap: balance; }
 .fit-hint { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; color: var(--ink-2); }
 .fit-hint svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--cognac); }
-.board .fig-stage { margin-top: 14px; }
+.board .fig-stage { margin-top: 6px; }
 .board .fig-stage .fig { max-width: 172px; }
 .board-actions .btn.big { flex: 1 1 auto; }
 .lay { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px 14px; align-items: start; }
@@ -365,8 +374,12 @@ details.how[open] summary { margin-bottom: 6px; }
 .lay-split .lay.bottoms { --cols: 2; }
 .why { margin: 0; padding: 0 0 0 18px; display: grid; gap: 4px; }
 .why li { color: var(--ink-2); }
-.board-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+.board-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .board-actions .grow { flex: 1; }
+.fit-more { margin-top: 14px; }
+.fit-more + .fit-more { padding-top: 14px; border-top: 1px solid var(--line); }
+.ks-sides { margin-bottom: 14px; }
+.ward-more { margin-top: 26px; }
 .alts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .alt { border: 0; text-align: left; background: color-mix(in srgb, var(--surface) 62%, transparent); border-radius: 14px; padding: 10px 12px 10px; box-shadow: inset 0 0 0 1px transparent; }
 .alt:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
@@ -404,6 +417,30 @@ details.how[open] summary { margin-bottom: 6px; }
 .orow-actions { display: flex; gap: 2px; margin-top: auto; padding-top: 8px; align-items: center; }
 .orow-actions .icon-btn { width: 36px; height: 36px; }
 
+/* ---------- Körper (2.38): name and state on the left, the last four weeks as a small line on the right ---------- */
+.trends { margin: 0; padding: 0; list-style: none; }
+.hero.body-weeks { padding-bottom: 0; }
+.page-head + .day-alert { margin: -6px 0 24px; }
+.warn-card .tips { margin-top: 12px; }
+.warn-more > * + * { margin-top: 10px; }
+.trend { display: flex; align-items: center; }
+.trend + .trend { border-top: 1px solid var(--line); }
+.trend > a { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 82px; color: inherit; text-decoration: none; }
+.trend-l { flex: 1 1 auto; min-width: 0; }
+.trend-l .fold-title { display: block; }
+.trend-s { display: block; margin-top: 2px; font-size: 15px; line-height: 1.3; color: var(--ink-2); }
+.trend-add { flex: none; width: 44px; height: 44px; margin-right: -13px; color: var(--denim); }
+.spark { flex: none; display: block; width: 132px; height: 40px; }
+.spark path { fill: none; stroke: var(--c1); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { fill: var(--c1); }
+.spark .dg.on { fill: var(--cognac); }
+.spark .dg.off, .spark .dg.no { fill: var(--line-strong); }
+.tr-axis { padding-bottom: 8px; }
+.tr-seen { margin: 18px 0 26px; }
+.seen { margin: 4px 0 6px; padding: 0; list-style: none; }
+.seen li { padding: 11px 0; line-height: 1.45; max-width: 62ch; }
+.seen li + li { border-top: 1px solid var(--line); }
+
 /* ---------- Training ---------- */
 .plan-name { font-size: 28px; font-stretch: 84%; font-weight: 600; line-height: 1.15; }
 /* What it is, large, and below it the program that is next (2.36) */
@@ -412,7 +449,8 @@ details.how[open] summary { margin-bottom: 6px; }
 .hero-h + .plan-name + .plan-time { margin-top: 0; }
 .plan-time { margin: 8px 0 20px; color: var(--ink-2); }
 .plan-diff { margin: -14px 0 18px; }
-.hero > .hero-acts { justify-content: center; gap: 0 8px; margin: 8px 0 0; }
+.hero > .hero-acts, .board > .hero-acts { justify-content: center; gap: 0 8px; margin: 8px 0 0; }
+@media (max-width: 380px) { .board > .hero-acts { gap: 0; } .board > .hero-acts .btn { padding-left: 8px; padding-right: 8px; } }
 .plan-ex { display: block; width: 100%; margin-top: 16px; padding: 4px 0; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1.5; text-align: left; text-wrap: pretty; }
 .plan-ex:hover { color: var(--ink-2); }
 .ex-list { list-style: none; margin: 14px 0 12px; padding: 0; }
@@ -425,7 +463,7 @@ details.how[open] summary { margin-bottom: 6px; }
 .ex-next.guess { color: var(--cognac); }
 .ex-list li.has-edit { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 .ex-edit { color: var(--muted); }
-.ss-bar { border-left: 2px solid var(--line-strong); padding-left: 10px; }
+.ss-bar, .ex-list li.ss-bar { border-left: 2px solid var(--line-strong); padding-left: 10px; }
 .focus-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
 .focus-haltung { background: var(--c2); }
 .focus-aufbau { background: var(--c1); }
@@ -514,6 +552,9 @@ details.table-view summary { font-size: 13px; color: var(--denim); cursor: point
 .settings-list > div > .btn.quiet:last-child, .settings-list > div > .row:last-child > .btn.quiet:last-child { margin-right: -10px; }
 .settings-list > div > .btn.quiet:first-child { margin-left: -10px; }
 .settings-list .lbl { font-weight: 520; }
+/* Buttons that wrap below their text start where the text does */
+.settings-list > div > .row, .settings-list > div > .btn.danger { margin-left: -10px; }
+.version { margin-top: 26px; max-width: 62ch; }
 .settings-list .hint { display: block; font-size: 14px; font-weight: 400; color: var(--muted); max-width: 60ch; }
 .weekdays { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .weekdays label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
@@ -572,7 +613,7 @@ dialog.sheet::backdrop { background: rgba(12, 16, 24, .42); }
     background: color-mix(in srgb, var(--paper) 95%, transparent); backdrop-filter: blur(10px);
     border-top: 1px solid var(--line); padding: 0 8px env(safe-area-inset-bottom);
   }
-  .tabbar a { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 60px; color: var(--muted); text-decoration: none; font-size: 14.5px; font-weight: 480; }
+  .tabbar a { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 60px; color: var(--muted); text-decoration: none; font-size: 16px; font-weight: 480; }
   .tabbar a[aria-current="page"] { color: var(--ink); font-weight: 660; }
   .two-col { grid-template-columns: 1fr; }
   .rest, .toast { margin-left: 0; bottom: calc(84px + env(safe-area-inset-bottom)); }
@@ -737,9 +778,6 @@ dialog.sheet::backdrop { background: rgba(12, 16, 24, .42); }
   .player { padding: 18px 16px 14px; }
   .pl-name { font-size: 28px; }
   .tzrow { grid-template-columns: 92px 1fr; gap: 8px; }
-}
-@media (max-width: 380px) {
-  .tabbar a { font-size: 13.5px; }
 }
 .vs-date { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
 .vs-date input { width: auto; padding: 0 8px; height: 34px; }
@@ -1265,6 +1303,7 @@ em.vt-pre { display: inline-block; margin-left: 6px; padding: 0 6px; border-radi
 .gh-src { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 8px 0 0; }
 .gh-src svg { width: 16px; height: 16px; flex: none; }
 .gh-row { align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+#gh-box > .row { margin-left: 0; }
 .gh-field { margin-bottom: 6px; }
 .gh-field input { width: 100%; }
 .gh-uri { margin-bottom: 10px; }

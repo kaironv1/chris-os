@@ -33,16 +33,19 @@
       ${two && sun ? `<p class="wx-one">${esc(sun)}</p>` : ''}${own}${office && !os ? `<button class="link-btn wx-set" data-a="loc.open" data-k="office">${ol}</button>` : ''}</section>`;
   }
   // Early warning, pollen and air only when they have something to say, one line each
+  const alertLine = (c, i, t) => `<p class="day-alert ${c}">${ic(i)}<span>${t}</span></p>`;
+  function warnLine(d) {
+    const w = H.warning(S, d); if (w.level === 'ruhig') return '';
+    return w.level === 'arzt' ? alertLine('wp-stop', 'alert', `<b>Bitte ärztlich abklären:</b> ${esc(w.red.join(', '))}. Bei Atemnot, Brustschmerz oder sehr hohem Fieber sofort die Praxis oder 116 117 anrufen, im Notfall 112. <a href="#/koerper/verlauf">Mehr dazu</a>`)
+      : alertLine('wp-' + WARN_CLS[w.level], 'alert', `<b>${esc(H.LEVEL[w.level])}:</b> ${esc(warnReasons(w).slice(0, 2).join(', '))}. <a href="#/koerper/verlauf">Was jetzt hilft</a>`);
+  }
   function tdAlerts(d) {
-    const w = H.warning(S, d), out = [], x = S.env && S.env.days[d];
-    if (w.level === 'arzt') out.push(['wp-stop', 'alert', `<b>Bitte ärztlich abklären:</b> ${esc(w.red.join(', '))}. Bei Atemnot, Brustschmerz oder sehr hohem Fieber sofort die Praxis oder 116 117 anrufen, im Notfall 112. <a href="#/gesundheit/muster">Mehr dazu</a>`]);
-    else if (w.level !== 'ruhig') out.push(['wp-' + WARN_CLS[w.level], 'alert', `<b>${esc(H.LEVEL[w.level])}:</b> ${esc(warnReasons(w).slice(0, 2).join(', '))}. <a href="#/gesundheit/muster">Was jetzt hilft</a>`]);
+    const x = S.env && S.env.days[d]; let air = [];
     if (x && EV && !tdEvening()) {
       const sel = EV.sel(S), P = EV.pollen(x, sel), b = EV.aqiBand(x.aq);
-      const air = [P && P.max >= 2 ? 'Pollen: ' + EV.polText(x, 2, sel) : '', b && b.i >= 3 ? 'Luft ' + b.l : ''].filter(Boolean);
-      if (air.length) out.push(['env-line', 'free', esc(air.join(', '))]);
+      air = [P && P.max >= 2 ? 'Pollen: ' + EV.polText(x, 2, sel) : '', b && b.i >= 3 ? 'Luft ' + b.l : ''].filter(Boolean);
     }
-    return out.map(([c, i, t]) => `<p class="day-alert ${c}">${ic(i)}<span>${t}</span></p>`).join('');
+    return warnLine(d) + (air.length ? alertLine('env-line', 'free', esc(air.join(', '))) : '');
   }
 
   // ---------- Outfit: the figure and one sentence; a tap shows it large (ui-figure.js) ----------
@@ -83,7 +86,7 @@
   const tdTook = (id, a, data, word) => pointed(id) ? tdAct(a, word, data) : '';
   const tdMed = (x, d) => tdRow({ id: 'med-' + x.m.id + '-' + x.t, lead: tdTick('med.take', `data-id="${x.m.id}" data-t="${x.t}" data-d="${d}"`, x.m.name + ' um ' + x.t + ' eingenommen'), name: esc(x.m.name), sub: esc([(d < E.today() ? 'gestern, ' : '') + RM.show(x.t) + ' Uhr', x.m.dose].filter(Boolean).join(', ')),
     act: tdTook('med-' + x.m.id + '-' + x.t, 'med.take', `data-id="${x.m.id}" data-t="${x.t}" data-d="${d}"`, 'Eingenommen'),
-    more: () => `${x.m.note ? `<p class="how-text">${esc(capF(x.m.note))}</p>` : ''}<div class="row wrap day-opts"><button class="btn sm quiet" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}">Heute auslassen</button><a class="btn sm quiet" href="#/gesundheit/medikamente">Medikamente</a></div>` });
+    more: () => `${x.m.note ? `<p class="how-text">${esc(capF(x.m.note))}</p>` : ''}<div class="row wrap day-opts"><button class="btn sm quiet" data-a="med.skip" data-id="${x.m.id}" data-t="${x.t}" data-d="${d}">Heute auslassen</button><a class="btn sm quiet" href="#/koerper/arzt/medikamente">Medikamente</a></div>` });
 
   // A daily reminder: „Vitamin D und Kreatin“, „Magnesium“ (2.36.1)
   const tdRem = ({ x, d }) => { const data = `data-id="${esc(x.id)}" data-d="${d}"`, word = RM.verb(x.text); return tdRow({ id: 'rem-' + x.id, lead: tdTick('rem.take', data, x.text + ' ' + word.toLowerCase()), name: esc(x.text), sub: (d < E.today() ? 'gestern, ' : '') + RM.show(x.t) + ' Uhr', act: tdTook('rem-' + x.id, 'rem.take', data, word),
@@ -114,7 +117,7 @@
     const say = none ? 'Keine Beschwerden' : P.map(part).map(capF).join('. ');
     return `<div class="ck-feel" data-row="sym"><div class="day-line">${has ? tdIcon('alert') : tdTick('day.good', `data-d="${d}"`, 'Nein, keine Beschwerden', none)}<button class="day-name" data-a="fold" data-k="sym" aria-expanded="${open}"><span class="grow">Spürst du was?${say ? `<span class="day-s">${esc(say)}</span>` : ''}</span><span class="fold-chev" aria-hidden="true">${ic('chev')}</span></button></div>
       ${open ? `<div class="day-more">${tzSeg(d, x, tz)}${noneChip(d, tz, e)}<div class="schips">${H.QUICK.concat(Object.keys(e.sym || {}).filter(k => e.sym[k] && !k.startsWith('bm:') && !H.QUICK.includes(k))).map(k => symChip(d, k, e.sym[k], tz)).join('')}</div>
-        ${others.length ? `<p class="small ink2 tz-other">Heute schon: ${esc(others.map(part).join('. '))}.</p>` : ''}<a class="link-btn small" href="#/gesundheit">Alle Beschwerden und frühere Tage</a></div>` : ''}</div>`;
+        ${others.length ? `<p class="small ink2 tz-other">Heute schon: ${esc(others.map(part).join('. '))}.</p>` : ''}<a class="link-btn small" href="#/koerper/tag">Alle Beschwerden und frühere Tage</a></div>` : ''}</div>`;
   }
 
   // ---------- Training (wish of 31.12.): three rows that always stay, on Heute and on the page Training, each with the program that is next ----------
@@ -124,9 +127,9 @@
   const trLive = () => (mobLive() && mobLive().art !== 'warm' ? mobLive() : null);
   // Warned („Schonen“, „Bitte ärztlich abklären“): no start, only „heute schonen“; stretching stays, gently, unless a doctor should look first
   const trRest = d => /schonen|arzt/.test(H.warning(S, d).level);
-  // A training of either kind: running, done today, or what is next
-  function trRow(d, home) {
-    const a = S.training.active, name = TRAIN[home ? 'home' : 'gym'], id = home ? 'home' : 'training', icon = tdIcon(home ? 'home' : 'training'), there = home ? { href: '#/training/zuhause', tap: 'data-a="plan.home"' } : { href: '#/training' };
+  // A training of either kind: running, done today, or what is next. page: on Training itself, where the home workout opens in place
+  function trRow(d, home, page) {
+    const a = S.training.active, name = TRAIN[home ? 'home' : 'gym'], id = home ? 'home' : 'training', icon = tdIcon(home ? 'home' : 'training'), there = home ? (page ? { more: () => homeBuilder(a ? '' : trDone(d, true) ? 'Noch einmal starten' : trRest(d) ? 'Trotzdem starten' : '') } : { href: '#/training//home' }) : { href: '#/training' };
     if (a && (a.plan === 'home') === home) return tdRow({ id, lead: icon, name, sub: esc(trName(a.name)) + ', läuft seit ' + minText(Math.round((Date.now() - a.start) / 60000)), href: '#/training/session', act: tdLink('#/training/session', 'Fortsetzen') });
     const s = trDone(d, home); if (s) return tdRow(Object.assign({ id, lead: trMark, name, sub: esc(trName(s.name)) + ', ' + minText(+s.minutes || 0) + ', erledigt', act: tdAct('summary.open', 'Ansehen', `data-id="${s.id}"`) }, there));
     const tired = trRest(d), easy = H.warning(S, d).level === 'achtung' ? ', lieber locker' : '';
@@ -153,10 +156,10 @@
   function tdDoctor(d) {
     const up = S.health.appts.filter(a => !a.done && a.date >= d), out = [];
     up.filter(a => a.date <= E.addDays(d, 1)).sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1).forEach(a => { const x = docById(a.doc) || { title: 'Arzt', name: '' };
-      out.push([1, tdRow({ id: 'appt-' + a.id, lead: tdIcon('doc'), name: esc(x.title) + ' ' + E.fmtRel(a.date) + (a.time ? ' um ' + esc(RM.show(a.time)) : ''), sub: esc([x.name, a.reason].filter(Boolean).join(', ')), href: '#/gesundheit/aerzte' })]); });
+      out.push([1, tdRow({ id: 'appt-' + a.id, lead: tdIcon('doc'), name: esc(x.title) + ' ' + E.fmtRel(a.date) + (a.time ? ' um ' + esc(RM.show(a.time)) : ''), sub: esc([x.name, a.reason].filter(Boolean).join(', ')), href: '#/koerper/arzt' })]); });
     fuOpen(d).slice(0, 1).forEach(f => out.push([5, tdRow({ id: 'fu-' + f.id, lead: tdTick('fu.done', `data-id="${f.id}"`, f.text + ' erledigt'), name: esc(f.text), sub: f.by < d ? 'offen seit ' + E.fmtDate(f.by) : 'bis ' + E.fmtDate(f.by) })]));
     const v = vsOpen(d).filter(x => !up.some(a => a.vs === x.v.id))[0];
-    if (v) out.push([5, tdRow({ id: 'vs-' + v.v.id, lead: tdIcon('cal'), name: esc(v.v.name), sub: 'fällig seit ' + E.fmtDate(v.du.date), act: tdLink('#/gesundheit/aerzte', 'Planen'),
+    if (v) out.push([5, tdRow({ id: 'vs-' + v.v.id, lead: tdIcon('cal'), name: esc(v.v.name), sub: 'fällig seit ' + E.fmtDate(v.du.date), act: tdLink('#/koerper/arzt', 'Planen'),
       more: () => `<div class="row wrap day-opts"><button class="btn sm quiet" data-a="vs.snooze" data-id="${v.v.id}">In vier Wochen wieder</button><button class="btn sm quiet" data-a="vs.done" data-id="${v.v.id}">Schon erledigt</button></div>` })]);
     return out;
   }
@@ -174,7 +177,7 @@
       else if (r.exported && E.diffDays(dayOf(r.exported), E.today()) >= 1) out.push([4, tdRow({ id: 'note', note: 'device', lead: tdIcon('info'), name: (devOf(r.from) && r.from !== DEVICE ? 'Daten vom ' + DEV_NAME[r.from] : 'Datenstand'), sub: 'Stand: ' + stamp(r.exported), act: `<label class="day-act">Backup einspielen<input type="file" accept=".json,application/json" data-c="backup.import" class="sr"></label>` })]);
     } else if (age >= 14 && (!m.changedAt || unsaved())) out.push([4, tdRow({ id: 'note', note: 'backup', lead: tdIcon('download'), name: m.lastBackup ? 'Letztes Backup vor ' + age + ' Tagen' : 'Noch kein Backup', act: tdAct('backup.export', 'Speichern') })]);
     if (rmCan() && isMain() && !rmDev().on && !m.dismissed.push) out.push([1, tdRow({ id: 'push', lead: tdIcon('bell'), name: 'Erinnerungen aufs Handy', sub: rm.err ? `<span class="rm-err">${esc(rm.err)}</span>` : '', act: rm.busy ? '<span class="day-meta">Einen Moment …</span>' : tdAct('rm.on', 'Einschalten'),
-      more: () => `<ul class="rm-list">${rmLines(S.remind).map(([t, y]) => `<li><span class="num">${t}</span>${esc(y)}</li>`).join('')}</ul><div class="row wrap day-opts"><a class="btn sm quiet" href="#/einstellungen">Zeiten ändern</a><button class="btn sm quiet" data-a="dismiss" data-k="push">Nicht mehr zeigen</button></div>` })]);
+      more: () => `<ul class="rm-list">${rmLines(S.remind).map(([t, y]) => `<li><span class="num">${t}</span>${esc(y)}</li>`).join('')}</ul><div class="row wrap day-opts"><a class="btn sm quiet" href="#/einstellungen/erinnerungen">Zeiten ändern</a><button class="btn sm quiet" data-a="dismiss" data-k="push">Nicht mehr zeigen</button></div>` })]);
     return out;
   }
   // What is due, each with its weight: when there is more than fits, the lightest wait behind „weitere“
@@ -199,9 +202,9 @@
   function tdDone(d) {
     const L = [];
     if (wornOn(d)) L.push(['wear.undo', `data-d="${d}"`, 'Outfit getragen', '#/outfit']);
-    medsDue(d).filter(y => y.done).forEach(y => L.push(['med.take', `data-id="${y.m.id}" data-t="${y.t}" data-d="${d}"`, y.m.name + ' ' + y.t + (y.skip ? ', ausgelassen' : ''), '#/gesundheit/medikamente']));
-    if (rmOnHere()) S.remind.list.filter(x => x.id in (S.remind.done[d] || {})).forEach(x => L.push(['rem.take', `data-id="${esc(x.id)}" data-d="${d}"`, x.text + (S.remind.done[d][x.id] ? '' : ', ausgelassen'), '#/einstellungen']));
-    S.grooming.tasks.filter(t => S.grooming.last[t.id] === d).forEach(t => L.push([((S.grooming.was || {})[t.id] || {}).d === d ? 'care.undo' : '', `data-id="${t.id}"`, t.name, '#/pflege']));
+    medsDue(d).filter(y => y.done).forEach(y => L.push(['med.take', `data-id="${y.m.id}" data-t="${y.t}" data-d="${d}"`, y.m.name + ' ' + y.t + (y.skip ? ', ausgelassen' : ''), '#/koerper/arzt/medikamente']));
+    if (rmOnHere()) S.remind.list.filter(x => x.id in (S.remind.done[d] || {})).forEach(x => L.push(['rem.take', `data-id="${esc(x.id)}" data-d="${d}"`, x.text + (S.remind.done[d][x.id] ? '' : ', ausgelassen'), '#/einstellungen/erinnerungen']));
+    S.grooming.tasks.filter(t => S.grooming.last[t.id] === d).forEach(t => L.push([((S.grooming.was || {})[t.id] || {}).d === d ? 'care.undo' : '', `data-id="${t.id}"`, t.name, '#/koerper/pflege']));
     S.training.runs.filter(r => r.date === d).forEach(r => L.push(['', '', 'Laufen, ' + minText(+r.min), '#/training/verlauf']));
     return L;
   }
@@ -213,7 +216,7 @@
 
   function viewHeute() {
     const d = E.today(), eve = tdEvening(), due = tdRows(d) + tdDoneRow(d), live = !!(S.training.active || trLive());
-    return `<div class="page day"><header class="day-head"><h1 class="page-title">${E.WD_LONG[E.weekday(d)]}</h1><p class="page-sub">${esc(E.fmtDate(d))}</p>${tdWeather(d)}${tdAlerts(d)}</header>
+    return `<div class="page day"><header class="day-head"><a class="icon-btn day-set" href="#/einstellungen" aria-label="Einstellungen" title="Einstellungen">${ic('settings')}</a><h1 class="page-title">${E.WD_LONG[E.weekday(d)]}</h1><p class="page-sub">${esc(E.fmtDate(d))}</p>${tdWeather(d)}${tdAlerts(d)}</header>
       ${live ? tdTrain(d) : ''}${eve || wornOn(d) ? '' : tdFit(d)}${tdCheck(d)}
       ${due ? `<ul class="day-list day-due">${due}</ul>` : ''}${live ? '' : tdTrain(d)}
       ${eve ? tdFit(E.addDays(d, 1)) : ''}</div>`;

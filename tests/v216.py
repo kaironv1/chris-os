@@ -246,7 +246,7 @@ async def trends(p):
     for s in ['Kopfschmerzen (mittel; morgens)', 'Kopfschmerzen (leicht; morgens, tagsüber)', 'Kopfschmerzen (mittel; nachts, morgens)',
               'Kopfschmerzen (leicht; abends)', 'Kopfschmerzen (mittel), Gereizte Augen (leicht)']:
         assert s in rep, (s, rep[:900])
-    await rp.close()
+    await rp.close(); await go(pg, '#/einstellungen/daten', 300)
     async with pg.expect_download() as dl:
         await pg.click('button[data-a="rep.csv"]')
     csv = open(await (await dl.value).path(), encoding='utf-8-sig').read()

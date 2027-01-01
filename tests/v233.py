@@ -171,7 +171,7 @@ async def randfaelle(p):
     if not await pg.locator('[data-a="free.start"]').count(): await tap(pg, '.hero-acts [data-k="pick"]')
     await tap(pg, '[data-a="free.start"]'); await pg.wait_for_timeout(150); await pg.keyboard.press('Escape'); await go(pg, '#/training/session', '.warm-box'); assert 'Für den ganzen Körper' in await pg.inner_text('.warm-box'); await fits(pg, 'ohne Plan'); await change(pg, back)
     # Zu Hause spricht die Ansage
-    await go(pg, '#/training/zuhause', '#mob-build'); await tap(pg, '[data-a="home.start"]'); await pg.wait_for_selector('.warm-box'); await said(pg); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); assert await pg.get_attribute('[data-a="mob.voice"]', 'aria-pressed') == 'true' and await said(pg); await change(pg, back)
+    await go(pg, '#/training', '[data-row="home"]'); await tap(pg, '[data-row="home"] .day-act'); await pg.wait_for_selector('.warm-box'); await said(pg); await tap(pg, '[data-a="warm.go"]'); await pg.wait_for_selector('.pl-time'); assert await pg.get_attribute('[data-a="mob.voice"]', 'aria-pressed') == 'true' and await said(pg); await change(pg, back)
     # Ein Training von vor 2.33 bekommt die neue Liste, alte Haken gelten nicht dafür
     await change(pg, "S.training.active = { id: 'alt', plan: 'A', name: 'Ganzkörper A', date: t, start: Date.now() - 60000, warm: { 0: 1, 3: 1 }, entries: S.training.plans[0].items.map(i => ({ ex: i.ex, orig: i.ex, ss: null, sets: [{ kg: 40, reps: null, done: false }] })) }")
     await go(pg, '#/training/session', '.warm-box'); a = await st(pg, '.training.active'); assert a['wu'] and a['warm'] == {}; await change(pg, back)

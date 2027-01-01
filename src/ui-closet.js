@@ -255,18 +255,15 @@
     return a === 'T' ? '<span class="tag cognac">Anprobieren</span>' : a === 'R' ? '<span class="tag rust">Aussortieren?</span>' : t.origin === 'reported_type' ? '<span class="tag">Typ</span>' : '';
   }
   function viewCloset() {
-    const sides = ksReady() ? `<div class="row wrap" style="margin-bottom:14px">${seg('Kleiderschrank', [['neu', 'Fotografiert'], ['alt', 'Bisherige Liste']], kui.side, { a: 'ks.side' })}</div>` : '';
-    if (!ksReady()) return ksIntro() + `<div style="height:22px"></div>` + viewWardrobe();
-    if (kui.side === 'alt') return sides + (S.closet.use ? '<p class="small muted ks-note">Kleidung aus dieser Liste ruht. Schuhe, Mäntel und Accessoires zählen weiter mit.</p>' : '') + viewWardrobe();
-    const V = KS.V, all = [...V.items.values()], q = kui.cq.trim().toLowerCase(), st = CL.stock(V);
+    const V = KS.V, all = [...V.items.values()], q = kui.cq.trim().toLowerCase();
     let list = all.filter(t => inGrp(t, kui.cf));
     if (q) list = list.filter(t => /^\d+$/.test(q) ? +t.id === +q : [t.id, t.type, t.brand, t.color, (t.rating || {}).comment, ...Object.values(t.details || {})].join(' ').toLowerCase().includes(q));
-    const n = k => all.filter(t => inGrp(t, k)).length;
-    return `${sides}<div class="ks-bar"><input class="search grow" type="search" data-i="ks.q" value="${esc(kui.cq)}" placeholder="Nummer, Farbe, Marke, Notiz" aria-label="Kleiderschrank durchsuchen"></div>
+    const n = k => all.filter(t => inGrp(t, k)).length, few = !q && !foldOpen('ks-all') && list.length > KS_PAGE, shown = few ? list.slice(0, KS_PAGE) : list;
+    return `<div class="ks-bar"><input class="search grow" type="search" data-i="ks.q" value="${esc(kui.cq)}" placeholder="Nummer, Farbe, Marke, Notiz" aria-label="Kleiderschrank durchsuchen"></div>
       <div class="row wrap ks-tools"><button class="btn sm quiet" data-a="ks.new">${ic('plus')}Teil</button><button class="btn sm quiet" data-a="ks.series">Fotoreihe</button><button class="btn sm quiet" data-a="ks.data">Import und Export</button></div>
       <div class="filters">${CGROUPS.map(([k, l]) => { const c = n(k); return c || k === kui.cf ? `<button class="chip" data-a="ks.cf" data-v="${k}" aria-pressed="${k === kui.cf}">${l}${k === kui.cf ? ` <span class="num">${c}</span>` : ''}</button>` : ''; }).join('')}</div>
       ${CNOTE[kui.cf] ? `<p class="small muted ks-note">${CNOTE[kui.cf]}</p>` : ''}
-      ${list.length ? `<div class="wgrid">${list.map(t => `<button class="wcard" data-a="ks.item" data-id="${t.id}"><div class="g-art ks-art">${ksPic(t)}</div><div class="wcard-name">${esc(ksName(t))}</div><div class="wcard-sub">${esc([t.brand || 'Marke offen', 'Nr. ' + t.id].join(', '))}</div><div class="wcard-tags">${decTag(t)}${CL.isBest(t) ? '<span class="tag olive">Bestnote</span>' : ''}</div></button>`).join('')}</div>` : '<div class="empty">Keine Teile in dieser Auswahl.</div>'}`;
+      ${list.length ? `<div class="wgrid">${shown.map(t => `<button class="wcard" data-a="ks.item" data-id="${t.id}"><div class="g-art ks-art">${ksPic(t)}</div><div class="wcard-name">${esc(ksName(t))}</div><div class="wcard-sub">${esc([t.brand || 'Marke offen', 'Nr. ' + t.id].join(', '))}</div><div class="wcard-tags">${decTag(t)}${CL.isBest(t) ? '<span class="tag olive">Bestnote</span>' : ''}</div></button>`).join('')}</div>${few ? listAll('ks-all', list.length, 'Teile') : ''}` : '<div class="empty">Keine Teile in dieser Auswahl.</div>'}`;
   }
   const CARE_L = { wash: 'Waschen', dry: 'Trocknen', iron: 'Bügeln', bleach: 'Bleichen', dryClean: 'Chemische Reinigung', notes: 'Hinweise' };
   const DET_L = { fabric: 'Material', shape: 'Merkmale', pattern: 'Muster', style: 'Stil', season: 'Saison', notes: 'Hinweis' };
@@ -634,7 +631,7 @@
   }
 
   // ----- actions -----
-  const lkGo = f => { kui.f = f; kui.n = KS_PAGE; closeDialog(); if (route().sub === 'looks') { render(); window.scrollTo(0, 0); } else location.hash = '#/outfit/looks'; };
+  const lkGo = f => { kui.f = f; kui.n = KS_PAGE; kui.side = 'neu'; closeDialog(); if (route().sub === 'looks') { render(); window.scrollTo(0, 0); } else location.hash = '#/outfit/looks'; };
   const inDlg = id => $('#dlg').open && !!$(`#dlg [data-a="lk.fb"][data-id="${id}"]`);
   Object.assign(A, {
     'lk.mode': el => { const m = el.dataset.v; kui.f = el.dataset.keep ? Object.assign({}, kui.f, { mode: m }) : Object.assign({}, kui.f, { mode: m, item: '', buy: '' }); kui.n = KS_PAGE; render(); },

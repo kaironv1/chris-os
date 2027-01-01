@@ -111,7 +111,7 @@ async def main():
         await pg.click('#dlg button[data-a="dlg.close"]'); await pg.wait_for_timeout(100)
         # Experimente: Reiter, Vorlagen mit Gründen zuerst
         await go(pg, '#/gesundheit/experimente')
-        assert await pg.get_attribute('.tabs a[href="#/gesundheit/experimente"]', 'aria-current') == 'page'
+        assert await pg.evaluate("location.hash") == '#/koerper/experimente' and await pg.inner_text('.page-up') == 'Körper' and await pg.inner_text('#view h1') == 'Experimente'
         cards = await pg.evaluate("[...document.querySelectorAll('.exp-tpl')].map(li => [li.querySelector('.check-name').textContent, (li.querySelector('.exp-fit') || {}).textContent || ''])")
         assert [c[0] for c in cards] == ['Um 22:30 ins Bett', 'Morgens etwas essen', 'Kein Kaffee nach 14 Uhr', 'Jeden Tag 2 Liter trinken', 'Abends 10 Minuten dehnen', 'Kein Alkohol'], cards
         assert cards[0][1] == 'Schlafmangel ist dein häufigster Auslöser, zuletzt 6,8 h statt 7,5 h Schlaf.', cards[0]
@@ -139,7 +139,7 @@ async def main():
         assert {k: e[k] for k in ('tpl', 'rule', 'at', 'free', 'when', 'measures', 'expect', 'days', 'start', 'end', 'stopped', 'log', 'verdict')} == {
             'tpl': 'kaffee', 'rule': 'Kein Kaffee nach 14 Uhr', 'at': '14:00', 'free': False, 'when': 'abend', 'measures': ['sleepQ', 'energy', 'mood'], 'expect': 'Ich schlafe tiefer',
             'days': 21, 'start': D(0), 'end': D(20), 'stopped': None, 'log': {}, 'verdict': None}, e
-        assert await pg.evaluate("location.hash") == '#/gesundheit/experimente'
+        assert await pg.evaluate("location.hash") == '#/koerper/experimente'
         assert 'Experiment gestartet' in await pg.inner_text('#toast')
         assert [await text(pg, '.exp-card .sec-title'), await text(pg, '.exp-card .sec-head .tag')] == ['Kein Kaffee nach 14 Uhr', 'Tag 1 von 21']
         assert f'Läuft vom {short(D(0))} bis {short(D(20))} Abhaken kannst du jeden Tag beim Check-in oder hier unten.' in await text(pg, '.exp-card'), await text(pg, '.exp-card')
@@ -235,7 +235,7 @@ async def main():
             await pg.reload(); await pg.wait_for_selector('.day-list')
             # Heute: abgeschlossen, Ergebnis ansehen
             assert await text(pg, '.exp-row .exp-cell') == '„Kein Kaffee nach 14 Uhr“ ist abgeschlossen. Ergebnis ansehen'
-            await pg.click('.exp-row a[href="#/gesundheit/experimente"]'); await pg.wait_for_selector('.exp-done')
+            await pg.click('.exp-row a[href="#/koerper/experimente"]'); await pg.wait_for_selector('.exp-done')
             assert [await text(pg, '.exp-done .sec-title'), await text(pg, '.exp-done .sec-head .tag')] == ['Kein Kaffee nach 14 Uhr', f'{short(t0)} bis {short(t13)}']
             body = await text(pg, '.exp-done')
             assert 'Deine Erwartung: Ich schlafe besser.' in body and 'Eingehalten an 11 von 14 Tagen, nicht eingehalten an 3.' in body, body
@@ -318,7 +318,7 @@ async def main():
         # Birke dazu: beide Arten, auch auf Heute
         await pg.click('.tr-env .pol-sel .chip[data-k="bi"]'); await pg.wait_for_timeout(200)
         assert await pg.evaluate(f"{ST}.health.profile.pollen") == ['bi', 'gr']
-        assert await text(pg, '.tr-env .pol-hint') == 'Oben auf Heute stehen nur diese Arten, in den Verläufen stehen sie vorn.'
+        assert await text(pg, '.tr-env .pol-hint') == 'Oben auf Heute stehen nur diese Arten, im Verlauf stehen sie vorn.'
         lines = await pg.evaluate("[...document.querySelectorAll('.tr-env-sum li')].map(li => li.textContent)")
         assert lines[1] == 'Deine Pollen mäßig oder stärker: Gräser an 11 Tagen, Birke an 9 Tagen.', lines
         await pg.click('.tr-env .table-view summary')
@@ -326,7 +326,7 @@ async def main():
         await go(pg, '#/heute')
         assert await pg.inner_text('.day-alert.env-line') == 'Pollen: Birke stark, Gräser mäßig'
         # Alle ab: wieder alle Arten, die Angaben zu Allergien zählen nicht mehr
-        await go(pg, '#/einstellungen')
+        await go(pg, '#/einstellungen/ich')
         set_chips = lambda: pg.evaluate("[...document.querySelectorAll('.pol-sel.in-settings .chip')].map(c => c.getAttribute('aria-pressed'))")
         assert await set_chips() == ['false', 'true', 'true', 'false', 'false']
         await pg.click('.pol-sel.in-settings .chip[data-k="bi"]'); await pg.wait_for_timeout(150)

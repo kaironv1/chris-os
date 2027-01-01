@@ -133,7 +133,7 @@
           <p class="idea-why">${esc(whyText(r.x))}</p>
           <p class="idea-look"><b>Worauf achten:</b> ${esc(r.x.look)}</p>
           <div class="idea-actions">
-            <button class="btn sm" data-a="idea.wish" data-id="${r.x.id}">${ic('plus')}Auf die Wunschliste</button>
+            <button class="btn sm quiet" data-a="idea.wish" data-id="${r.x.id}">${ic('plus')}Auf die Wunschliste</button>
             <span class="idea-links">${r.x.rule ? `<button class="link-btn small" data-a="idea.have" data-id="${r.x.id}">Habe ich schon</button>` : ''}<button class="link-btn small" data-a="idea.hide" data-id="${r.x.id}">Kein Interesse</button></span>
           </div>
         </div></article>`;

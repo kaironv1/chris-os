@@ -31,7 +31,7 @@
     if (!areaOn('exp')) return '';
     const c = expForCheckin();
     if (!c) return '';
-    const { e } = c, t = E.today(), st = XP.status(e, t), more = '<a class="link-btn small" href="#/gesundheit/experimente">';
+    const { e } = c, t = E.today(), st = XP.status(e, t), more = '<a class="link-btn small" href="#/koerper/experimente">';
     let body;
     if (c.ask) {
       const q = XP.ask(e, xDay(c.ask));
@@ -207,7 +207,7 @@
     },
     'exp.mark': el => { const e = expById(el.dataset.id); if (!e) return; const d = el.dataset.d, v = el.dataset.v; e.log = e.log || {}; if (v === '') delete e.log[d]; else e.log[d] = v === '1'; save(); closeDialog(); render(); },
     'exp.new': el => {
-      if (expActive()) { location.hash = '#/gesundheit/experimente'; toast('Es läuft schon ein Experiment. Eins nach dem anderen, damit sich die Wirkungen nicht vermischen.'); return; }
+      if (expActive()) { location.hash = '#/koerper/experimente'; toast('Es läuft schon ein Experiment. Eins nach dem anderen, damit sich die Wirkungen nicht vermischen.'); return; }
       ui.expDraft = expDraft(XP.tplById(el.dataset.k || 'eigen')); expDialog(ui.expDraft.tpl === 'eigen');
     },
     'exp.again': el => { const e = expById(el.dataset.id); if (!e || expActive()) return; ui.expDraft = expDraft(null, e); expDialog(false); },
@@ -230,7 +230,7 @@
       if (expActive()) { toast('Es läuft schon ein Experiment.'); return; }
       const e = XP.create(D, expP(), E.today(), uid('x'));
       exps().push(e); ui.expDraft = null; save(); closeDialog();
-      if (location.hash !== '#/gesundheit/experimente') location.hash = '#/gesundheit/experimente'; else render();
+      if (location.hash !== '#/koerper/experimente') location.hash = '#/koerper/experimente'; else render();
       toast(e.start === E.today() ? 'Experiment gestartet. Abhaken kannst du jeden Tag beim Check-in.' : 'Experiment startet morgen.');
     },
     'exp.stop': el => {
@@ -251,7 +251,7 @@
       const t = E.today(), from = e.start > t ? e.start : t, n = E.diffDays(from, e.end) + 1;
       if (n < 1) { toast('Das Experiment ist schon vorbei.'); return; }
       const r = XP.remind(e, expP());
-      download('experiment-' + expSlug(e.rule) + '.ics', H.ics([{ uid: 'exp-' + e.id, date: from, time: r.time, minutes: 5, title: r.title, desc: 'Regel: ' + e.rule + '. Abhaken in Chris OS beim Check-in oder unter Gesundheit, Experimente.', rrule: 'FREQ=DAILY;COUNT=' + n, alarms: ['PT0M'] }]), 'text/calendar');
+      download('experiment-' + expSlug(e.rule) + '.ics', H.ics([{ uid: 'exp-' + e.id, date: from, time: r.time, minutes: 5, title: r.title, desc: 'Regel: ' + e.rule + '. Abhaken in Chris OS beim Check-in oder unter Körper, Experimente.', rrule: 'FREQ=DAILY;COUNT=' + n, alarms: ['PT0M'] }]), 'text/calendar');
       toast('Kalender-Datei gespeichert: täglich um ' + r.time + ' Uhr, ' + pl2(n, 'Tag', 'Tage') + ' lang.');
     }
   });

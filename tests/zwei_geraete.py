@@ -85,7 +85,7 @@ class Device:
         await self.pg.wait_for_timeout(250)
 
     async def export(self, path):
-        await self.go('#/einstellungen')
+        await self.go('#/einstellungen/daten')
         async with self.pg.expect_download() as dl:
             await self.pg.click('button[data-a="backup.export"]')
         d = await dl.value
@@ -94,7 +94,7 @@ class Device:
 
     async def ask_import(self, path):
         """Backup in den Einstellungen wählen; gibt Titel und Text der Rückfrage zurück."""
-        await self.go('#/einstellungen')
+        await self.go('#/einstellungen/daten')
         await self.pg.set_input_files('#view input[data-c="backup.import"]', str(path))
         await self.pg.wait_for_selector('#dlg[open]')
         return await self.pg.inner_text('#dlg .sheet-title'), await self.pg.inner_text('#dlg .how-text')
@@ -120,8 +120,8 @@ async def main():
 
             # 1. Begrüßung je Gerät: Quelle des Backups, Installieren, kein Konto
             th, tp = await H.inner_text('#welcome'), await P.inner_text('#welcome')
-            assert 'Am PC in Chris OS: Einstellungen, Daten' in th and 'tippen' in th and 'Zum Startbildschirm hinzufügen' in th, th
-            assert 'Am Handy in Chris OS: Mehr, Daten' in tp and 'klicken' in tp and 'Symbol rechts in der Adressleiste' in tp, tp
+            assert 'Am PC in Chris OS: auf Heute das Zeichen oben rechts, dann Daten' in th and 'tippen' in th and 'Zum Startbildschirm hinzufügen' in th, th
+            assert 'Am Handy in Chris OS: auf Heute das Zeichen oben rechts, dann Daten' in tp and 'klicken' in tp and 'Symbol rechts in der Adressleiste' in tp, tp
             assert 'Ein Konto oder eine Anmeldung gibt es nicht' in th
             await P.screenshot(path=str(SHOT / 'z_pc_welcome.png'))
             print('Begrüßung je Gerät ok')
@@ -139,9 +139,8 @@ async def main():
             # 3. Handy: Eintrag, dann Backup mit Uhrzeit und Gerät im Namen
             await handy.change()
             assert await handy.S('S.meta.changedAt > S.meta.restored.at')
-            await handy.go('#/einstellungen')
-            ts = await H.inner_text('#view')
-            assert 'Hier ist dein Handy' in ts and 'Fingerabdruck-Sperre' in ts
+            await handy.go('#/einstellungen/app'); assert 'Fingerabdruck-Sperre' in await H.inner_text('#view')
+            await handy.go('#/einstellungen/daten'); assert 'Hier ist dein Handy' in await H.inner_text('#view')
             assert await H.get_attribute('[data-a="main.dev"][data-v="handy"]', 'aria-pressed') == 'true'
             n1, h1 = await handy.export(tmp / 'h1.json')
             assert NAME.match(n1) and n1.endswith('-handy.json'), n1
@@ -180,9 +179,10 @@ async def main():
             print('Hinweis eigene Änderung:', t)
 
             # 7. PC: Einstellungen mit Windows Hello und Datenstand
-            await pc.go('#/einstellungen')
+            await pc.go('#/einstellungen/app')
             ts = await P.inner_text('#view')
             assert 'Sperre mit Windows Hello' in ts and 'Windows Hello (Gesicht, Fingerabdruck oder PIN)' in ts, ts
+            await pc.go('#/einstellungen/daten'); ts = await P.inner_text('#view')
             assert 'Zuletzt eingespielt: Backup vom Handy (' in ts and 'Hier ist dein PC' in ts, ts
             await P.locator('[data-a="main.dev"]').first.scroll_into_view_if_needed()
             await P.screenshot(path=str(SHOT / 'z_pc_einstellungen.png'))
@@ -216,12 +216,12 @@ async def main():
             print('Warnung bei älterem Backup:', text)
 
             # 11. Hauptgerät umstellen: dann ist das Handy das Zweitgerät
-            await handy.go('#/einstellungen')
+            await handy.go('#/einstellungen/daten')
             await H.click('[data-a="main.dev"][data-v="pc"]'); await H.wait_for_timeout(200)
             assert await handy.S('S.settings.mainDevice') == 'pc'
             t = await handy.note()
             assert 'Änderungen fehlen am PC' in t, t
-            await handy.go('#/einstellungen')
+            await handy.go('#/einstellungen/daten')
             await H.click('[data-a="main.dev"][data-v="handy"]'); await H.wait_for_timeout(200)
             assert await handy.note() == ''
             print('Hauptgerät umstellbar')

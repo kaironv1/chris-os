@@ -223,7 +223,7 @@
     'time.set': el => { coach().time = { d: E.today(), min: +el.dataset.v || 0 }; save(); render(); },
     // Another plan for the big start (2.35), until the app is opened anew
     'plan.pick': el => { ui.planPick = el.dataset.plan; foldSet('pick', false); render(); window.scrollTo(0, 0); },
-    'plan.home': () => { foldSet('pick', false); foldSet('home', true); location.hash = '#/training/zuhause'; },
+    'plan.home': () => { foldSet('pick', false); openRow('home'); render(); toRow('home'); },
     'plan.edit': el => planDialog(el.dataset.plan),
     'plan.sets': el => { const { plan, i, v } = el.dataset, it = planBy(plan).items[+i]; GY.planSets(S, plan, +i, GY.setsOf(S, it) + +v); save(); render(); reDialog(() => planDialog(plan), `[data-a="plan.sets"][data-i="${i}"][data-v="${v}"]`); },
     'plan.move': el => { const { plan, i, v } = el.dataset; if (!GY.planMove(S, plan, +i, +v)) return; save(); render(); reDialog(() => planDialog(plan), `[data-a="plan.move"][data-i="${+i + +v}"][data-v="${v}"]`); },

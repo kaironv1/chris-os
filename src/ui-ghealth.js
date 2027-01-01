@@ -21,7 +21,7 @@
     if (!ghOn()) { toast('Trag zuerst die Client-ID aus der Google Cloud ein.'); return; }
     const st = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
     const L = ghLocal();
-    L.flow = { state: st, mode, prompt: prompt || '', route: location.hash && !/access_token|error=/.test(location.hash) ? location.hash : '#/einstellungen', at: Date.now() };
+    L.flow = { state: st, mode, prompt: prompt || '', route: location.hash && !/access_token|error=/.test(location.hash) ? location.hash : '#/einstellungen/google', at: Date.now() };
     ghLocalSet(L);
     try { sessionStorage.setItem(GH_SAME, st); } catch (e) { /* private mode */ }
     location.assign(GHX.authUrl({ clientId: ghCfg().clientId, redirect: ghRedirect(), state: st, prompt }));
@@ -33,7 +33,7 @@
     const L = ghLocal(), f = L.flow || {};
     let same = null;
     try { const v = sessionStorage.getItem(GH_SAME); same = v === r.state; sessionStorage.removeItem(GH_SAME); } catch (e) { /* private mode */ }
-    const route = f.route || '#/einstellungen';
+    const route = (f.route || '').replace(/^#\/einstellungen$/, '') || '#/einstellungen/google'; // until 2.37 its place was one of the folds on that page
     try { history.replaceState(null, '', location.pathname + location.search + route); } catch (e) { location.hash = route; }
     const out = { mode: f.mode || 'test', prompt: f.prompt || '', same };
     if (!f.state || r.state !== f.state || Date.now() - (f.at || 0) > 20 * 60000) out.error = 'state';

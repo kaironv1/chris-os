@@ -476,6 +476,45 @@
       sleep: cmp('sleepH'), mood: cmp('mood'), sleepQ: cmp('sleepQ'), energy: cmp('energy'), temp: { with: tm(on), without: tm(off) }, wd, tz, factors: factors.filter(f => f.p >= 0.3 && f.lift >= 1.3).sort((a, b) => b.lift - a.lift) };
   }
 
+  // ---------- What stands out in a range (2.38) ----------
+  // At most three sentences, the clearest first, no two about the same thing. They say what stands next to each other in his
+  // own entries, never why. SAY: a finding as the end of „An 6 von 8 Tagen …“
+  const SAY = {
+    'Wenig Schlaf (unter 6,5 h)': 'hattest du unter 6,5 h geschlafen', 'Viel Stress': 'war der Stress hoch', 'Alkohol am Vortag': 'gab es am Vortag Alkohol', 'Spät gegessen am Vortag': 'hattest du am Vortag spät gegessen',
+    '3 oder mehr Kaffee': 'waren es drei Kaffee oder mehr', 'Wenig getrunken (unter 1,5 l)': 'hattest du unter 1,5 l getrunken', 'Knoblauch oder Zwiebeln': 'gab es Knoblauch oder Zwiebeln', 'Lange nichts gegessen': 'hattest du lange nichts gegessen',
+    'Krafttraining am Vortag': 'war am Vortag Krafttraining', 'Bürotag': 'war Bürotag', 'Jemand im Umfeld krank': 'war jemand im Umfeld krank', 'Ausgekühlt oder gefroren': 'warst du ausgekühlt',
+    'Viel unter Menschen': 'warst du viel unter Menschen', 'Alkohol': 'gab es Alkohol', 'Hartes Training': 'war Krafttraining',
+    'Kalter Tag (höchstens 5 °C)': 'blieb es bei höchstens 5 °C', 'Warmer Tag (ab 25 °C)': 'wurden es 25 °C oder mehr', 'Temperatursturz (5 Grad kälter als am Vortag)': 'war es 5 Grad kälter als am Vortag',
+    'Luftdruck fällt (5 hPa zum Vortag)': 'fiel der Luftdruck um 5 hPa', 'Luftqualität mäßig oder schlechter': 'war die Luft mäßig oder schlechter'
+  };
+  const sayOf = l => SAY[l] || (/pollen /i.test(l) ? 'flogen ' + l : '');
+  function noticed(S, from, to) {
+    const T = trend(S, from, to), out = [], pct = v => Math.round(v * 100) + '\u00a0%', h = v => String(Math.round(v * 10) / 10).replace('.', ',') + '\u00a0h';
+    if (T.logged.length < 14) return [];
+    const add = (k, f, w, t) => out.push({ k, f, w, t });
+    // Infections: the nights before, otherwise what was there more often just before them
+    const sb = T.sleepBefore;
+    if (sb.n >= 2 && sb.before != null && sb.other != null && sb.before < sb.other - 0.3) add('infekt', 'schlaf', 0.55 + Math.min(0.4, (sb.other - sb.before) / 4), 'Infekte: In den Nächten davor hast du im Schnitt ' + h(sb.before) + ' geschlafen, sonst ' + h(sb.other) + '.');
+    else if (T.eps.length) { const o = onsetFactors(S, episodes(S, to)).find(x => x.lift >= 1.5 && x.p >= 0.4 && x.pk >= 4 && sayOf(x.label)); if (o) add('infekt', o.label, o.p - o.b, 'Infekte: An ' + pct(o.p) + ' der Tage kurz davor ' + sayOf(o.label) + ', sonst an ' + pct(o.b) + '.'); }
+    // The complaints he had most, each with its clearest companion
+    T.top.slice(0, 6).filter(c => c.n >= 4).forEach(c => {
+      const f = symDetail(S, c.key, from, to).factors.find(x => x.pk >= 4 && x.pn >= 3 && x.lift >= 1.8 && sayOf(x.label));
+      if (f) add('sym:' + c.key, f.label, (f.p - f.b) * Math.min(1, f.pk / 6), c.label + ': An ' + f.pn + ' von ' + f.pk + ' Tagen ' + sayOf(f.label) + ', sonst an ' + pct(f.b) + ' der Tage.');
+    });
+    const br = breathFactors(S).factors.filter(f => f.diff >= 0.4).sort((a, b) => b.diff - a.diff)[0];
+    if (br) add('atem', br.label, 0.3 + br.diff / 4, 'Atem: an Tagen mit „' + br.label + '“ im Schnitt schlechter.');
+    // More or fewer days with complaints than in the same time before, and one weekday that sticks out
+    const len = T.dates.length, P = trend(S, E.addDays(from, -len), E.addDays(from, -1)), r1 = T.symDays / T.logged.length, r0 = P.logged.length ? P.symDays / P.logged.length : 0;
+    if (P.logged.length >= 14 && Math.abs(r1 - r0) >= 0.15) add('menge', 'menge', 0.15 + Math.abs(r1 - r0), 'Beschwerden ' + (r1 < r0 ? 'seltener' : 'häufiger') + ' als in der Zeit davor: an ' + pct(r1) + ' der Tage statt an ' + pct(r0) + '.');
+    const wd = T.wd.filter(x => x.n >= 3).sort((a, b) => b.sym / b.n - a.sym / a.n)[0], rest = wd ? T.wd.filter(x => x !== wd).reduce((s, x) => [s[0] + x.sym, s[1] + x.n], [0, 0]) : null;
+    if (wd && rest[1] >= 8 && wd.sym / wd.n >= 0.6 && wd.sym / wd.n - rest[0] / rest[1] >= 0.35) add('wochentag', 'wochentag', wd.sym / wd.n - rest[0] / rest[1] - 0.1, 'Beschwerden vor allem ' + E.WD_LONG[wd.w].toLowerCase() + 's: an ' + wd.sym + ' von ' + wd.n + ' Tagen, sonst an ' + pct(rest[0] / rest[1]) + '.');
+    const goal = ((S.health.profile || {}).sleepGoal) || 7.5;
+    if (T.avg.sleepH != null && T.avg.sleepH <= goal - 0.5) add('schlaf', 'ziel', 0.2 + Math.min(0.3, (goal - T.avg.sleepH) / 5), 'Schlaf: im Schnitt ' + h(goal - T.avg.sleepH) + ' unter deinem Ziel.');
+    const L = [], had = new Set();
+    out.sort((a, b) => b.w - a.w).forEach(x => { if (L.length < 3 && !had.has(x.k) && !had.has(x.f)) { had.add(x.k); had.add(x.f); L.push(x.t); } });
+    return L;
+  }
+
   // ---------- Home workout ----------
   const HOME_SLOTS = {
     ganz: [['h_goblet', 'h_split'], ['h_row'], ['h_floor', 'pushup'], ['h_rdl', 'h_hip'], ['h_revfly', 'h_ytw'], ['deadbug', 'plank', 'h_side'], ['h_press', 'dblatraise'], ['dbcurl', 'h_tri']],
@@ -549,7 +588,7 @@
     TZ, tzById, tzAt, parts, entry, timed, tzEntry, syncDay, course, courseText, tzWords, entryText,
     episodes, OUTCOME, measureStats, onsetFactors, warning, LEVEL, breathFactors,
     HOME_SLOTS, HOME_FOCUS, homeCount, homePlan,
-    ics, vorsorgeDue, firstMondayJan, inFach, sleepDebt, bedtime, dayF, trend, symDetail, datesFrom };
+    ics, vorsorgeDue, firstMondayJan, inFach, sleepDebt, bedtime, dayF, trend, symDetail, noticed, datesFrom };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Health = api;
 })(typeof window !== 'undefined' ? window : globalThis);

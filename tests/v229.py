@@ -69,14 +69,14 @@ async def main_part(p, dark):
     await go(pg, 'outfit/schrank'); await pg.click('[data-a="ks.data"]'); assert 'Teile an der Figur: 10' in await pg.inner_text('#dlg')
     async with pg.expect_download() as dl: await pg.click('[data-a="ks.export"]')
     ex = TMP / 'export29.zip'; await (await dl.value).save_as(ex); await close(pg)
-    await go(pg, 'einstellungen')
+    await go(pg, 'einstellungen/daten')
     async with pg.expect_download() as dl: await pg.click('[data-a="backup.export"]')
     bk = TMP / 'backup29.json'; await (await dl.value).save_as(bk); await b.close()
     for how in ('export', 'backup'):
         b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True); await pg.goto(URL + '#/outfit/looks'); await pg.wait_for_selector('[data-a="ks.pick"]')
         if how == 'export': await imp(pg, str(ex))
         else:
-            await go(pg, 'einstellungen'); await pg.wait_for_timeout(600); await pg.set_input_files('[data-c="backup.import"]', str(bk)); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('text=Backup geladen')
+            await go(pg, 'einstellungen/daten'); await pg.wait_for_timeout(600); await pg.set_input_files('[data-c="backup.import"]', str(bk)); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('text=Backup geladen')
         assert await pg.evaluate(F) == want, how; assert not real_errors(errs), errs; await b.close()
 
 

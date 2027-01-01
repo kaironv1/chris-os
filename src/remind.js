@@ -108,13 +108,13 @@
         const L = due(p, s.day);
         if (L.length) {
           const late = L.length === 1 ? diff(L[0].d, s.day) : 0;
-          out.push({ tag: 'rm-care', title: 'Heute pflegen', body: names(L) + (late > 0 ? ', seit ' + (late === 1 ? 'gestern' : late + ' Tagen') + ' fällig' : ''), url: '#/pflege', ids: L.map(x => x.id), act: L.length === 1 ? 'Erledigt' : 'Alles erledigt' });
+          out.push({ tag: 'rm-care', title: 'Heute pflegen', body: names(L) + (late > 0 ? ', seit ' + (late === 1 ? 'gestern' : late + ' Tagen') + ' fällig' : ''), url: '#/koerper/pflege', ids: L.map(x => x.id), act: L.length === 1 ? 'Erledigt' : 'Alles erledigt' });
         }
       }
       // A medicine whose next dose has begun as well is named once, with the later one
       const M = open1(p, s.day, s.t).filter(m => !S.slice(i + 1).some(n => m.T.includes(n.t)));
       if (M.length) out.push({ tag: 'rm-med-' + s.t.replace(':', ''), title: full ? names(M) : M.length === 1 ? 'Medikament' : M.length + ' Medikamente', body: (full ? (M.length === 1 ? 'Medikament, ' : 'Medikamente, ') : '') + show(s.t) + ' Uhr', url: '#/heute', meds: M.map(m => dose(s.day, m, s.t)), act: M.length === 1 ? 'Eingenommen' : 'Alle eingenommen' });
-      if (p.appt && p.appt.on && p.appt.t === s.t) appts(p, s.day).forEach(a => out.push({ tag: 'rm-appt-' + a.id, title: 'Morgen' + (a.h ? ' um ' + show(a.h) + ' Uhr' : '') + ': ' + (full ? a.n : 'Arzttermin'), body: full ? a.w || '' : '', url: '#/gesundheit/aerzte' }));
+      if (p.appt && p.appt.on && p.appt.t === s.t) appts(p, s.day).forEach(a => out.push({ tag: 'rm-appt-' + a.id, title: 'Morgen' + (a.h ? ' um ' + show(a.h) + ' Uhr' : '') + ': ' + (full ? a.n : 'Arzttermin'), body: full ? a.w || '' : '', url: '#/koerper/arzt' }));
       listAt(p, s.t).filter(x => !ticked(p, s.day, x)).forEach(x => out.push({ tag: 'rm-' + x.id, title: x.text, body: '', url: '#/heute', rem: [s.day + ' ' + x.id], act: verb(x.text) }));
     });
     return out;

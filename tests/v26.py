@@ -35,8 +35,10 @@ async def main():
         await pg.goto(URL); await pg.wait_for_selector('.day-list')
         assert await pg.locator('[data-fold]').count() == 0, 'Heute kommt ohne Kacheln aus'
         seen = 0
-        for h in ('gesundheit', 'gesundheit/verlauf', 'gesundheit/muster', 'gesundheit/aerzte', 'gesundheit/medikamente', 'gesundheit/bericht', 'pflege', 'outfit', 'training/zuhause', 'training/ernaehrung', 'training/trainer', 'training/fortschritt', 'einstellungen'):
-            await go(pg, '#/' + h); st = await folds(pg); seen += len(st)
+        for h in ('gesundheit', 'gesundheit/verlauf', 'gesundheit/muster', 'gesundheit/aerzte', 'gesundheit/medikamente', 'gesundheit/bericht', 'pflege', 'outfit', 'training/zuhause', 'training/ernaehrung', 'training/trainer', 'training/fortschritt', 'einstellungen/ich'):
+            await pg.evaluate("sessionStorage.removeItem('chrisos.open')"); await pg.reload(); await pg.wait_for_selector('.shell'); await go(pg, '#/' + h); st = await folds(pg); seen += len(st)
+            # Seit 2.38 sind drei dieser Seiten Zeilen einer größeren: Ihre alte Adresse klappt die Zeile auf
+            auf = {'gesundheit/medikamente': 'medikamente', 'gesundheit/bericht': 'bericht', 'training/fortschritt': 'fortschritt'}.get(h); assert [r['k'] for r in st if r['open']] == ([auf] if auf else []), (h, st); st = [r for r in st if r['k'] != auf]
             assert all(not r['open'] and not r['shown'] and not r['len'] for r in st), (h, st)
             assert await pg.evaluate('document.documentElement.scrollWidth') <= 390, h + ' ragt seitlich heraus'
         assert seen >= 40, seen

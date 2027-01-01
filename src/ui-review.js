@@ -106,7 +106,7 @@
       return `<p class="small muted">KW ${E.isoWeek(ws)}, ${esc(E.fmtShort(ws) + ' bis ' + E.fmtShort(A.we))}, verglichen mit der Woche davor</p>
         ${rvList(reviewLines(A, weekData(E.addDays(ws, -7))))}
         ${hint ? `<p class="small ink2 rv-hint">${ic('info')}<span>${esc(hint)}</span></p>` : ''}
-        <div class="row wrap day-opts"><a class="btn sm quiet" href="#/gesundheit/verlauf">Verläufe ansehen</a>${A.exp ? '<a class="btn sm quiet rv-exp" href="#/gesundheit/experimente">Experiment ansehen</a>' : ''}<button class="btn sm quiet" data-a="dismiss" data-k="review:${ws}">Ausblenden</button></div>`;
+        <div class="row wrap day-opts"><a class="btn sm quiet" href="#/koerper/verlauf">Verlauf ansehen</a>${A.exp ? '<a class="btn sm quiet rv-exp" href="#/koerper/experimente">Experiment ansehen</a>' : ''}<button class="btn sm quiet" data-a="dismiss" data-k="review:${ws}">Ausblenden</button></div>`;
     });
   }
   // ---------- Monatsrückblick (2.18, K62) ----------
@@ -127,6 +127,6 @@
     const name = E.MON[pm - 1];
     return rvRow('review-m', 'Rückblick auf den ' + name, () => `<p class="small muted">1. bis ${+me.slice(8)}. ${esc(name)}${hasWeek(B0) ? ', verglichen mit dem ' + esc(E.MON[pb.pm - 1]) : ''}</p>
         ${rvList(reviewLines(A, B, true))}
-        <div class="row wrap day-opts"><a class="btn sm quiet" href="#/gesundheit/verlauf">Verläufe ansehen</a><a class="btn sm quiet" href="#/training/trainer">Zum Trainer</a><button class="btn sm quiet" data-a="dismiss" data-k="${key}">Ausblenden</button></div>`);
+        <div class="row wrap day-opts"><a class="btn sm quiet" href="#/koerper/verlauf">Verlauf ansehen</a><a class="btn sm quiet" href="#/training/trainer">Zum Trainer</a><button class="btn sm quiet" data-a="dismiss" data-k="${key}">Ausblenden</button></div>`);
   }
   // ---------- end Wochenrückblick ----------

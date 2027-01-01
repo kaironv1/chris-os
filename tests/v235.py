@@ -58,7 +58,7 @@ async def morgens(p, dark):
     L = [k for k in await rows(pg) if k not in ('training', 'home', 'stretch')]; assert len([k for k in L if k not in ('done', 'mehr')]) <= 5, L
     assert 'med-m-a-07:00' in L and 'care-bart' in L and 'med-m-a-19:00' not in L, L
     assert await pg.locator('#view p:not(.page-sub):not(.day-alert):not([class^="wx"])').count() == 0, 'keine Absätze'
-    assert (await pg.inner_text('.tabbar')).split() == ['Heute', 'Training', 'Gesundheit', 'Pflege', 'Outfit', 'Mehr'] and await pg.locator('[data-badge], .badge').count() == 0, 'keine Zahlen im Menü'
+    assert (await pg.inner_text('.tabbar')).split() == ['Heute', 'Training', 'Körper', 'Outfit'] and await pg.locator('[data-badge], .badge').count() == 0, 'keine Zahlen im Menü'
     # Medikament: Uhrzeit und Menge stehen dabei, ein Tipp hakt ab, in „Ansehen“ geht es zurück
     assert '7:00 Uhr, 2 Stück' in await pg.inner_text('[data-row^="med-"]'); await tap(pg, '[data-row^="med-"] .day-tick'); assert (await st(pg, '.health.intake'))[iso(0)]['m-a']['07:00'] and 'med-m-a-07:00' not in await rows(pg)
     assert '1 erledigt' in await pg.inner_text('[data-row="done"]'); await tap(pg, '[data-row="done"] .day-act'); assert 'Testmittel 07:00' in await pg.inner_text('.day-done'); await fits(pg, 'Erledigtes'); await tap(pg, '.day-done .day-tick'); assert 'med-m-a-07:00' in await rows(pg)
@@ -79,28 +79,27 @@ async def abends(p, dark):
 async def bereiche(p):
     """K90: Experimente, Inspiration und Einkaufslisten sind aus, bis man sie einschaltet; was eingetragen war, ist noch da."""
     prep = VIEL + "; delete S.settings.areas; S.health.exps = [window.Exp.create({ tpl: 'kaffee', days: 14, start: 'heute' }, S.health.profile, E.addDays(t, -3), 'x1')]; S.health.exps[0].log[E.addDays(t, -2)] = true; S.trips = [{ id: 't1', name: 'Städtetrip', loc: null, kind: 'privat', from: E.addDays(t, 1), to: E.addDays(t, 4), occ: {}, wx: null, packed: {}, extra: [], created: Date.now() }]"
-    b, pg, errs = await fresh(p, at(9), prep=prep); tabs = lambda: pg.eval_on_selector_all('nav.tabs a', 'L => L.map(e => e.textContent)')
+    b, pg, errs = await fresh(p, at(9), prep=prep); zeilen = lambda: pg.eval_on_selector_all('.rows .fold-title', 'L => L.map(e => e.textContent)')
     assert 'trip' in await rows(pg)
-    for h, weg in (('#/gesundheit', 'Experimente'), ('#/outfit', 'Inspiration'), ('#/outfit', 'Einkauf')):
-        await go(pg, h); T = await tabs(); assert weg not in T and len(T) >= 4, (h, T)
-    await go(pg, '#/pflege'); assert await tabs() == [], 'ein Reiter allein braucht keine Leiste'
+    for h, weg, da in (('#/koerper', 'Experimente', ['Essen', 'Pflege', 'Arzt']), ('#/outfit/schrank', 'Inspiration', ['Analyse']), ('#/outfit/schrank', 'Einkauf', ['Analyse']), ('#/koerper/pflege', 'Einkaufsliste', ['Tägliche Routine'])):
+        await go(pg, h); Z = await zeilen(); assert weg not in Z and all(x in Z for x in da), (h, Z)
     for h in ('#/gesundheit/experimente', '#/outfit/inspiration', '#/outfit/einkauf', '#/pflege/einkauf'):
         await go(pg, h); assert await pg.locator('.exp-card, .exp-start, .idea, .shop-list, [data-prod]').count() == 0, h; await fits(pg, h)
     await go(pg, '#/gesundheit'); assert await pg.locator('.exp-row').count() == 0, 'keine Frage zum Experiment'
-    await go(pg, '#/einstellungen'); assert await pg.inner_text('[data-fold="set-areas"] .fold-state') == '3 ausgeschaltet'; await tap(pg, 'button.fold-head[data-k="set-areas"]'); await fits(pg, 'Bereiche'); await pg.screenshot(path=str(SHOTS / 'bereiche.png'))
+    stand = lambda: pg.inner_text('a.go-row[href="#/einstellungen/bereiche"] .fold-state'); await go(pg, '#/einstellungen'); assert await stand() == '3 ausgeschaltet'; await tap(pg, 'a.go-row[href="#/einstellungen/bereiche"]', 200); await fits(pg, 'Bereiche'); await pg.screenshot(path=str(SHOTS / 'bereiche.png'))
     sw = lambda k: pg.locator(f'[data-a="area"][data-k="{k}"]')
     assert {k: await sw(k).get_attribute('aria-checked') for k in ('exp', 'inspiration', 'einkauf', 'reisen', 'rueckblick', 'erholung', 'ki', 'puls', 'google', 'analyse')} == {'exp': 'false', 'inspiration': 'false', 'einkauf': 'false', 'reisen': 'true', 'rueckblick': 'true', 'erholung': 'true', 'ki': 'true', 'puls': 'true', 'google': 'true', 'analyse': 'true'}
     for k in ('exp', 'inspiration', 'einkauf'): await sw(k).click(); await pg.wait_for_timeout(60)
-    assert await pg.inner_text('[data-fold="set-areas"] .fold-state') == 'alle an'
-    await go(pg, '#/gesundheit/experimente', '.exp-card'); assert 'Experimente' in await tabs() and (await st(pg, '.health.exps[0].log')) == {iso(-2): True}, 'nichts verloren'
-    await go(pg, '#/outfit'); T = await tabs(); assert 'Inspiration' in T and 'Einkauf' in T, T; await go(pg, '#/pflege'); assert await tabs() == ['Erinnerungen', 'Einkaufsliste']
+    await tap(pg, '.page-up', 200); assert await stand() == 'alle an'
+    await go(pg, '#/koerper'); assert 'Experimente' in await zeilen(); await go(pg, '#/gesundheit/experimente', '.exp-card'); assert (await st(pg, '.health.exps[0].log')) == {iso(-2): True}, 'nichts verloren'
+    await go(pg, '#/outfit/schrank'); Z = await zeilen(); assert 'Inspiration' in Z and 'Einkauf' in Z, Z; await go(pg, '#/pflege/einkauf', '[data-fold="einkauf"].open')
     # Auch alles andere lässt sich ausschalten: Reisen verschwinden von Heute und aus dem Outfit
-    await go(pg, '#/einstellungen'); await sw('reisen').click(); await pg.wait_for_timeout(60); await go(pg, '#/heute'); assert 'trip' not in await rows(pg); await go(pg, '#/outfit'); assert 'Reisen' not in await tabs() and len(await st(pg, '.trips')) == 1
+    await go(pg, '#/einstellungen/bereiche'); await sw('reisen').click(); await pg.wait_for_timeout(60); await go(pg, '#/heute'); assert 'trip' not in await rows(pg); await go(pg, '#/outfit'); assert await zeilen() == ['Schrank'] and len(await st(pg, '.trips')) == 1
     assert not errs, errs; await b.close()
 
 
-# Wörter und Tippflächen auf dem ersten Bildschirm (390 x 844), wie tests/dichte.py zählt; mit etwas Luft über dem Stand von 2.35, Heute und Training nach dem von 2.36
-BUDGET = {'heute': (80, 37), 'training': (72, 28), 'training/trainer': (75, 26), 'training/zuhause': (65, 32), 'training/ernaehrung': (50, 31), 'gesundheit': (50, 43), 'pflege': (90, 28), 'outfit': (45, 20), 'einstellungen': (65, 20)}
+# Wörter und Tippflächen auf dem ersten Bildschirm (390 x 844), wie tests/dichte.py zählt; mit etwas Luft über dem Stand von 2.38. Was die Hauptseiten dürfen, prüft v238
+BUDGET = {'heute': (80, 37), 'training': (72, 16), 'training/trainer': (75, 20), 'training/zuhause': (65, 25), 'koerper': (60, 14), 'koerper/essen': (50, 26), 'koerper/pflege': (90, 22), 'koerper/arzt': (70, 20), 'outfit': (45, 16), 'einstellungen': (80, 14)}
 
 
 async def seiten(p, dark):
@@ -114,7 +113,7 @@ async def seiten(p, dark):
     await pg.evaluate(UNFOLD); await pg.reload(); await pg.wait_for_selector('#view .page')
     for h in PAGES: await go(pg, '#/' + h, wait=200); await fits(pg, h + ', offen', w)
     # Fortschritt: eine andere Übung wählen (Auswahlfeld statt Knöpfen)
-    await change(pg, "S.training.sessions = [1, 2].map(k => ({ id: 's' + k, date: E.addDays(t, -k * 3), plan: 'A', name: 'A', entries: ['legpress', 'chestpress'].map(ex => ({ ex, sets: [{ kg: 20 + k, reps: 10, done: true }] })) }))"); await go(pg, '#/training/fortschritt', '[data-c="prog"]')
+    await change(pg, "S.training.sessions = [1, 2].map(k => ({ id: 's' + k, date: E.addDays(t, -k * 3), plan: 'A', name: 'A', entries: ['legpress', 'chestpress'].map(ex => ({ ex, sets: [{ kg: 20 + k, reps: 10, done: true }] })) }))"); await go(pg, '#/training/verlauf', '[data-c="prog"]')
     for ex in ('chestpress', 'legpress'):
         await pg.select_option('[data-c="prog"]', ex); await pg.wait_for_timeout(80); assert await pg.input_value('[data-c="prog"]') == ex and (await pg.evaluate(f"{D}.state.training.exercises['{ex}'].name")) in await pg.get_attribute('.chart[data-id="ex"]', 'aria-label')
     assert not errs, errs; await b.close()
@@ -123,7 +122,7 @@ async def seiten(p, dark):
 async def pc(p):
     for dark in (False, True):
         b, pg, errs = await fresh(p, at(8), dark, w=1280, h=860, mobile=False)
-        for h in ('heute', 'training', 'gesundheit', 'pflege', 'outfit', 'outfit/schrank', 'einstellungen'):
+        for h in ('heute', 'training', 'koerper', 'koerper/verlauf', 'koerper/arzt', 'outfit', 'outfit/schrank', 'einstellungen'):
             await go(pg, '#/' + h); await fits(pg, h + ' am PC', 1280); w = await pg.evaluate("document.querySelector('#view .page').getBoundingClientRect().width"); assert w <= 721 or h == 'outfit/schrank', (h, w)
         assert await pg.locator('.rail .badge').count() == 0; await go(pg, '#/heute'); await pg.screenshot(path=str(SHOTS / f'pc{"-dunkel" if dark else ""}.png')); assert not errs, errs; await b.close()
 
@@ -136,14 +135,14 @@ async def nachrichten(p):
     prep = P.NOW + """S.grooming.tasks.forEach(x => { S.grooming.last[x.id] = t; }); S.health.intake = {}; S.health.meds = [{ id: 'm-a', name: 'Testmittel', dose: '2 Stück', times: [hm], start: t, end: null, stopped: null, note: '' }, { id: 'm-b', name: 'Zweitmittel', dose: '1 Stück', times: [hm], start: t, end: null, stopped: null, note: '' }];
       S.health.appts.push({ id: 'a-neu', doc: S.health.doctors[0].id, date: E.addDays(t, 1), time: '09:30', reason: 'Geheimer Grund' });"""
     ph = await P.Phone(b).open(prep=prep); pg = ph.pg; hm = (await st(pg, '.health.meds[0].times'))[0]; doc = await st(pg, '.health.doctors[0].title'); zeig = str(int(hm[:2])) + hm[2:]
-    await P.go(ph, '#/einstellungen', '#rm-panel'); assert [await pg.get_attribute(f'[data-a="rm.flag"][data-k="{k}"]', 'aria-checked') for k in ('meds', 'appt', 'names')] == ['true'] * 3 and 'am Vorabend um 21:00' in await pg.inner_text('#rm-panel'); await ph.fits('Schalter')
+    await P.go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); assert [await pg.get_attribute(f'[data-a="rm.flag"][data-k="{k}"]', 'aria-checked') for k in ('meds', 'appt', 'names')] == ['true'] * 3 and 'am Vorabend um 21:00' in await pg.inner_text('#rm-panel'); await ph.fits('Schalter')
     await pg.locator('#rm-panel').screenshot(path=str(SHOTS / 'erinnerungen.png')); await ph.on()
     c = P.CALLS[0]; assert hm in c['times'] and '21:00' in c['times'], c; assert not any(w in json.dumps(P.CALLS) for w in ('mittel', 'Stück', doc, 'Geheim', 'm-a', 'a-neu')), 'der Server erfährt nur Uhrzeiten'
     L = {x[0]: x[1:] for x in await ph.push(1)}; m = L['rm-med-' + hm.replace(':', '')]; assert m == ['Testmittel und Zweitmittel', f'Medikamente, {zeig} Uhr', ['Alle eingenommen']], L
     assert not any('Stück' in json.dumps(v, ensure_ascii=False) or 'Geheim' in json.dumps(v) for v in L.values()), 'nie eine Menge, nie der Grund'
     # „Alle eingenommen“ trägt die Einnahmen ein, ohne die Seite zu wechseln
     await ph.click('rm-med-' + hm.replace(':', ''), 'done'); await P.until(lambda: pg.evaluate(f"(() => {{ const I = {D}.state.health.intake[{D}.E.today()] || {{}}; return !!((I['m-a'] || {{}})['{hm}'] && (I['m-b'] || {{}})['{hm}']); }})()"), 'eingetragen')
-    assert 'Testmittel und Zweitmittel eingenommen' in await pg.inner_text('#toast') and await pg.evaluate('location.hash') == '#/einstellungen'
+    assert 'Testmittel und Zweitmittel eingenommen' in await pg.inner_text('#toast') and await pg.evaluate('location.hash') == '#/einstellungen/erinnerungen'
     # Der Termin am Vorabend, aus demselben Plan
     say = lambda: pg.evaluate("async () => { const p = await window.Remind.kv('plan'), d = new Date(); d.setHours(21, 1, 0, 0); return window.Remind.compose(p, d, '').filter(n => /^rm-appt/.test(n.tag)).map(n => [n.title, n.body]); }")
     assert (await say())[0][0] == f'Morgen um 9:30 Uhr: {doc}', await say()
@@ -158,7 +157,7 @@ async def nachrichten(p):
     async def weg(): return not [x for x in await ph.shown() if x[0].startswith('rm-med')]
     await P.until(weg, 'Nachricht geschlossen')
     # Medikamente aus: die Uhrzeit wird abgemeldet, die Zeile auf Heute bleibt
-    P.CALLS.clear(); await P.go(ph, '#/einstellungen', '#rm-panel'); await tap(pg, '[data-a="rm.flag"][data-k="meds"]')
+    P.CALLS.clear(); await P.go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); await tap(pg, '[data-a="rm.flag"][data-k="meds"]')
     async def ab(): return P.CALLS and P.CALLS[-1]['a'] == 'set' and P.CALLS[-1]
     c = await P.until(ab, 'abgemeldet'); assert c['times'] == ['06:00', '21:00'] if hm not in ('06:00', '21:00') else True, c
     await ph.done(); await b.close(); srv.shutdown()

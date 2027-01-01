@@ -6,12 +6,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from run import async_playwright, fixture, env_routes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PAGES = ['heute', 'training', 'training/trainer', 'training/zuhause', 'training/ernaehrung', 'training/verlauf', 'training/fortschritt', 'gesundheit', 'gesundheit/verlauf',
-         'gesundheit/muster', 'gesundheit/experimente', 'gesundheit/aerzte', 'gesundheit/medikamente', 'gesundheit/bericht', 'pflege', 'pflege/einkauf', 'outfit', 'outfit/looks',
-         'outfit/schrank', 'outfit/einkauf', 'outfit/listen', 'outfit/reisen', 'outfit/inspiration', 'outfit/analyse', 'einstellungen']
+PAGES = ['heute', 'training', 'training/zuhause', 'training/verlauf', 'training/trainer', 'koerper', 'koerper/verlauf', 'koerper/tag', 'koerper/essen', 'koerper/pflege', 'koerper/arzt', 'koerper/experimente',
+         'outfit', 'outfit/schrank', 'outfit/looks', 'outfit/reisen', 'outfit/analyse', 'outfit/inspiration', 'outfit/einkauf',
+         'einstellungen', 'einstellungen/erinnerungen', 'einstellungen/bereiche', 'einstellungen/ich', 'einstellungen/google', 'einstellungen/daten', 'einstellungen/app']
 COUNT = """() => {
   const W = 390, H = 844, paper = getComputedStyle(document.body).backgroundColor;
-  const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && r.top < H - 2 && r.bottom > 2 && r.left < W - 2 && r.right > 2 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > .05; };
+  const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return e.checkVisibility() && r.width > 0 && r.height > 0 && r.top < H - 2 && r.bottom > 2 && r.left < W - 2 && r.right > 2 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > .05; };
   let words = 0; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const n = walk.currentNode, p = n.parentElement; if (!p || /SCRIPT|STYLE|TITLE/.test(p.tagName) || p.closest('svg') || !n.data.trim() || !vis(p)) continue;

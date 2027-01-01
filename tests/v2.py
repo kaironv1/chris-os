@@ -151,7 +151,9 @@ async def main():
         # ---------- Bericht ----------
         await go(pg, '#/gesundheit/bericht', 600)
         await pg.click('button[data-a="rep.range"][data-v="alle"]'); await pg.wait_for_timeout(300)
-        await pg.fill('input[data-c="rec.set"][data-k="allergies"]', 'Hausstaub'); await pg.press('input[data-c="rec.set"][data-k="allergies"]', 'Tab'); await pg.wait_for_timeout(200)
+        # Allergien und Vorerkrankungen stehen seit 2.38 nur noch an einer Stelle, unter Einstellungen, Über mich
+        await go(pg, '#/einstellungen/ich', 300); await pg.fill('input[data-c="rec.set"][data-k="allergies"]', 'Hausstaub'); await pg.press('input[data-c="rec.set"][data-k="allergies"]', 'Tab'); await pg.wait_for_timeout(200)
+        await go(pg, '#/gesundheit/bericht', 400)
         await pg.screenshot(path='tests/v2_bericht.png', full_page=True)
         async with ctx.expect_page() as pp:
             await pg.click('button[data-a="rep.open"]')
@@ -168,10 +170,10 @@ async def main():
         rp = await pp.value; await rp.wait_for_load_state()
         z = await rp.inner_text('body'); await rp.close()
         out.append(('zahn report has Mundgeruch / no Gliederschmerzen', 'Mundgeruch' in z, 'Gliederschmerzen' not in z, 'Zahnfleischtasche' in z))
-        fn, csv = await dl_text(pg, 'button[data-a="rep.csv"]')
+        await go(pg, '#/einstellungen/daten', 300); fn, csv = await dl_text(pg, 'button[data-a="rep.csv"]')
         out.append(('csv', fn, csv.splitlines()[0][:80], len(csv.splitlines())))
         # ---------- Training: home workout ----------
-        await go(pg, '#/training/zuhause', 400)
+        await go(pg, '#/training', 400)
         await pg.click('button[data-a="home.min"][data-v="45"]'); await pg.wait_for_timeout(150)
         await pg.click('button[data-a="home.focus"][data-v="ober"]'); await pg.wait_for_timeout(150)
         await pg.select_option('select[data-c="home.pick"][data-slot="1"]', 'pushup'); await pg.wait_for_timeout(150)
@@ -225,6 +227,7 @@ async def main():
         # ---------- Backup roundtrip with health data + photo ----------
         await go(pg, '#/einstellungen', 400)
         out.append(('version text', (await pg.inner_text('#view'))[-260:].replace('\n', ' ')))
+        await go(pg, '#/einstellungen/daten', 400)
         async with pg.expect_download() as d:
             await pg.click('button[data-a="backup.export"]')
         bpath = await (await d.value).path()
@@ -233,7 +236,7 @@ async def main():
         await pg.click('button[data-a="reset"]'); await pg.wait_for_timeout(200)
         await pg.click('button[data-a="confirm.ok"]'); await pg.wait_for_timeout(600)
         out.append(('after reset', await st(pg, 'JSON.stringify([Object.keys(S.health.days).length, S.health.obs.length])')))
-        await go(pg, '#/einstellungen', 400)
+        await go(pg, '#/einstellungen/daten', 400)
         await pg.set_input_files('input[data-c="backup.import"]', bpath); await pg.wait_for_timeout(300)
         await pg.click('button[data-a="confirm.ok"]'); await pg.wait_for_timeout(900)
         out.append(('after restore', await st(pg, 'JSON.stringify([Object.keys(S.health.days).length, S.health.obs.length, S.health.meds.length])')))

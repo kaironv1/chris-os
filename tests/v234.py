@@ -129,10 +129,11 @@ async def karte(b, dark):
     n = await ph.shown(); assert n[0][:2] == ['rm-test', 'Erinnerungen kommen an'] and n[0][2].startswith('Die nächste kommt '), n
     plan = await ph.kv('plan'); assert [x['text'] for x in plan['list']] == ['Vitamin D und Kreatin', 'Magnesium'] and plan['care']['tasks'] and set(plan['care']['tasks'][0]) == {'id', 'n', 'd', 'e', 'w'}, plan
     assert await pg.evaluate(f"{D}.state.remind.key") == c['key'], 'der Schlüssel wandert mit dem Backup, damit ein zweites Gerät dazu darf'
-    await go(ph, '#/einstellungen', '#rm-panel'); t = await pg.inner_text('#rm-panel'); assert t.startswith('Die nächste kommt') and 'Test senden' in t and await pg.inner_text('[data-fold="set-remind"] .fold-state') == 'an', t
+    await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); t = await pg.inner_text('#rm-panel'); assert t.startswith('Die nächste kommt') and 'Test senden' in t, t
+    await go(ph, '#/einstellungen', 'a.go-row[href="#/einstellungen/erinnerungen"]'); assert await pg.inner_text('a.go-row[href="#/einstellungen/erinnerungen"] .fold-state') == 'an'; await go(ph, '#/einstellungen/erinnerungen', '#rm-panel')
     await ph.fits('Einstellungen'); await pg.locator('#rm-panel').screenshot(path=str(SHOTS / ('panel' + tag + '.png')))
     await pg.click('#rm-panel [data-a="rm.edit"]'); await ph.fits('Dialog'); assert await pg.evaluate("new Set([...document.querySelectorAll('#dlg .sheet-foot .btn')].map(e => e.offsetTop)).size") == 1, 'Knöpfe in einer Zeile'; await ph.shot('dialog' + tag); await pg.keyboard.press('Escape')
-    about = await pg.inner_text('[data-a="about.tap"]'); assert 'Version 2.' in about and 'Zuletzt neu: ' in about and 'Davor' not in about and len(about) < 420, 'nur noch die letzte Neuerung'
+    await go(ph, '#/einstellungen', '[data-a="about.tap"]'); about = await pg.inner_text('[data-a="about.tap"]'); assert 'Version 2.' in about and 'Zuletzt neu: ' in about and 'Davor' not in about and len(about) < 420, 'nur noch die letzte Neuerung'
     assert await ph.push(0, neu=False) == [], 'was heute schon war, klingelt nach dem Einschalten nicht nach'
     # Neuer Start: nichts Neues für den Server, solange alles stimmt
     CALLS.clear(); await pg.reload(); await pg.wait_for_selector('.shell'); await pg.wait_for_timeout(900); assert not CALLS, CALLS
@@ -149,7 +150,7 @@ NOW = "const p = n => String(n).padStart(2, '0'), d = new Date(), hm = p(d.getHo
 async def zustellen(b):
     """Text und Abhaken, mit offener und mit geschlossener App."""
     ph = await Phone(b).open(prep="S.grooming.tasks.forEach(x => { S.grooming.last[x.id] = t; }); S.grooming.last.bart = E.addDays(t, -3); S.grooming.last.naegel = E.addDays(t, -9)"); pg = ph.pg
-    await go(ph, '#/einstellungen', '#rm-panel'); await ph.on()
+    await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); await ph.on()
     await ph.state(NOW + "S.remind.list[0].t = hm; S.remind.care.t = hm; S.remind.list[1].t = hm === '00:00' ? '00:01' : '00:00'")
     await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await go(ph, '#/pflege', '[data-a="care.done"]'); await pg.click('[data-a="care.done"][data-id="peeling"]')
     async def ready(): p = await ph.kv('plan'); return p['care']['t'] != '06:00' and p
@@ -158,12 +159,12 @@ async def zustellen(b):
     assert next(x for x in L if x[0] == 'rm-morgens')[1:] == ['Vitamin D und Kreatin', '', ['Eingenommen']], L
     assert await ph.push(0, neu=False) == [], 'jede Zeit klingelt einmal, auch wenn die Nachricht doppelt kommt oder die Erinnerung eben verschoben wurde'
     # Tipp auf die Nachricht öffnet Pflege; „Erledigt“ hakt ab, ohne die Seite zu wechseln
-    await ph.push(2); await go(ph, '#/heute', '.day-list'); await ph.click('rm-care'); await until(lambda: pg.evaluate("location.hash === '#/pflege'"), 'Pflege geöffnet')
+    await ph.push(2); await go(ph, '#/heute', '.day-list'); await ph.click('rm-care'); await until(lambda: pg.evaluate("location.hash === '#/koerper/pflege'"), 'Pflege geöffnet')
     await ph.push(2); await go(ph, '#/heute', '.day-list'); await ph.click('rm-care', 'done')
     await until(lambda: pg.evaluate(f"(() => {{ const S = {D}.state, t = {D}.E.today(); return S.grooming.last.bart === t && S.grooming.last.naegel === t; }})()"), 'abgehakt')
     assert '2 Pflege-Punkte erledigt' in await pg.inner_text('#toast') and await pg.evaluate('location.hash') == '#/heute' and await ph.kv('inbox') is None
     assert [x[0] for x in await ph.push(1)] == ['rm-morgens'], 'nichts mehr fällig'
-    assert 'Zuletzt angekommen: heute' in (await go(ph, '#/einstellungen', '#rm-panel') or await pg.inner_text('#rm-panel'))
+    assert 'Zuletzt angekommen: heute' in (await go(ph, '#/einstellungen/erinnerungen', '#rm-panel') or await pg.inner_text('#rm-panel'))
     # Zeit umstellen: Plan und Server ziehen nach, die Pflege folgt. Danach App zu: abhaken wartet bis zum nächsten Öffnen
     await ph.state("S.grooming.last.bart = E.addDays(t, -4)"); CALLS.clear(); await pg.click('#rm-panel [data-a="rm.new"]'); await pg.fill('#rm-form [name="text"]', 'Tee'); await pg.fill('#rm-form [name="t"]', '09:45'); await pg.click('[data-a="rm.save"]')
     async def told(): return CALLS and CALLS[-1]
@@ -175,7 +176,7 @@ async def zustellen(b):
     await ph.click('rm-care', 'done'); await until(lambda: sw.evaluate("Remind.kv('inbox').then(L => !!L && L.length === 1)"), 'gemerkt')
     ph.pg = pg = await ph.page(); await pg.goto(ORG + '/'); await pg.wait_for_selector('.shell'); await until(lambda: pg.evaluate(f"{D}.state.grooming.last.bart === {D}.E.today()"), 'beim Öffnen übernommen'); assert 'Bart auf 3-Tage-Länge trimmen erledigt' in await pg.inner_text('#toast')
     # Nur noch die Pflege und nichts fällig: eine stille Nachricht, denn ganz ohne Anzeige meldet Chrome „im Hintergrund aktualisiert“
-    await go(ph, '#/einstellungen', '#rm-panel')
+    await go(ph, '#/einstellungen/erinnerungen', '#rm-panel')
     while await pg.locator('#rm-panel [data-a="rm.edit"]').count():
         await pg.locator('#rm-panel [data-a="rm.edit"]').first.click(); await pg.click('[data-a="rm.del"]')
     await ph.state("S.grooming.tasks.forEach(x => { S.grooming.last[x.id] = t; })"); await pg.click('[data-a="rm.careOpen"]'); await pg.locator('#dlg [data-a="rm.care"]').first.click()
@@ -191,7 +192,7 @@ async def abhaken(b, dark):
     ph = await Phone(b).open(dark=dark, prep="S.grooming.tasks.forEach(x => { S.grooming.last[x.id] = t; }); S.health.meds = []; S.health.intake = {}"); pg = ph.pg; tag = '-dunkel' if dark else ''; Z = '[data-row="rem-morgens"]'
     heute = lambda: pg.evaluate(f"{D}.state.remind.done[{D}.E.today()] || {{}}")
     assert await pg.locator('[data-row^="rem-"]').count() == 0, 'ohne eingeschaltete Erinnerungen steht nichts auf Heute'
-    await go(ph, '#/einstellungen', '#rm-panel'); await ph.on()
+    await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); await ph.on()
     await ph.state(NOW + "S.remind.list[0].t = hm; S.remind.care.on = false; S.remind.list[1] = { id: 'abends', t: hm, text: 'Fenster kippen' }; S.remind.list.push({ id: 'spaet', t: hm > '23:50' ? '23:59' : '23:58', text: 'Magnesium' })"); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     async def ready(): q = await ph.kv('plan'); return len(q['list']) == 3 and q['care']['on'] is False
     await until(ready, 'Plan gespeichert')
@@ -227,7 +228,7 @@ async def abhaken(b, dark):
 
 async def aendern(b):
     """Zeiten und Texte; die Pflege hängt an einer Erinnerung."""
-    ph = await Phone(b).open(); pg = ph.pg; await go(ph, '#/einstellungen', '#rm-panel'); st = lambda: pg.evaluate(f"JSON.parse(JSON.stringify({D}.state.remind))")
+    ph = await Phone(b).open(); pg = ph.pg; await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); st = lambda: pg.evaluate(f"JSON.parse(JSON.stringify({D}.state.remind))")
     rows = lambda: pg.eval_on_selector_all('#rm-panel .rm-row', "L => L.map(e => e.innerText.replace(/\\s+/g, ' ').trim())")
     assert await rows() == ['6:00 Vitamin D und Kreatin', '21:00 Magnesium', '6:00 Pflege, wenn etwas ansteht']
     await pg.click('[data-a="rm.edit"][data-id="morgens"]'); await pg.fill('#rm-form [name="t"]', '06:30'); await pg.click('[data-a="rm.save"]'); assert (await rows())[0] == '6:30 Vitamin D und Kreatin' and (await rows())[2].startswith('6:30'), await rows()
@@ -241,7 +242,7 @@ async def aendern(b):
 
 
 async def fehler(b):
-    ph = await Phone(b).open(); pg = ph.pg; await go(ph, '#/einstellungen', '#rm-panel'); err = lambda: pg.inner_text('#rm-panel .rm-err')
+    ph = await Phone(b).open(); pg = ph.pg; await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); err = lambda: pg.inner_text('#rm-panel .rm-err')
     for status, body, want in ((403, {'ok': False, 'err': 'belegt'}, 'gehören schon zu einem anderen Gerät'), (502, {'ok': False, 'err': 'server rate_limited'}, 'Das hat nicht geklappt (server rate_limited)')):
         ANSWER.update(status=status, body=body); await pg.click('#rm-panel [data-a="rm.on"]'); await until(lambda: pg.evaluate("w => ((document.querySelector('#rm-panel .rm-err') || {}).textContent || '').includes(w)", want), want)
         assert not await pg.evaluate("JSON.parse(localStorage.getItem('chrisos.push') || '{}').on"), 'bleibt aus'; await ph.fits(want)
@@ -250,19 +251,19 @@ async def fehler(b):
     # Testnachricht bleibt aus: angemeldet, aber mit Hinweis; auf Heute als Meldung, weil die Karte dann schon weg ist
     await pg.evaluate("localStorage.removeItem('chrisos.push')"); await go(ph, '#/heute', CARD); await pg.evaluate("(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => o(f, ms === 20000 ? 300 : ms, ...a); })()")
     await pg.click(CARD + ' [data-a="rm.on"]'); await until(lambda: pg.evaluate("/Testnachricht ist noch nicht da/.test(document.getElementById('toast').textContent)"), 'Hinweis auf fehlende Testnachricht'); assert await pg.locator(CARD).count() == 0
-    await go(ph, '#/einstellungen', '#rm-panel'); assert 'Testnachricht ist noch nicht da' in await err(); await ph.fits('Hinweis')
+    await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); assert 'Testnachricht ist noch nicht da' in await err(); await ph.fits('Hinweis')
     # Ausschalten meldet ab und fragt auf Heute nicht wieder
     CALLS.clear(); await pg.click('#rm-panel [data-a="rm.off"]'); await until(lambda: pg.evaluate("/sind aus/.test(document.getElementById('toast').textContent)"), 'aus'); assert [c['a'] for c in CALLS] == ['off'] and await pg.evaluate("localStorage.getItem('__sub')") is None
     await go(ph, '#/heute', '.day-list'); assert await pg.locator(CARD).count() == 0
     # Erlaubnis entzogen: Die App merkt es beim nächsten Start und bietet es wieder an
-    await ph.state("delete S.meta.dismissed.push"); await go(ph, '#/einstellungen', '#rm-panel'); await ph.on(); await ph.ctx.clear_permissions(); await pg.evaluate("location.hash = '#/heute'"); await pg.reload(); await pg.wait_for_selector(CARD)
-    await ph.ctx.grant_permissions(['notifications'], origin=ORG); await go(ph, '#/einstellungen', '#rm-panel'); await ph.on()
+    await ph.state("delete S.meta.dismissed.push"); await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); await ph.on(); await ph.ctx.clear_permissions(); await pg.evaluate("location.hash = '#/heute'"); await pg.reload(); await pg.wait_for_selector(CARD)
+    await ph.ctx.grant_permissions(['notifications'], origin=ORG); await go(ph, '#/einstellungen/erinnerungen', '#rm-panel'); await ph.on()
     # Alles zurücksetzen: abgemeldet, nichts bleibt liegen
-    CALLS.clear(); await pg.click('[data-a="reset"]'); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('#welcome'); assert CALLS[0]['a'] == 'off' and await pg.evaluate("localStorage.getItem('chrisos.push')") is None and not await ph.kv('plan')
+    await go(ph, '#/einstellungen/daten', '[data-a="reset"]'); CALLS.clear(); await pg.click('[data-a="reset"]'); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('#welcome'); assert CALLS[0]['a'] == 'off' and await pg.evaluate("localStorage.getItem('chrisos.push')") is None and not await ph.kv('plan')
     await ph.done()
     # Gesperrt am Handy: Hilfe statt stummem Knopf. Am PC fragt Heute nicht
     ph = await Phone(b).open(perm=False); pg = ph.pg; await pg.click(CARD + ' [data-a="rm.on"]'); await until(lambda: pg.evaluate("/sind für Chris OS gesperrt/.test((document.querySelector('[data-row=push]') || {}).textContent || '')"), 'gesperrt'); assert not CALLS; await ph.fits('gesperrt'); await ph.done()
-    ph = await Phone(b).open(ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', phone=False); assert await ph.pg.locator(CARD).count() == 0; await go(ph, '#/einstellungen', '#rm-panel [data-a="rm.on"]'); await ph.done()
+    ph = await Phone(b).open(ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', phone=False); assert await ph.pg.locator(CARD).count() == 0; await go(ph, '#/einstellungen/erinnerungen', '#rm-panel [data-a="rm.on"]'); await ph.done()
 
 
 async def main():
