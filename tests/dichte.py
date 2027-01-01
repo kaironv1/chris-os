@@ -7,9 +7,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from run import async_playwright, fixture, env_routes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PAGES = ['heute', 'training', 'training/zuhause', 'training/verlauf', 'training/trainer', 'koerper', 'koerper/verlauf', 'koerper/tag', 'koerper/essen', 'koerper/pflege', 'koerper/arzt', 'koerper/experimente',
+PAGES = ['heute', 'heute/morgen', 'training', 'training/zuhause', 'training/verlauf', 'training/trainer', 'koerper', 'koerper/verlauf', 'koerper/tag', 'koerper/essen', 'koerper/pflege', 'koerper/arzt', 'koerper/welle', 'koerper/experimente',
          'outfit', 'outfit/schrank', 'outfit/looks', 'outfit/reisen', 'outfit/analyse', 'outfit/inspiration', 'outfit/einkauf',
-         'einstellungen', 'einstellungen/erinnerungen', 'einstellungen/bereiche', 'einstellungen/ich', 'einstellungen/google', 'einstellungen/daten', 'einstellungen/app']
+         'einstellungen', 'einstellungen/erinnerungen', 'einstellungen/aufkleber', 'einstellungen/bereiche', 'einstellungen/ich', 'einstellungen/google', 'einstellungen/daten', 'einstellungen/app']
 COUNT = """() => {
   const W = 390, H = 844, paper = getComputedStyle(document.body).backgroundColor;
   const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return e.checkVisibility() && r.width > 0 && r.height > 0 && r.top < H - 2 && r.bottom > 2 && r.left < W - 2 && r.right > 2 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > .05; };

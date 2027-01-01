@@ -7,6 +7,7 @@
     if (sub === 'verlauf') return sheet(UP.koerper, 'Verlauf', viewTrends() + careNote);
     if (sub === 'tag') return sheet(UP.verlauf, 'Tageseintrag', viewCheckin() + careNote);
     if (sub === 'essen') return sheet(UP.koerper, 'Essen', viewNutrition());
+    if (sub === 'welle') return sheet(UP.verlauf, 'Erkältungswelle', viewWave() + careNote);
     if (sub === 'pflege') return sheet(UP.koerper, 'Pflege', viewCare());
     if (sub === 'arzt') return sheet(UP.koerper, 'Arzt', viewDoctor() + careNote);
     if (sub === 'experimente') return sheet(UP.koerper, 'Experimente', viewExperiments() + careNote);

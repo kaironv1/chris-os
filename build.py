@@ -16,7 +16,7 @@ root = pathlib.Path(__file__).resolve().parent
 argv = sys.argv[1:]
 seed_file = pathlib.Path(argv[argv.index('--seed') + 1]) if '--seed' in argv else root / 'tests' / 'fixtures' / 'test-seed.json'
 MARK = '/*@@UI_HEALTH@@*/'
-NAMES = ['parser.js', 'garments.js', 'figure.js', 'engine.js', 'closet.js', 'food.js', 'env.js', 'weather.js', 'health.js', 'exp.js', 'trip.js', 'gym.js', 'mob.js', 'pose.js', 'hr.js', 'ghealth.js', 'remind.js', 'vault.js', 'app.js']
+NAMES = ['parser.js', 'garments.js', 'figure.js', 'engine.js', 'closet.js', 'food.js', 'env.js', 'weather.js', 'wave.js', 'health.js', 'exp.js', 'trip.js', 'gym.js', 'mob.js', 'pose.js', 'hr.js', 'ghealth.js', 'remind.js', 'ahead.js', 'line.js', 'vault.js', 'app.js']
 APP = (root / 'src' / 'app.js').read_text(encoding='utf-8')
 # Figur in 3D (2.37): eine eigene Datei, die erst beim Öffnen der großen Figur lädt und auch als Worker läuft
 FIGUR3D = ['form', 'schnitt', 'foto', 'bild', 'oben', 'unten', 'dazu', 'figur', 'buehne']
@@ -30,7 +30,7 @@ FAVICON = 'data:image/svg+xml;base64,' + base64.b64encode(ICON_SVG.encode()).dec
 def sources():
     js = [(root / 'src' / f).read_text(encoding='utf-8') for f in NAMES]
     ia = NAMES.index('app.js')
-    ui = '\n'.join((root / 'src' / f).read_text(encoding='utf-8') for f in ('ui-today.js', 'ui-health.js', 'ui-body.js', 'ui-style.js', 'ui-figure.js', 'ui-food.js', 'ui-trends.js', 'ui-review.js', 'ui-exp.js', 'ui-trip.js', 'ui-vault.js', 'ui-coach.js', 'ui-plan.js', 'ui-pulse.js', 'ui-ghealth.js', 'ui-mob.js', 'ui-closet.js', 'ui-ward.js', 'ui-remind.js'))
+    ui = '\n'.join((root / 'src' / f).read_text(encoding='utf-8') for f in ('ui-today.js', 'ui-health.js', 'ui-body.js', 'ui-style.js', 'ui-figure.js', 'ui-food.js', 'ui-trends.js', 'ui-review.js', 'ui-exp.js', 'ui-trip.js', 'ui-vault.js', 'ui-coach.js', 'ui-plan.js', 'ui-pulse.js', 'ui-ghealth.js', 'ui-mob.js', 'ui-closet.js', 'ui-ward.js', 'ui-remind.js', 'ui-wave.js', 'ui-ahead.js', 'ui-line.js', 'ui-tags.js'))
     assert js[ia].count(MARK) == 1, 'marker missing in app.js'
     js[ia] = js[ia].replace(MARK, ui.strip())
     return js
@@ -116,8 +116,9 @@ if '--no-web' not in argv:
         f = stage / 'pwa' / name
         code = f.read_text(encoding='utf-8')
         if name == 'sw.js':  # Der Service Worker setzt den Text der Erinnerungen selbst zusammen (2.34)
-            assert code.count('/*@@REMIND@@*/') == 1, 'marker missing in sw.js'
-            code = code.replace('/*@@REMIND@@*/', (root / 'src' / 'remind.js').read_text(encoding='utf-8'))
+            for mark, src in (('/*@@REMIND@@*/', 'remind.js'), ('/*@@AHEAD@@*/', 'ahead.js')):  # seit 2.40 auch den Ausblick auf morgen
+                assert code.count(mark) == 1, 'marker missing in sw.js'
+                code = code.replace(mark, (root / 'src' / src).read_text(encoding='utf-8'))
         f.write_text(minify(code, 'js') + '\n', encoding='utf-8')
     (stage / 'pwa' / 'figur3d.js').write_text(minify(figur3d(), 'js') + '\n', encoding='utf-8')
     head = ('<meta name="robots" content="noindex, nofollow">\n'

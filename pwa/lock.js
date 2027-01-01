@@ -4,13 +4,15 @@
    Nutzung: Lock.init({ appName, grace, method, onUnlock, onReset }), Lock.enable(), Lock.disable(), Lock.status().
    method: wie die Bestätigung heißt, „Fingerabdruck“ (Vorgabe) oder am Windows-PC „Windows Hello“.
    keepOpen (2.17): Funktion; liefert sie true (ein Training läuft), öffnet die App nach der Wartezeit ohne Abfrage
-   im eingeschränkten Modus. Lock.limited() sagt der App, dass sie für alles andere Lock.lockNow() rufen soll. */
+   im eingeschränkten Modus. Lock.limited() sagt der App, dass sie für alles andere Lock.lockNow() rufen soll.
+   Lock.pass() (2.40): Etwas, das ohne Abfrage laufen darf, ist eben erst dazugekommen (ein Aufkleber). Erlaubt es keepOpen,
+   öffnet die App im eingeschränkten Modus, und eine laufende Abfrage wird zurückgenommen. */
 (function (root) {
   'use strict';
   const KEY = 'chrisos.lock';
   const cfg = { appName: 'Chris OS', grace: 60, method: 'Fingerabdruck', onUnlock: null, onReset: null, keepOpen: null, onLimited: null };
   const how = () => cfg.method === 'Fingerabdruck' ? 'Entsperre mit deinem Fingerabdruck.' : 'Entsperre mit ' + cfg.method + '.';
-  let mode = 'open', hiddenAt = 0, busy = false, el = null, limited = false;
+  let mode = 'open', hiddenAt = 0, busy = false, el = null, limited = false, asking = null;
   const keep = () => { try { return !!(cfg.keepOpen && cfg.keepOpen()); } catch (e) { return false; } };
   function openLimited() { limited = true; open(); if (cfg.onLimited) { try { cfg.onLimited(); } catch (e) { /* app decides */ } } }
 
@@ -46,8 +48,8 @@
   async function verify() {
     const st = read();
     if (!st) return true;
-    const challenge = rand(32);
-    const a = await navigator.credentials.get({ publicKey: { challenge, allowCredentials: [{ type: 'public-key', id: unb64u(st.id), transports: ['internal', 'hybrid'] }], userVerification: 'required', timeout: 60000 } });
+    const challenge = rand(32); asking = new AbortController();
+    const a = await navigator.credentials.get({ signal: asking.signal, publicKey: { challenge, allowCredentials: [{ type: 'public-key', id: unb64u(st.id), transports: ['internal', 'hybrid'] }], userVerification: 'required', timeout: 60000 } });
     return !!a && b64u(a.rawId) === st.id && clientOk(a.response.clientDataJSON, 'webauthn.get', challenge) && verified(a.response.authenticatorData);
   }
 
@@ -128,7 +130,14 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
       else msg('Nicht erkannt. Versuch es noch einmal.');
     } catch (e) {
       msg(e && e.name === 'NotAllowedError' ? 'Abgebrochen. Tippe auf Entsperren.' : 'Entsperren hat nicht geklappt. Versuch es noch einmal.');
-    } finally { busy = false; }
+    } finally { busy = false; asking = null; }
+  }
+  function pass() {
+    if (mode === 'open') return true;
+    if (!keep()) return false;
+    if (asking) asking.abort();
+    openLimited();
+    return true;
   }
   document.addEventListener('visibilitychange', () => {
     if (!read()) return;
@@ -158,5 +167,5 @@ html.is-locked body>*:not(#lock){visibility:hidden}`;
   const status = () => ({ enabled: !!read(), mode, grace: cfg.grace, limited });
   const setGrace = s => { cfg.grace = Math.max(0, +s || 0); };
 
-  root.Lock = { init, enable, disable, status, supported, setGrace, limited: () => limited, lockNow: () => { if (read()) lock(); } };
+  root.Lock = { init, enable, disable, status, supported, setGrace, limited: () => limited, pass, lockNow: () => { if (read()) lock(); } };
 })(typeof window !== 'undefined' ? window : this);

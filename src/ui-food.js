@@ -271,7 +271,7 @@
       const dp = Math.max(1, num('dp') || 100), k = ui.nFood.per === '100' ? 1 : 100 / dp;
       const data = { name, alias: String(f.get('alias') || '').trim(), dp, kcal: Math.round(num('kcal') * k), p: Math.round(num('p') * k * 10) / 10, c: Math.round(num('c') * k * 10) / 10, f: Math.round(num('f') * k * 10) / 10, fib: Math.round(num('fib') * k * 10) / 10 };
       if (ui.nFood.id) Object.assign(S.nutrition.foods.find(x => x.id === ui.nFood.id), data); else S.nutrition.foods.push(Object.assign({ id: uid('f') }, data));
-      save(); closeDialog(); render(); toast('„' + name + '“ gespeichert. Die App erkennt es ab jetzt beim Eintippen.');
+      save(); if (!lineReturn()) closeDialog(); render(); toast('„' + name + '“ gespeichert. Die App erkennt es ab jetzt beim Eintippen.');
     },
     'nf.delFood': el => { S.nutrition.foods = S.nutrition.foods.filter(x => x.id !== el.dataset.id); save(); closeDialog(); render(); },
     'nf.csv': () => download('ernaehrung-' + E.today() + '.csv', csvFood(), 'text/csv')

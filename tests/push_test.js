@@ -12,7 +12,7 @@ const T = (id, name, d, e, w) => ({ id, n: name, d, e, w: !!w });
 // 1. Vorschlag, Aufräumen, Zeiten
 const st = {}; const r = R.ensure(st);
 eq(R.times(r), ['06:00', '21:00'], 'Vorschlag: zwei Zeiten, die Pflege fährt mit');
-eq(R.ensure({ remind: { list: [{ id: 'a', t: '25:00', text: 'x' }, { id: 'b', t: '08:15', text: '  ' }, { id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: 'nie' } } }), { list: [{ id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: '06:00' }, meds: { on: true }, appt: { on: true }, names: true, done: {} }, 'Unbrauchbares fällt weg, Medikamente, Termine und Namen sind an');
+eq(R.ensure({ remind: { list: [{ id: 'a', t: '25:00', text: 'x' }, { id: 'b', t: '08:15', text: '  ' }, { id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: 'nie' } } }), { list: [{ id: 'c', t: '08:15', text: 'Tee' }], care: { on: true, t: '06:00' }, meds: { on: true }, appt: { on: true }, ahead: { on: true }, names: true, done: {} }, 'Unbrauchbares fällt weg, Medikamente, Termine und Namen sind an');
 eq(((x) => [x.meds.on, x.appt.on, x.names])(R.ensure({ remind: { list: [], care: { on: true, t: '06:00' }, meds: { on: false }, appt: { on: false }, names: false } })), [false, false, false], 'Ausgeschaltetes bleibt aus');
 eq(R.times({ list: [{ t: '21:00' }, { t: '06:00' }, { t: '06:00' }], care: { on: false, t: '09:00' } }), ['06:00', '21:00'], 'jede Zeit einmal, geordnet, Pflege aus');
 eq(R.times({ list: [], care: { on: true, t: '09:00' } }), ['09:00'], 'nur Pflege');
@@ -104,6 +104,22 @@ eq([R.fresh(vor, neu, at('2027-01-05', '10:00')), R.fresh(vor, neu, at('2027-01-
 G = mk1([M('m1', 'Penicillin', ['08:00'], '2027-01-05')], [A('a1', '2027-01-07', '09:30', 'Hausarzt')], ['2027-01-06 m1 08:00']);
 eq([N(G, '2027-01-05', '07:00'), N(G, '2027-01-06', '07:00'), N(G, '2027-01-06', '20:00')], [['2027-01-05', '08:00', 'Penicillin'], ['2027-01-06', '21:00', 'Magnesium, Arzttermin'], ['2027-01-06', '21:00', 'Magnesium, Arzttermin']]);
 eq(R.compose({ v: 1, list: r.list, care: { on: false, t: '06:00' } }, at('2027-01-05', '21:00')).map(x => x.title), ['Magnesium'], 'ein Plan aus 2.34 geht weiter');
+
+// 5d. Ausblick auf morgen (2.40): zweite Zeile unter der letzten Erinnerung am Abend, nie eine eigene Uhrzeit
+{
+  const day = (d, o) => Object.assign({ d, k: 'buero', go: '06:45' }, o), A = (rem, days) => R.plan(rem, [], [], [], [], [], { home: { lat: 1, lon: 2 }, office: null, days });
+  const r2 = R.ensure({}), p = A(r2, [day('2027-01-06'), day('2027-01-07', { ready: true }), day('2027-01-08', { away: true })]);
+  eq([p.ahead.t, R.dusk(r2), R.dusk({ list: [{ t: '16:59' }] }), R.dusk({ list: [{ t: '18:00' }, { t: '17:00' }] })], ['21:00', '21:00', '', '18:00']); eq(R.times(p), ['06:00', '21:00'], 'der Server erfährt nichts Neues');
+  eq(R.ahead(p, at('2027-01-05', '21:00')).d, '2027-01-06'); eq(R.ahead(p, at('2027-01-06', '00:20')).d, '2027-01-06', 'kam erst nach Mitternacht an'); eq([R.ahead(p, at('2027-01-05', '06:00')), R.ahead(p, at('2027-01-06', '21:00')), R.ahead(p, at('2027-01-07', '21:00')), R.ahead(p, at('2027-01-08', '21:00')), R.ahead(null, at('2027-01-05', '21:00'))], [null, null, null, null, null], 'morgens, alles bereit, verreist, App tagelang nicht offen');
+  const L = { h: 'Morgen Büro, 6:45 los', b: '−2°. Winterjacke.' }, c = R.compose(p, at('2027-01-05', '21:00'), '', L)[0], text = 'Morgen Büro, 6:45 los: −2°. Winterjacke.';
+  eq([c.title, c.body, c.url, c.act, c.more, c.rem], ['Magnesium', text, '#/heute/morgen', 'Eingenommen', 'Morgen ansehen', ['2027-01-05 abends']]); eq(R.compose(p, at('2027-01-05', '21:00'), '', { h: 'Morgen frei', b: '' })[0].body, 'Morgen frei');
+  eq(R.compose(p, at('2027-01-05', '06:00'), '', L).map(x => [x.title, x.body, x.more]), [['Vitamin D und Kreatin', '', undefined]], 'morgens nicht'); eq(R.compose(p, at('2027-01-05', '21:00'), '', null).map(x => [x.body, x.url, x.more]), [['', '#/heute', undefined]], 'ohne Ausblick wie bisher');
+  // Schon abgehakt: der Ausblick kommt allein und stumm; zwei Erinnerungen zur selben Zeit: er steht einmal
+  eq(R.compose(R.tick(A(r2, []), ['2027-01-05 abends']), at('2027-01-05', '21:00'), '', L), [{ tag: 'rm-ahead', title: L.h, body: L.b, url: '#/heute/morgen', quiet: true }]);
+  const r3 = R.ensure({ remind: { list: [{ id: 'a', t: '21:00', text: 'Magnesium' }, { id: 'b', t: '21:00', text: 'Zähne' }] } }); eq(R.compose(A(r3, []), at('2027-01-05', '21:00'), '', L).map(x => [x.title, x.body]), [['Magnesium', text], ['Zähne', '']]);
+  // Ausgeschaltet oder ohne Erinnerung am Abend: kein Ausblick
+  eq([A(R.ensure({ remind: { ahead: { on: false } } }), []).ahead, A(R.ensure({ remind: { list: [{ id: 'a', t: '08:00', text: 'x' }] } }), []).ahead, R.plan(r2, []).ahead], [null, null, null]);
+}
 
 // 5c. Tägliche Erinnerungen abhaken (2.36.1): Knopf auf der Nachricht, ein Tipp führt zur Zeile, Abgehaktes klingelt nicht noch einmal
 eq(['Vitamin D und Kreatin', 'Magnesium', 'Creatin', 'Omega 3', '2 Tabletten Eisen', 'Augentropfen', 'Proteinpulver', 'B12'].map(R.verb), Array(8).fill('Eingenommen'));

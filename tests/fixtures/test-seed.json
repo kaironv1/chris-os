@@ -9,13 +9,13 @@
   "theme": "auto",
   "home": {
    "name": "Musterstadt",
-   "lat": 50.21,
-   "lon": 8.6
+   "lat": 51.31,
+   "lon": 9.5
   },
   "office": {
    "name": "Beispieldorf",
-   "lat": 50.17,
-   "lon": 9.4
+   "lat": 51.27,
+   "lon": 10.3
   },
   "week": {
    "0": "frei",
@@ -26,6 +26,7 @@
    "5": "ho",
    "6": "frei"
   },
+  "holidays": false,
   "coldSensitive": true,
   "winterBelow": 6,
   "coatBelow": 15,

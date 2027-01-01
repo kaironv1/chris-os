@@ -27,7 +27,7 @@ ALT = {
 # Wohin „Zurück“ auf jeder Unterseite führt
 UP = {'training/zuhause': 'training', 'training/verlauf': 'training', 'training/trainer': 'training', 'koerper/verlauf': 'koerper', 'koerper/tag': 'koerper/verlauf', 'koerper/essen': 'koerper', 'koerper/pflege': 'koerper',
       'koerper/arzt': 'koerper', 'koerper/experimente': 'koerper', 'outfit/schrank': 'outfit', 'outfit/looks': 'outfit', 'outfit/reisen': 'outfit', 'outfit/analyse': 'outfit/schrank', 'outfit/inspiration': 'outfit/schrank',
-      'outfit/einkauf': 'outfit/schrank', 'einstellungen': 'heute', **{'einstellungen/' + k: 'einstellungen' for k in ('erinnerungen', 'bereiche', 'ich', 'google', 'daten', 'app')}}
+      'outfit/einkauf': 'outfit/schrank', 'einstellungen': 'heute', 'heute/morgen': 'heute', 'koerper/welle': 'koerper/verlauf', **{'einstellungen/' + k: 'einstellungen' for k in ('erinnerungen', 'aufkleber', 'bereiche', 'ich', 'google', 'daten', 'app')}}
 ALLES = "S.settings.areas = { exp: true, inspiration: true, einkauf: true };"
 GYM = "const P0 = S.training.plans.find(p => p.items.length); S.training.sessions = [9, 2].map(k => ({ id: 's' + k, date: E.addDays(t, -k), start: E.parse(E.addDays(t, -k)).getTime() + 64800000, minutes: 55, plan: P0.id, name: P0.name, entries: P0.items.slice(0, 5).map(it => ({ ex: it.ex, rir: 2, sets: [1, 2, 3].map(() => ({ kg: 30, reps: 10, done: true })) })) }));"
 # Wörter, Tippflächen und Kästen auf dem ersten Bildschirm (390 x 844). Auf Training stehen seine drei Trainings aus 2.36, jedes mit „Starten“; Heute prüfen v235 und v236

@@ -84,7 +84,7 @@ async def abends(p, dark):
 
 # Erfundene Orte: Der Dienst kennt nur den Namen, nicht die Gemeinde
 ORT = lambda i, name, a4, a3, lat, lon, a1='Hessen', land='Deutschland': {'id': i, 'name': name, 'latitude': lat, 'longitude': lon, 'country': land, 'admin1': a1, 'admin3': a3, 'admin4': a4}
-ORTE = [ORT(100 + i, 'Beispielheim', f'Gemeinde {i}', f'Kreis {i}', 48 + i / 4, 10 + i / 5, 'Bayern') for i in range(11)] + [ORT(2, 'Beispielheim', 'Mustergrund', 'Muster-Tal-Kreis', 50.1888, 9.4734), ORT(3, 'Beispielheim', 'Tirolien', None, 47.3, 11.4, 'Tirol', 'Österreich')]
+ORTE = [ORT(100 + i, 'Beispielheim', f'Gemeinde {i}', f'Kreis {i}', 48 + i / 4, 10 + i / 5, 'Bayern') for i in range(11)] + [ORT(2, 'Beispielheim', 'Mustergrund', 'Muster-Tal-Kreis', 51.2888, 10.3734), ORT(3, 'Beispielheim', 'Tirolien', None, 47.3, 11.4, 'Tirol', 'Österreich')]
 
 
 async def orte(p):
@@ -99,12 +99,12 @@ async def orte(p):
     await pg.context.route('https://geocoding-api.open-meteo.com/**', geo)
     assert len(await wx(pg)) == 1 and await text(pg, '.wx-set') == 'Büro-Ort fürs Wetter eintragen'; await fits(pg, 'ohne Büro-Ort'); await tap(pg, '.wx-set'); assert 'Büro-Ort' in await text(pg, '.sheet-title')
     async def suche(q): await pg.fill('#loc-q', q); await pg.press('#loc-q', 'Enter'); await pg.wait_for_function("!/Suche …/.test(document.querySelector('#loc-res').textContent)"); await pg.wait_for_timeout(60); return await pg.eval_on_selector_all('.loc-list li', "L => L.map(e => [e.querySelector('.check-name').textContent, e.querySelector('.check-meta').textContent])")
-    L = await suche('Beispielheim'); assert len(L) == 8 and L[0] == ['Beispielheim', 'Mustergrund, Muster-Tal-Kreis, Hessen, 62\u00a0km Luftlinie'], L[0]; assert 'Alle 13 zeigen' in await text(pg, '#loc-res') and 'Gemeinde oder den Kreis' in await text(pg, '#loc-res'); await fits(pg, 'Ortsliste')
+    L = await suche('Beispielheim'); assert len(L) == 8 and L[0] == ['Beispielheim', 'Mustergrund, Muster-Tal-Kreis, Hessen, 61\u00a0km Luftlinie'], L[0]; assert 'Alle 13 zeigen' in await text(pg, '#loc-res') and 'Gemeinde oder den Kreis' in await text(pg, '#loc-res'); await fits(pg, 'Ortsliste')
     await pg.locator('#dlg').screenshot(path=str(SHOTS / 'ortssuche.png')); await tap(pg, '[data-a="loc.all"]'); assert await pg.locator('.loc-list li').count() == 13 and 'Tirol, Österreich' in await text(pg, '.loc-list li:last-child')
-    for q in ('Mustergrund Beispielheim', 'Beispielheim Mustergrund', 'Beispielheim im Mustergrund', 'Beispielheim Muster-Tal'): assert await suche(q) == [['Beispielheim', 'Mustergrund, Muster-Tal-Kreis, Hessen, 62\u00a0km Luftlinie']], q
+    for q in ('Mustergrund Beispielheim', 'Beispielheim Mustergrund', 'Beispielheim im Mustergrund', 'Beispielheim Muster-Tal'): assert await suche(q) == [['Beispielheim', 'Mustergrund, Muster-Tal-Kreis, Hessen, 61\u00a0km Luftlinie']], q
     assert len(await suche('Beispielheim Nirgendwo')) == 8 and 'Zusammen passt das zu keinem Ort' in await text(pg, '#loc-res'); assert await suche('Nirgendwo') == [] and 'Kein Ort gefunden' in await text(pg, '#loc-res')
     netz['da'] = False; assert await suche('Beispielheim') == [] and 'braucht eine Internetverbindung' in await text(pg, '#loc-res'); netz['da'] = True
-    await suche('Mustergrund Beispielheim'); await tap(pg, '[data-a="loc.pick"]', 400); assert await st(pg, '.settings.office') == {'name': 'Beispielheim (Mustergrund)', 'lat': 50.1888, 'lon': 9.4734}
+    await suche('Mustergrund Beispielheim'); await tap(pg, '[data-a="loc.pick"]', 400); assert await st(pg, '.settings.office') == {'name': 'Beispielheim (Mustergrund)', 'lat': 51.2888, 'lon': 10.3734}
     L = await wx(pg); assert [x[0] for x in L] == ['Musterstadt', 'Beispielheim'] and L[1][1] == '6°' and await pg.locator('.wx-set').count() == 0, L; await fits(pg, 'zwei Orte'); await pg.screenshot(path=str(SHOTS / 'buero.png'))
     # Dieselbe Suche für Reisen, dort die ganze Welt
     await go(pg, '#/outfit/reisen'); await tap(pg, '[data-a="trip.new"]'); await pg.fill('#trip-q', 'Beispielheim Tirol'); await pg.press('#trip-q', 'Enter'); await pg.wait_for_selector('#trip-res [data-a="trip.loc"]'); await tap(pg, '#trip-res [data-a="trip.loc"]'); assert 'Gewählt: Beispielheim (Tirol), Österreich' in await text(pg, '#trip-res')
@@ -117,13 +117,13 @@ async def wetter(p):
     async def wetterdienst(route):
         u = route.request.url
         if 'past_days' in u: await route.fallback(); return
-        if netz['art'] == 'weg' or (netz['art'] == 'halb' and 'latitude=50.17' in u): await route.abort(); return
+        if netz['art'] == 'weg' or (netz['art'] == 'halb' and 'latitude=51.27' in u): await route.abort(); return
         await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(fixture(7.5, 60, old=netz['art'] == 'alt')))
     await ctx.route('https://api.open-meteo.com/**', wetterdienst); await pg.clock.install(time=at(9)); netz['art'] = 'weg'
     await pg.goto(URL + '#/heute'); await pg.wait_for_selector('.wx'); await change(pg, VIEL + plan(True, False)); await pg.reload(); await pg.wait_for_function("/nicht erreichbar/.test((document.querySelector('.wx') || {}).textContent || '')"); await fits(pg, 'ohne Netz')
     netz['art'] = 'halb'; await pg.reload(); await pg.wait_for_selector('.wx-p'); L = await wx(pg); assert L[0][1] == '8°' and L[1][:2] == ['Beispieldorf', ''] and 'gerade nicht erreichbar' in await text(pg, '.wx.two .wx-p:last-child'), L; await fits(pg, 'Büro nicht erreichbar')
     # Gespeichertes ohne die neuen Felder: Es bleibt stehen, bis neue Werte da sind; danach fragt die App sofort nach
-    await pg.evaluate("w => localStorage.setItem('haltung.wetter', JSON.stringify(w))", {'at': int(at(8, 50).timestamp() * 1000), 'hk': '50.21,8.6', 'ok': '50.17,9.4', 'home': fixture(7.5, 60, old=True), 'office': fixture(5.5, 60, old=True)})
+    await pg.evaluate("w => localStorage.setItem('haltung.wetter', JSON.stringify(w))", {'at': int(at(8, 50).timestamp() * 1000), 'hk': '51.31,9.5', 'ok': '51.27,10.3', 'home': fixture(7.5, 60, old=True), 'office': fixture(5.5, 60, old=True)})
     netz['art'] = 'weg'; await pg.reload(); await pg.wait_for_selector('.wx-p'); L = await wx(pg); assert L[0][1:] == ['8°', ['Regen, gefühlt 4°', '4° bis 12°', 'Regen 11 bis 16 Uhr, 60 %', '']] and await pg.locator('.wx-one').count() == 0, L; await fits(pg, 'alte Werte')
     netz['art'] = 'neu'; await pg.reload(); await pg.wait_for_selector('.wx-one'); assert 'Wind 14 km/h' in (await wx(pg))[0][2][3]
     # Selbst gesetzte Grad gelten fürs Outfit, das Wetter bleibt zu sehen; ein anderer Wohnort zeigt nie das alte Wetter
@@ -131,9 +131,9 @@ async def wetter(p):
     await change(pg, "S.settings.home = { name: 'Anderswo', lat: 51.5, lon: 9.9 }"); assert 'Wetter wird geladen' in await text(pg, '.wx') and await pg.locator('.wx-p').count() == 0
     await change(pg, 'S.settings.home = null; S.wardrobe.tempOverride = {}'); assert await text(pg, '.wx-set') == 'Wohnort fürs Wetter eintragen'; await tap(pg, '.wx-set'); assert 'Wohnort' in await text(pg, '.sheet-title')
     # Nachts klar: der Mond, nicht „Sonnig“
-    await pg.keyboard.press('Escape'); w = fixture(7.5, 5); w['current'].update(weather_code=0, is_day=0); await pg.evaluate("w => localStorage.setItem('haltung.wetter', JSON.stringify(w))", {'v': 2, 'at': int(at(9).timestamp() * 1000), 'hk': '50.21,8.6', 'ok': '50.17,9.4', 'home': w, 'office': w})
-    await change(pg, "S.settings.home = { name: 'Musterstadt', lat: 50.21, lon: 8.6 }"); await pg.reload(); await pg.wait_for_selector('.wx-p'); L = await wx(pg); assert L[0][2][0].startswith('Klar') and L[0][2][2] == 'Trocken', L
-    w['current'].update(is_day=1); await pg.evaluate("w => localStorage.setItem('haltung.wetter', JSON.stringify(w))", {'v': 2, 'at': int(at(9).timestamp() * 1000), 'hk': '50.21,8.6', 'ok': '50.17,9.4', 'home': w, 'office': w}); await pg.reload(); await pg.wait_for_selector('.wx-p'); assert (await wx(pg))[0][2][0].startswith('Sonnig')
+    await pg.keyboard.press('Escape'); w = fixture(7.5, 5); w['current'].update(weather_code=0, is_day=0); await pg.evaluate("w => localStorage.setItem('haltung.wetter', JSON.stringify(w))", {'v': 3, 'at': int(at(9).timestamp() * 1000), 'hk': '51.31,9.5', 'ok': '51.27,10.3', 'home': w, 'office': w})
+    await change(pg, "S.settings.home = { name: 'Musterstadt', lat: 51.31, lon: 9.5 }"); await pg.reload(); await pg.wait_for_selector('.wx-p'); L = await wx(pg); assert L[0][2][0].startswith('Klar') and L[0][2][2] == 'Trocken', L
+    w['current'].update(is_day=1); await pg.evaluate("w => localStorage.setItem('haltung.wetter', JSON.stringify(w))", {'v': 3, 'at': int(at(9).timestamp() * 1000), 'hk': '51.31,9.5', 'ok': '51.27,10.3', 'home': w, 'office': w}); await pg.reload(); await pg.wait_for_selector('.wx-p'); assert (await wx(pg))[0][2][0].startswith('Sonnig')
     assert not [e for e in errs if 'ERR_FAILED' not in e], errs; await b.close()
 
 
@@ -174,8 +174,8 @@ async def figur(p, dark):
     # „Outfit öffnen“ führt zur Seite, dort öffnet die Ecke dieselbe Ansicht; „Ziehe ich an“ trägt ein
     await tap(pg, '.day-fit'); await tap(pg, '[data-a="fit.page"]', 250); assert await pg.evaluate('location.hash') == '#/outfit' and await auf() == 0; await pg.wait_for_selector('.board .fig-big'); await tap(pg, '.fig-big', 200); assert await pg.locator('[data-a="fit.page"]').count() == 0; await pg.go_back(); await pg.wait_for_selector(Zf, state='detached')
     await go(pg, '#/heute'); await tap(pg, '.day-fit'); await tap(pg, '[data-a="fit.wear"]', 250); assert await auf() == 0 and len(await st(pg, '.wardrobe.wear')) == 1 and 'Als getragen gespeichert' in await text(pg, '#toast') and await pg.locator('.day-fit').count() == 0
-    # Abends das Outfit für morgen: ansehen, nicht anziehen
-    await pg.clock.set_system_time(at(20)); await pg.evaluate(f'{D}.render()'); await tap(pg, '.day-fit', 200); assert await text(pg, '.figz-h') == 'Outfit für morgen' and await pg.locator('[data-a="fit.wear"]').count() == 0; await tap(pg, '[data-a="fit.page"]', 250); assert (await text(pg, '.fit-s')).startswith('Morgen')
+    # Abends das Outfit für morgen: seit 2.40 auf der Seite „Morgen“, ansehen, nicht anziehen
+    await pg.clock.set_system_time(at(20)); await pg.evaluate(f'{D}.render()'); await tap(pg, '.day-fit', 250); assert await pg.evaluate('location.hash') == '#/heute/morgen'; await tap(pg, '.ahead .day-fit', 200); assert await text(pg, '.figz-h') == 'Outfit für morgen' and await pg.locator('[data-a="fit.wear"]').count() == 0; await tap(pg, '[data-a="fit.page"]', 250); assert (await text(pg, '.fit-s')).startswith('Morgen')
     assert not errs, errs; await b.close()
 
 

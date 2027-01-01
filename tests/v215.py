@@ -22,7 +22,7 @@ PREP = r"""(() => {
   S.health.appts.push({ id: 'a1', doc: S.health.doctors[0].id, date: E.addDays(t, 3), time: '09:30', reason: 'Kontrolle mit einem ziemlich langen Grund für den Termin' });
   S.health.appts.push({ id: 'a0', doc: S.health.doctors[0].id, date: E.addDays(t, -20), time: '10:00', reason: 'Check-up' });
   S.health.meds.push({ id: 'm1', name: 'Testmittel', dose: '1 Tablette', times: ['08:00', '20:00'], start: E.addDays(t, -2), end: E.addDays(t, 5), note: '', by: '' });
-  S.trips = [{ id: 't1', name: 'Städtetrip', loc: { name: 'Musterstadt', lat: 50.2, lon: 8.6 }, kind: 'privat', from: E.addDays(t, 10), to: E.addDays(t, 13), occ: {}, wx: null, packed: {}, extra: [], created: Date.now() }];
+  S.trips = [{ id: 't1', name: 'Städtetrip', loc: { name: 'Musterstadt', lat: 51.3, lon: 9.5 }, kind: 'privat', from: E.addDays(t, 10), to: E.addDays(t, 13), occ: {}, wx: null, packed: {}, extra: [], created: Date.now() }];
   S.health.exps = [];
   S.settings.outfitView = 'teile';
   S.wardrobe.wear = S.wardrobe.wear.filter(w => w.date !== t);

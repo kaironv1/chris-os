@@ -1,4 +1,4 @@
-/* Reminders as push messages (2.34, medicines and appointments since 2.35). The server only knows when to ring: the times and
+/* Reminders as push messages (2.34, medicines and appointments since 2.35, tomorrow as the second line of the evening since 2.40). The server only knows when to ring: the times and
    the delivery address of the device. Its message is empty; what it says is put together here, on the device, from the plan the
    app leaves in IndexedDB. Used by the app and by the service worker (embedded there at build time). Pure logic, also in Node. */
 (function (root) {
@@ -23,7 +23,7 @@
     r.list = (Array.isArray(r.list) ? r.list : []).filter(x => x && x.id && valid(x.t) && String(x.text || '').trim()).slice(0, MAX);
     r.care = r.care || { on: true, t: '06:00' };
     if (!valid(r.care.t)) r.care.t = '06:00';
-    r.meds = r.meds || { on: true }; r.appt = r.appt || { on: true };
+    r.meds = r.meds || { on: true }; r.appt = r.appt || { on: true }; r.ahead = r.ahead || { on: true };
     r.names = r.names !== false; // names of medicines and doctors on the lock screen
     r.done = r.done && typeof r.done === 'object' ? r.done : {}; // daily ones ticked off: { day: { id: when, 0 = left out } }
     return r;
@@ -33,6 +33,8 @@
   const verb = text => TAKE.test(text) ? 'Eingenommen' : 'Erledigt';
   // Appointments ride along with the last daily reminder of the evening before
   const apptTime = r => ((r && r.list) || []).map(x => x.t).filter(t => valid(t) && t >= '17:00').sort().pop() || EVENING;
+  // Tomorrow never rings by itself: it needs a daily reminder after 17:00
+  const dusk = r => ((r && r.list) || []).map(x => x.t).filter(t => valid(t) && t >= '17:00').sort().pop() || '';
   const daily = r => ((r && r.list) || []).map(x => x.t).concat(r && r.care && r.care.on ? [r.care.t] : []);
   const uniq = L => [...new Set(L)].filter(valid).sort();
   // Medicines of the plan: { id, n: name, T: times, a: from, b: to }, appointments: { id, d: day, h: time, n: which doctor, w: name }
@@ -54,7 +56,8 @@
   // Care: tasks as { id, n: name, d: due from, e: every n days, w: on weekends }
   const weekend = d => { while (parse(d).getDay() !== 6 && parse(d).getDay() !== 0) d = addDays(d, 1); return d; };
   const nextDue = (x, done) => x.w ? weekend(addDays(done, x.e - 1)) : addDays(done, x.e);
-  const plan = (r, tasks, ms, as, done, ticks) => ({ v: 2, ticks: ticks || [], list: r.list.map(x => ({ id: x.id, t: x.t, text: x.text })), care: { on: !!r.care.on, t: r.care.t, tasks: (tasks || []).filter(x => x.d) },
+  // next: { home, office, days } for the page „Morgen“ in words (ahead.js)
+  const plan = (r, tasks, ms, as, done, ticks, next) => ({ v: 2, ahead: next && r.ahead && r.ahead.on && dusk(r) ? Object.assign({ t: dusk(r) }, next) : null, ticks: ticks || [], list: r.list.map(x => ({ id: x.id, t: x.t, text: x.text })), care: { on: !!r.care.on, t: r.care.t, tasks: (tasks || []).filter(x => x.d) },
     names: r.names !== false, meds: { on: !!(r.meds && r.meds.on), L: ms || [], done: done || [] }, appt: { on: !!(r.appt && r.appt.on), t: apptTime(r), L: as || [] } });
   const due = (p, day) => p && p.care && p.care.on ? (p.care.tasks || []).filter(x => x.d <= day).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0) : [];
   // Ticked off on the notification: the rhythm starts anew from that day, as in the app
@@ -97,11 +100,17 @@
     const day = iso(now), m = now.getHours() * 60 + now.getMinutes(), was = old ? timesOn(old, day) : [], L = timesOn(p, day).filter(t => mins(t) <= m && !was.includes(t));
     return old && L.length ? day + ' ' + L.pop() : '';
   }
+  // The day a push of the evening looks ahead to, or null: not asked for, everything is ready, or the app has not been open for days
+  function ahead(p, now, last) {
+    const s = p && p.ahead ? slots(p, now, last).filter(y => y.t === p.ahead.t).pop() : null, d = s ? addDays(s.day, 1) : '';
+    return d ? (p.ahead.days || []).find(x => x.d === d && !x.ready && !x.away) || null : null;
+  }
   // The clock of the time zone the times were registered in; on a journey the phone may already be in another one
   const local = (d, tz) => { try { return tz ? new Date(d.toLocaleString('en-US', { timeZone: tz })) : d; } catch (e) { return d; } };
   // What to show for a push: [{ tag, title, body, url, act, ids: care, meds: doses, rem: daily ones }]. Never a dose in words, never more
-  // than a name. A tap on the message leads to its row, the button ticks it off without opening the app
-  function compose(p, now, last) {
+  // than a name. A tap on the message leads to its row, the button ticks it off without opening the app. tomorrow: { h, b }, the line for the
+  // last reminder of the evening, it leads to the page „Morgen“, where the reminder itself stands on top
+  function compose(p, now, last, tomorrow) {
     const out = [], S = slots(p, now, last), full = p && p.names !== false;
     S.forEach((s, i) => {
       if (p.care && p.care.on && p.care.t === s.t) {
@@ -115,7 +124,10 @@
       const M = open1(p, s.day, s.t).filter(m => !S.slice(i + 1).some(n => m.T.includes(n.t)));
       if (M.length) out.push({ tag: 'rm-med-' + s.t.replace(':', ''), title: full ? names(M) : M.length === 1 ? 'Medikament' : M.length + ' Medikamente', body: (full ? (M.length === 1 ? 'Medikament, ' : 'Medikamente, ') : '') + show(s.t) + ' Uhr', url: '#/heute', meds: M.map(m => dose(s.day, m, s.t)), act: M.length === 1 ? 'Eingenommen' : 'Alle eingenommen' });
       if (p.appt && p.appt.on && p.appt.t === s.t) appts(p, s.day).forEach(a => out.push({ tag: 'rm-appt-' + a.id, title: 'Morgen' + (a.h ? ' um ' + show(a.h) + ' Uhr' : '') + ': ' + (full ? a.n : 'Arzttermin'), body: full ? a.w || '' : '', url: '#/koerper/arzt' }));
-      listAt(p, s.t).filter(x => !ticked(p, s.day, x)).forEach(x => out.push({ tag: 'rm-' + x.id, title: x.text, body: '', url: '#/heute', rem: [s.day + ' ' + x.id], act: verb(x.text) }));
+      const line = tomorrow && p.ahead && p.ahead.t === s.t ? tomorrow.h + (tomorrow.b ? ': ' + tomorrow.b : '') : '', R = listAt(p, s.t).filter(x => !ticked(p, s.day, x));
+      R.forEach((x, k) => out.push(Object.assign({ tag: 'rm-' + x.id, title: x.text, body: k ? '' : line, url: k || !line ? '#/heute' : '#/heute/morgen', rem: [s.day + ' ' + x.id], act: verb(x.text) }, k || !line ? {} : { more: 'Morgen ansehen' })));
+      // Ticked off before it rang: tomorrow comes alone and without a sound
+      if (line && !R.length) out.push({ tag: 'rm-ahead', title: tomorrow.h, body: tomorrow.b, url: '#/heute/morgen', quiet: true });
     });
     return out;
   }
@@ -161,7 +173,7 @@
     } finally { db.close(); }
   }
 
-  const api = { kv, iso, MAX, EARLY, valid, mins, show, suggestion, ensure, apptTime, times, timesOn, nextDue, plan, due, settle, take, medOf, slot, key, slots, fresh, local, compose, idle, next, when, hello, verb, tick };
+  const api = { kv, iso, dusk, ahead, MAX, EARLY, valid, mins, show, suggestion, ensure, apptTime, times, timesOn, nextDue, plan, due, settle, take, medOf, slot, key, slots, fresh, local, compose, idle, next, when, hello, verb, tick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Remind = api;
 })(typeof window !== 'undefined' ? window : globalThis);

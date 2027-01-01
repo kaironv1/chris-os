@@ -38,7 +38,7 @@ async def routes(ctx):
     async def wx(route):
         await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(fixture(7.5, 60)))
     async def geo(route):
-        await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'results': [{'name': 'Musterstadt', 'latitude': 50.2, 'longitude': 8.6, 'admin1': 'Hessen', 'country': 'Deutschland'}]}))
+        await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'results': [{'name': 'Musterstadt', 'latitude': 51.3, 'longitude': 9.5, 'admin1': 'Hessen', 'country': 'Deutschland'}]}))
     await ctx.route('https://api.open-meteo.com/**', wx)
     await ctx.route('https://geocoding-api.open-meteo.com/**', geo)
     await env_routes(ctx)

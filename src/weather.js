@@ -1,13 +1,16 @@
-/* The weather on Heute and the search for places (2.36), both from Open-Meteo. Pure logic, also runs in Node. */
+/* The weather on Heute, the best time to go outside (2.40) and the search for places (2.36), all from Open-Meteo. Pure logic, also runs
+   in Node. */
 (function (root) {
   'use strict';
   const E = root.Engine || (typeof require !== 'undefined' ? require('./engine.js') : null);
 
   // ---------- Forecast ----------
   const CURRENT = 'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m';
-  const HOURLY = 'temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m';
+  const HOURLY = 'temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,precipitation,sunshine_duration';
+  const QUARTER = 'sunshine_duration,precipitation';
   const DAILY = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset,wind_speed_10m_max,wind_gusts_10m_max';
-  const url = loc => 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.lat + '&longitude=' + loc.lon + '&current=' + CURRENT + '&hourly=' + HOURLY + '&daily=' + DAILY + '&timezone=Europe%2FBerlin&forecast_days=3';
+  // fine: sun and rain by the quarter of an hour as well, for going outside from home
+  const url = (loc, fine) => 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.lat + '&longitude=' + loc.lon + '&current=' + CURRENT + '&hourly=' + HOURLY + (fine ? '&minutely_15=' + QUARTER : '') + '&daily=' + DAILY + '&timezone=Europe%2FBerlin&forecast_days=3';
   const FRESH = 75 * 60e3; // the app fetches every 45 minutes; an older „current“ is no longer now
   const WET = 40, SURE = 20; // percent: from 40 on it is listed with its hours, below 20 it counts as dry
   const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
@@ -50,6 +53,45 @@
     return { d, from, lo: at(D.temperature_2m_min, i), hi: at(D.temperature_2m_max, i), code, wet: R, top: any ? Math.round(top) : null, kind, wind, gust, sun: sun(w, d), uv: at(D.uv_index_max, i) };
   }
 
+  // ---------- The best time to go outside (2.40) ----------
+  // A day in quarters of an hour: share of sun, rain, chance of rain, degrees. All sums of Open-Meteo count for the time before the hour
+  // or quarter they stand at. Without values by the quarter (kept from before 2.40, or another region) those of the hour count
+  function quarters(w, d) {
+    const H = (w && w.hourly) || {}, M = (w && w.minutely_15) || {}, T = H.time || [], first = (M.time || []).indexOf(d + 'T00:15'), I = [], out = [];
+    for (let h = 0; h <= 24; h++) I.push(T.indexOf(h < 24 ? d + 'T' + pad(h) + ':00' : E.addDays(d, 1) + 'T00:00'));
+    for (let q = 0; q < 96; q++) {
+      const h = Math.floor(q / 4), i = I[h + 1], k = first < 0 ? -1 : first + q, f = (q % 4 + 0.5) / 4, x = at(M.sunshine_duration, k), y = at(H.sunshine_duration, i), r = at(M.precipitation, k), s = at(H.precipitation, i);
+      const mix = a => { const u = at(a, I[h]), v = at(a, i); return u == null ? v : v == null ? u : u + (v - u) * f; };
+      out.push({ m: q * 15, sun: x != null ? x / 900 : y != null ? y / 3600 : null, mm: r != null ? r : s != null ? s / 4 : 0, p: at(H.precipitation_probability, i) || 0, t: mix(H.temperature_2m), a: mix(H.apparent_temperature), g: at(H.wind_gusts_10m, i) || 0 });
+    }
+    return out;
+  }
+  const mins = s => +s.slice(0, 2) * 60 + +s.slice(3, 5), mean = L => (L.length ? L.reduce((a, b) => a + b, 0) / L.length : 0);
+  // The stretch with the largest sum: short weak moments in between do not cut it, long ones and rain (NO) do
+  const NO = -99;
+  function stretch(V) {
+    let best = null, a = 0, sum = 0;
+    V.forEach((v, i) => { if (sum <= 0) { a = i; sum = 0; } sum += v; if (!best || sum > best.sum) best = { a, b: i + 1, sum }; });
+    return best && best.sum > 0 ? best : null;
+  }
+  const OUT = { least: 3, sun: 0.6, apart: 0.3, hot: 29, cool: 25, storm: 65 }; // quarters, shares of sun, felt degrees, km/h
+  // Between sunrise and sunset, and only when it stands out from the rest of the day: sun on a grey day, dry on a wet one, cool on a hot
+  // one. o: { lo, hi: earliest and latest minute, now: minute of the day }. Returns { from, to, why, t, now } or null
+  function outside(w, d, o) {
+    o = o || {}; const s = w ? sun(w, d) : null; if (!s) return null;
+    const now = o.now || 0, lo = Math.max(o.lo || 0, Math.ceil(mins(s.rise) / 15) * 15, Math.floor(now / 15) * 15), hi = Math.min(o.hi || 1440, Math.floor(mins(s.set) / 15) * 15);
+    const Q = quarters(w, d).filter(x => x.m >= lo && x.m < hi && x.t != null), bad = x => x.p >= WET || x.mm >= 0.1 || x.g >= OUT.storm; if (Q.length < OUT.least) return null;
+    const give = (r, why) => { const L = r ? Q.slice(r.a, r.b) : []; while (L.length && bad(L[0])) L.shift(); while (L.length && bad(L[L.length - 1])) L.pop();
+      if (L.length < OUT.least) return null;
+      const from = L[0].m, to = L[L.length - 1].m + 15; return to - Math.max(now, from) < 30 ? null : { from, to, why, t: mean(L.map(x => x.t)), now: from <= now, end: to >= hi }; };
+    if (Math.max(...Q.map(x => (x.a == null ? x.t : x.a))) >= OUT.hot) return give(stretch(Q.map(x => (bad(x) ? NO : (x.a == null ? x.t : x.a) > OUT.cool ? -2 : 1))), 'kühl');
+    if (Q.every(x => x.sun != null)) {
+      const r = stretch(Q.map(x => (bad(x) ? NO : x.sun - 0.5)));
+      if (r) { const A = mean(Q.slice(r.a, r.b).map(x => x.sun)), B = Q.filter((x, i) => i < r.a || i >= r.b); if (A >= OUT.sun && B.length >= OUT.least && mean(B.map(x => x.sun)) <= A - OUT.apart) { const g = give(r, 'sonne'); if (g) return g; } }
+    }
+    return Q.filter(bad).length >= Q.length * 0.4 ? give(stretch(Q.map(x => (bad(x) ? NO : 1 - x.p / 100))), 'trocken') : null;
+  }
+
   // ---------- In words ----------
   const deg = v => { const n = Math.round(v); return (n < 0 ? '−' + -n : String(n === 0 ? 0 : n)) + '°'; };
   const span = (lo, hi) => (lo == null || hi == null ? '' : deg(lo) === deg(hi) ? deg(lo) : deg(lo) + ' bis ' + deg(hi));
@@ -71,6 +113,14 @@
     return 'Wind ' + (most ? 'bis ' : '') + w + ' km/h' + (g >= 35 && g >= w + 10 ? ', Böen ' + g : '');
   }
   const sunText = s => (s ? 'Sonne ' + hm(s.rise) + ' bis ' + hm(s.set) : '');
+  // „Raus von 13:30 bis 15:45 Uhr, Sonne, 6°“, while it lasts „Jetzt raus, bis 15:45 Uhr Sonne, 6°“
+  const clock = m => Math.floor(m / 60) + (m % 60 ? ':' + pad(m % 60) : '');
+  function outText(x) {
+    if (!x) return '';
+    if (x.why === 'kühl') return (x.now ? 'Jetzt raus, bis ' + clock(x.to) + ' Uhr ist es kühl' : x.end ? 'Raus ab ' + clock(x.from) + ' Uhr, dann wird es kühler' : 'Raus von ' + clock(x.from) + ' bis ' + clock(x.to) + ' Uhr, da ist es noch kühl') + ', ' + deg(x.t);
+    const what = x.why === 'sonne' ? 'Sonne' : 'trocken';
+    return x.now ? 'Jetzt raus, bis ' + clock(x.to) + ' Uhr ' + what + ', ' + deg(x.t) : 'Raus von ' + clock(x.from) + ' bis ' + clock(x.to) + ' Uhr, ' + what + ', ' + deg(x.t);
+  }
   const uvText = v => (v != null && Math.round(v) >= 3 ? 'UV-Index ' + Math.round(v) + ', Sonnenschutz' : '');
 
   // ---------- Places ----------
@@ -121,7 +171,7 @@
     return first || { list: [], name: q, sure: true };
   }
 
-  const api = { url, now, day, deg, span, wetText, windText, sunText, uvText, norm, words, km, askUrl, where, label, short, search };
+  const api = { url, now, day, quarters, outside, outText, clock, deg, span, wetText, windText, sunText, uvText, norm, words, km, askUrl, where, label, short, search };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Weather = api;
 })(typeof window !== 'undefined' ? window : globalThis);

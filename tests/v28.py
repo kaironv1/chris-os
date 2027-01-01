@@ -111,7 +111,7 @@ async def main():
         assert y['pol']['bi'] == 120 and y['pol']['gr'] == 4 and y['pol']['er'] == 0 and y['aq'] == 24 and y['p'] == 1014 and y['fw'] == 1 and y['fa'] == 1, y
         assert abs(y['tx'] - y['tn'] - 6) < 0.6 and y['tn'] < y['tm'] < y['tx'], y
         assert d9['p'] == 1006 and d2['pol']['bi'] == 3, (d9, d2)
-        assert loc == '50.21,8.60', loc
+        assert loc == '51.31,9.50', loc
         assert changed is None, 'leise gespeichert: kein neuer Datenstand ' + str(changed)
         line = await pg.inner_text('.day-alert.env-line')
         assert line == 'Pollen: Birke stark', line

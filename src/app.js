@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser, WT = window.Weather;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.39';
+  const VERSION = '2.40';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -81,6 +81,8 @@
     if (migrate(st)) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* saved on next change */ } }
     return st;
   }
+  // The part of the country around home (2.40), for the holidays there
+  function homeRegion(st) { const h = (st.settings || {}).home; if (h && h.lat != null && !h.reg) h.reg = window.Wave.regionAt(h); }
   // Brings older saved states (v1.x) up to the current structure. Returns true if the version changed.
   function migrate(st) {
     st.wardrobe.tempOverride = st.wardrobe.tempOverride || {};
@@ -167,6 +169,9 @@
     // Weather, pollen and air quality per day (2.8): structure only, the app fetches the values itself
     st.env = st.env || {};
     st.env.days = st.env.days || {};
+    // Days of another kind than the week says (2.40): office, home office or free; kept for half a year, the trends look back on them
+    if (st.settings.days) Object.keys(st.settings.days).forEach(d => { if (d < E.addDays(E.today(), -180)) delete st.settings.days[d]; });
+    homeRegion(st);
     // Trips with a packing list (2.11): structure only
     st.trips = st.trips || [];
     window.Closet.ensure(st); // photographed wardrobe (2.27): structure only
@@ -186,13 +191,25 @@
     Object.keys(ms).forEach(d => { if (d < E.addDays(E.today(), -7)) delete ms[d]; });
     return changed;
   }
+  // Two windows, one state (2.40): a sticker can open a tab in Chrome while the app lies in the background. Every window keeps the whole state
+  // in memory, so the one that saves later would wipe out what the other has entered. A mark is written with every save: whoever finds
+  // another one there takes the saved state over first. Checked when the other saves, on coming back and before every tap
+  let rev = '';
+  const REV = 'chrisos.rev', revNow = () => { try { return localStorage.getItem(REV) || ''; } catch (e) { return rev; } };
+  rev = revNow();
+  function catchUp() {
+    if (!S || revNow() === rev) return false;
+    let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; } rev = revNow(); if (!st) return false;
+    if (ui.vault.on) st.vault = S.vault; // the room is open here: its key belongs to this copy
+    migrate(st); S = st; ver++; ui.memo = {}; return true;
+  }
   // quiet: no change of the data itself (backup, hint closed, view switched), so changedAt stays
   function save(quiet) {
     ver++; ui.memo = {};
     rmTouch();
     if (!quiet && S.meta) S.meta.changedAt = new Date().toISOString();
     try {
-      localStorage.setItem(KEY, JSON.stringify(S));
+      localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(REV, rev = uid('v'));
       if (ui.saveFail) { ui.saveFail = false; if (ui.toastAct === exportBackup) { ui.toastAct = null; $('#toast').classList.add('hidden'); } }
     } catch (e) {
       // The entries are still in memory: the notice stays until the backup is saved (2.14)
@@ -250,7 +267,7 @@
   }
   const backupLabel = (from, at) => 'Backup' + (devOf(from) ? ' vom ' + DEV_NAME[from] : '') + (at ? ' (' + stamp(at) + ')' : '');
   // Areas that can be switched off (2.35, K90): off means they show up nowhere, the entries stay. S.settings.areas holds only what was changed
-  const AREAS = [['reisen', 'Reisen'], ['rueckblick', 'Wochenrückblick'], ['erholung', 'Erholungskarte'], ['ki', 'KI-Trainer'], ['puls', 'Live-Puls'], ['google', 'Google Health'], ['exp', 'Experimente'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse'], ['einkauf', 'Einkaufslisten']];
+  const AREAS = [['zeile', 'Eintragen oder fragen'], ['raus', 'Zeit zum Rausgehen'], ['welle', 'Erkältungswelle'], ['reisen', 'Reisen'], ['rueckblick', 'Wochenrückblick'], ['erholung', 'Erholungskarte'], ['ki', 'KI-Trainer'], ['puls', 'Live-Puls'], ['google', 'Google Health'], ['exp', 'Experimente'], ['inspiration', 'Inspiration'], ['analyse', 'Analyse'], ['einkauf', 'Einkaufslisten']];
   const AREA_OFF = ['exp', 'inspiration', 'einkauf'];
   const areaOn = k => { const v = ((S && S.settings.areas) || {})[k]; return v == null ? !AREA_OFF.includes(k) : !!v; };
   const mainDevice = () => devOf(S && S.settings.mainDevice) || 'handy';
@@ -325,8 +342,8 @@
 
   // ---------- Weather ----------
   function loadWx() { try { WX = JSON.parse(localStorage.getItem(WXKEY) || 'null'); } catch (e) { WX = null; } }
-  const WX_V = 2; // values kept from before 2.36 lack the present, wind and sun, so they are fetched again
-  const fetchW = loc => getJSON(WT.url(loc));
+  const WX_V = 3; // values kept in an older form lack something (2.36: the present, wind, sun; 2.40: humidity, sunshine), so they are fetched again
+  const fetchW = (loc, fine) => getJSON(WT.url(loc, fine));
   async function refreshWeather(force) {
     const h = S.settings.home, o = S.settings.office;
     if (!h) return;
@@ -334,10 +351,10 @@
     if (!force && WX && WX.v === WX_V && WX.hk === hk && WX.ok === ok && Date.now() - WX.at < 45 * 60e3) return;
     try {
       // Without the office the weather at home still counts
-      const [home, office] = await Promise.all([fetchW(h), o ? fetchW(o).catch(() => null) : null]);
+      const [home, office] = await Promise.all([fetchW(h, true), o ? fetchW(o).catch(() => null) : null]);
       WX = { v: WX_V, at: Date.now(), hk, ok, home, office };
       try { localStorage.setItem(WXKEY, JSON.stringify(WX)); } catch (e) { /* ignore */ }
-      ui.wxError = false; ui.memo = {};
+      ui.wxError = false; ui.memo = {}; rmTouch(); // the message of the evening carries the weather as well
       if (!ui.vault.on) render();
     } catch (e) { ui.wxError = true; if (!WX && !ui.vault.on) render(); }
   }
@@ -768,8 +785,8 @@
       if (el.dataset.wired) return;
       el.dataset.wired = '1';
       if (HOVER[c.type]) HOVER[c.type](el, tip);
-      else if (c.type === 'line' || c.type === 'stack') {
-        let idx = c.pos ? c.pos.length - 1 : 0;
+      else if (c.type === 'line' || c.type === 'stack' || c.type === 'wave') {
+        let idx = c.at != null ? c.at : c.pos ? c.pos.length - 1 : 0;
         const show = i => {
           const C0 = CHARTS[el.dataset.id], pos = C0 && C0.pos; if (!pos || !pos.length) return; idx = Math.max(0, Math.min(pos.length - 1, i));
           const p = pos[idx], xh = el.querySelector('.xhair');
@@ -830,14 +847,15 @@
       erinnerungen: ['Erinnerungen', remindState(), remindPanel],
       bereiche: ['Bereiche', off ? off + ' ausgeschaltet' : 'alle an', () => `<p class="small muted">Ausgeschaltetes verschwindet, deine Einträge bleiben.</p>${setList(...AREAS.map(([k, l]) => swRow('ar-' + k, l, areaOn(k), `data-a="area" data-k="${k}"`)))}`],
       ich: ['Über mich', office ? 'Büro an ' + (office === 1 ? 'einem Tag' : office + ' Tagen') : 'Woche, Orte, Ziele', setMe],
+      aufkleber: ['Aufkleber', tagState(), tagPanel],
       google: ['Google Health', ghOn() ? 'eingerichtet' : 'im Test', () => setList(ghSettings())],
       daten: ['Daten', saved ? 'Backup ' + saved : 'noch kein Backup', setData],
       app: WEB ? ['Sperre und Aussehen', lock ? (HELLO ? 'Windows Hello' : 'Fingerabdruck') : 'ohne Sperre', setApp] : ['Aussehen', { auto: 'automatisch', light: 'hell', dark: 'dunkel' }[s.theme] || '', setApp]
     };
     if (P[sub]) return sheet(UP.einstellungen, P[sub][0], P[sub][2]());
-    return sheet(UP.heute, 'Einstellungen', `<div class="rows">${Object.entries(P).filter(([k]) => !AREA_OF['einstellungen/' + k] || areaOn(AREA_OF['einstellungen/' + k])).map(([k, x]) => goRow('einstellungen/' + k, x[0], x[1])).join('')}</div>
-      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Januar 2027. Zuletzt neu: Im Schrank hängen deine Teile in Fächern, die Looks zeigen Bilder statt langer Listen, und die Analyse passt auf einen Bildschirm.</p>
-      <details class="how about"><summary>Über diese App</summary><p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p></details>`);
+    return sheet(UP.heute, 'Einstellungen', `<div class="rows">${Object.entries(P).filter(([k]) => (!AREA_OF['einstellungen/' + k] || areaOn(AREA_OF['einstellungen/' + k])) && (k !== 'aufkleber' || nfcCan() || tagList().length)).map(([k, x]) => goRow('einstellungen/' + k, x[0], x[1])).join('')}</div>
+      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Januar 2027. Zuletzt neu: Oben auf Heute gibt es ein Feld zum Eintragen und Fragen, abends steht „Morgen“ bereit, und Aufkleber tragen etwas ein, wenn du das Handy daran hältst.</p>
+      <details class="how about"><summary>Über diese App</summary><p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Die Zahlen zur Erkältungswelle liest sie aus einer öffentlichen Datei des Robert Koch-Instituts bei GitHub. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p></details>`);
   }
   // Week, places, goals, clothes, health: four rows, each with what it says at the moment
   function setMe() {
@@ -847,7 +865,8 @@
     return `<div class="rows">${more('me-week', 'Woche und Orte', office ? 'Büro an ' + (office === 1 ? 'einem Tag' : office + ' Tagen') : 'kein Bürotag', () => setList(
         `<div style="display:block"><div class="weekdays">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label>${E.WD_LONG[i]}<select data-c="week" data-i="${i}">${dayOpts.map(([v, l]) => `<option value="${v}"${s.week[i] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></div>`,
         `<div><div><span class="lbl">Wohnort</span><p class="hint">${esc(s.home ? s.home.name : 'nicht gesetzt')}</p></div><button class="btn sm quiet" data-a="loc.open" data-k="home">Ändern</button></div>`,
-        `<div><div><span class="lbl">Büro</span><p class="hint">${esc(s.office ? s.office.name : 'nicht gesetzt')}. An Bürotagen zählt die kältere Temperatur.</p></div><div class="row"><button class="btn sm quiet" data-a="loc.open" data-k="office">Ändern</button>${s.office ? `<button class="btn sm ghost" data-a="loc.clear">Entfernen</button>` : ''}</div></div>`))}
+        `<div><div><span class="lbl">Büro</span><p class="hint">${esc(s.office ? s.office.name : 'nicht gesetzt')}. An Bürotagen zählt die kältere Temperatur.</p></div><div class="row"><button class="btn sm quiet" data-a="loc.open" data-k="office">Ändern</button>${s.office ? `<button class="btn sm ghost" data-a="loc.clear">Entfernen</button>` : ''}</div></div>`,
+        `<div><div><span class="lbl">Weg ins Büro</span><p class="hint">${esc(wayText())}</p></div><button class="btn sm quiet" data-a="ahead.way">Ändern</button></div>`))}
       ${more('me-goals', 'Ziele', [g.gym ? g.gym + '×\u00a0Kraft' : '', g.run ? g.run + '×\u00a0Laufen' : '', g.routine ? g.routine + '×\u00a0Dehnen' : ''].filter(Boolean).join(', '), () => setList(
         ...[['gym', 'Kraft pro Woche'], ['run', 'Laufen pro Woche'], ['routine', 'Dehnen pro Woche']].map(([k, l]) => `<div><span class="lbl">${l}</span><input type="number" class="inline-num" min="0" value="${g[k]}" data-c="goal" data-k="${k}" aria-label="${l}"></div>`),
         num('proteinGoal', 'Eiweiß pro Tag', 'g'), num('kcalGoal', 'Kalorien pro Tag', 'kcal', '–')))}
@@ -884,9 +903,9 @@
   }
 
   // ---------- Router ----------
-  const VIEWS = { heute: viewHeute, training: viewTraining, koerper: viewBody, outfit: viewOutfit, einstellungen: viewSettings };
+  const VIEWS = { heute: viewHeute, training: viewTraining, koerper: viewBody, outfit: viewOutfit, einstellungen: viewSettings, tipp: viewTag };
   // Pages of an area (2.35): switched off, their address leads to the page of the menu they belong to
-  const AREA_OF = { 'koerper/experimente': 'exp', 'outfit/inspiration': 'inspiration', 'outfit/analyse': 'analyse', 'outfit/einkauf': 'einkauf', 'outfit/reisen': 'reisen', 'einstellungen/google': 'google' };
+  const AREA_OF = { 'koerper/welle': 'welle', 'koerper/experimente': 'exp', 'outfit/inspiration': 'inspiration', 'outfit/analyse': 'analyse', 'outfit/einkauf': 'einkauf', 'outfit/reisen': 'reisen', 'einstellungen/google': 'google' };
   // Where a page from before 2.38 is now. Messages on the lock screen, calendar entries and an app left open there still use the old addresses.
   // A third part names the row that opens on the page: #/koerper/arzt/medikamente
   const MOVED = {
@@ -919,6 +938,7 @@
   function goUp(el) { const to = el.getAttribute('href').slice(2); if (trail[trail.length - 2] === (to.includes('/') ? to : to + '/')) history.back(); else location.hash = '#/' + to; }
   function render() {
     const row = landing(), r = route();
+    if (r.top === 'tipp' && r.sub) { tagRun(r.sub); return; }
     const rk = r.top + '/' + r.sub; walk(rk);
     // A day chosen in the check-in holds within Körper; elsewhere and on coming back it is today again (2.16)
     if (r.top !== 'koerper') ui.hDate = null;
@@ -931,7 +951,7 @@
     if (r.top !== 'training' || r.sub !== 'check') ui.chkDone = false;
     if (vaultRender(rk)) { lastRoute = rk; return; }
     const scroll = rk === lastRoute ? window.scrollY : 0;
-    const nav = r.top === 'einstellungen' ? 'heute' : r.top; // the settings belong to Heute
+    const nav = r.top === 'einstellungen' || r.top === 'tipp' ? 'heute' : r.top; // the settings belong to Heute
     document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', a.dataset.nav === nav ? 'page' : 'false'));
     const active = document.activeElement;
     const focusKey = active && active.dataset && (active.dataset.a || active.dataset.c || active.dataset.i) ? [active.dataset.a || active.dataset.c || active.dataset.i, active.dataset.id || '', active.dataset.e || '', active.dataset.s || '', active.dataset.v || '', active.dataset.k || ''].join('|') : null;
@@ -1270,7 +1290,7 @@
 
   // ---------- Actions ----------
   const A = {
-    'dlg.close': () => { if (!planReturn()) closeDialog(); },
+    'dlg.close': () => { if (!planReturn() && !lineReturn()) closeDialog(); },
     'confirm.ok': async () => { const fn = ui.confirm; ui.confirm = null; closeDialog(); if (fn) await fn(); },
     'toast.undo': () => { const u = ui.undo; ui.undo = null; $('#toast').classList.add('hidden'); if (u) { u(); save(); render(); const pe = $('#dlg[open] [data-pe]'); if (pe) reDialog(() => planDialog(pe.dataset.pe)); } },
     'dismiss': el => { S.meta.dismissed[el.dataset.k] = true; save(true); render(); },
@@ -1404,7 +1424,7 @@
     'loc.clear': () => { S.settings.office = null; save(); refreshWeather(true); render(); },
     'loc.search': () => placeSearch($('#loc-q').value.trim(), '#loc-res', 'loc.pick', { near: ui.locWhich === 'office' ? S.settings.home : null }),
     'loc.all': () => { place.all = true; placePaint(); },
-    'loc.pick': el => { const x = place.list[+el.dataset.i]; S.settings[ui.locWhich] = { name: WT.label(x), lat: +x.latitude.toFixed(4), lon: +x.longitude.toFixed(4) }; save(); closeDialog(); refreshWeather(true); refreshEnv(); render(); toast('Ort gespeichert: ' + WT.label(x)); }
+    'loc.pick': el => { const x = place.list[+el.dataset.i]; S.settings[ui.locWhich] = { name: WT.label(x), lat: +x.latitude.toFixed(4), lon: +x.longitude.toFixed(4) }; homeRegion(S); save(); closeDialog(); refreshWeather(true); refreshEnv(); render(); toast('Ort gespeichert: ' + WT.label(x)); }
   };
   const C = {
     'temp.set': el => { const v = el.value.trim(); if (v === '') delete S.wardrobe.tempOverride[el.dataset.d]; else S.wardrobe.tempOverride[el.dataset.d] = +v.replace(',', '.'); save(); render(); },
@@ -1467,6 +1487,7 @@
       <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
       <dialog class="sheet" id="dlg"></dialog>`);
     document.addEventListener('click', e => {
+      catchUp();
       const el = e.target.closest('[data-a]');
       if (!el) return;
       const fn = A[el.dataset.a];
@@ -1479,12 +1500,13 @@
       if (e.key === 'Enter' && !e.isComposing && e.target.dataset && e.target.dataset.enter && A[e.target.dataset.enter]) { e.preventDefault(); A[e.target.dataset.enter](e.target, e); }
     });
     $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') closeDialog(); });
-    $('#dlg').addEventListener('close', () => { if (!$('#dlg').open) { toastHome(); ui.planBack = null; } });
-    window.addEventListener('hashchange', render);
+    $('#dlg').addEventListener('close', () => { if (!$('#dlg').open) { toastHome(); ui.planBack = null; lineUi.back = ''; nfcStop(); } });
+    window.addEventListener('hashchange', () => { catchUp(); render(); });
+    window.addEventListener('storage', e => { if (e.key === REV && catchUp() && !ui.vault.on) render(); });
     let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(wireCharts, 150); });
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); });
     setInterval(() => { const c = document.querySelector('[data-clock]'); if (c) c.textContent = minText(+clockText()); }, 15000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mb.on) mobRun(false); if (rm.timer) rmSync(); vaultOnHidden(); return; } vaultOnVisible(); rmDrain().then(rmTouch); mobTidy(); refreshWeather(); refreshEnv(); refreshTrips(); if (!ui.vault.on) render(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mb.on) mobRun(false); if (rm.timer) rmSync(); vaultOnHidden(); return; } catchUp(); vaultOnVisible(); if (ui.tag && !ui.tag.none && Date.now() - ui.tag.at > 6e4 && route().top === 'tipp') tagHash('#/heute'); rmDrain().then(rmTouch); mobTidy(); refreshWeather(); refreshEnv(); refreshWave(); refreshTrips(); if (!ui.vault.on) render(); });
   }
   // ---------- Welcome: no data on this device yet ----------
   const LOGO = '<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#3E5C8A"/><path d="M341 171A120 120 0 1 0 341 341" fill="none" stroke="#F4F1EB" stroke-width="58" stroke-linecap="round"/><circle cx="364" cy="256" r="31" fill="#D39A6A"/></svg>';
@@ -1524,7 +1546,7 @@
   // ---------- Lock and updates (web version) ----------
   async function wipeDevice() {
     await rmWipe();
-    try { localStorage.removeItem(KEY); localStorage.removeItem(WXKEY); } catch (e) { /* storage blocked */ }
+    try { [KEY, REV, WXKEY, WV_KEY].forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage blocked */ }
     try { if (Photos.db) { Photos.db.close(); Photos.db = null; } } catch (e) { /* already closed */ }
     await new Promise(res => { try { const r = indexedDB.deleteDatabase('haltung-fotos'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch (e) { res(); } });
     await f3Forget();
@@ -1574,6 +1596,7 @@
     persistStorage();
     refreshWeather();
     refreshEnv();
+    refreshWave();
     refreshTrips();
     rmStart();
     if (ui.update) notice('Neue Version bereit', 'Jetzt laden', ui.update);
@@ -1582,7 +1605,7 @@
     const ghBack = ghTakeReturn(); // back from the Google sign-in (2.24, K75): token out of the address first
     S = load(); applyTheme(); loadWx();
     if (WEB) {
-      Lock.init({ appName: 'Chris OS', grace: 60, method: HELLO ? 'Windows Hello' : 'Fingerabdruck', onReset: wipeDevice, keepOpen: trainingKeep, onLimited: () => { if (!S) return; mb.only = !S.training.active; if (!limitedOk(route())) location.hash = mb.only ? '#/training/dehnen' : '#/training/session'; } }).then(r => { ui.lockOk = r.supported; if (S && $('#view') && route().top === 'einstellungen' && !ui.vault.on) render(); });
+      Lock.init({ appName: 'Chris OS', grace: 60, method: HELLO ? 'Windows Hello' : 'Fingerabdruck', onReset: wipeDevice, keepOpen: () => trainingKeep() || tagFree(), onLimited: () => { if (!S) return; mb.only = !S.training.active; if (!limitedOk(route())) location.hash = mb.only ? '#/training/dehnen' : '#/training/session'; } }).then(r => { ui.lockOk = r.supported; if (S && $('#view') && route().top === 'einstellungen' && !ui.vault.on) render(); });
       PWA.init({ onUpdate: offerUpdate });
     }
     if (!S) { welcome(); return; }

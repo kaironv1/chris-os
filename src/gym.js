@@ -1162,7 +1162,14 @@
       return [a, n, u];
     });
   }
-  const dayKind = (S, d) => { const t = (S.settings.week || {})[E.weekday(d)] || 'frei'; return t === 'buero' ? 'buero' : t === 'ho' || t === 'homeoffice' ? 'ho' : 'frei'; };
+  const dayKind = (S, d) => { const t = E.dayType(S, d); return t === 'buero' ? 'buero' : t === 'ho' || t === 'homeoffice' ? 'ho' : 'frei'; };
+  // Is a training at the gym likely that day (2.40)? The days planned in the profile, otherwise a weekday he has used at least four times in
+  // eight weeks; not once the goal of the week is reached
+  function gymDay(S, d) {
+    const P = profile(S), wd = E.weekday(d), ws = E.weekStart(d), L = S.training.sessions.filter(s => !s.imported && s.plan !== 'home'), days = f => new Set(L.filter(f).map(s => s.date)).size, goal = ((S.settings || {}).goals || {}).gym || 0;
+    if (goal && days(s => s.date >= ws && s.date < d) >= goal) return false;
+    return (P.trainDays || []).length ? P.trainDays.includes(wd) : days(s => s.date < d && s.date >= E.addDays(d, -56) && E.weekday(s.date) === wd) >= 4;
+  }
   // Week plan: office days get lunch and snack to take along (cooked the evening before), home office days a quick
   // warm lunch, the fish and the meat day get salmon and steak in the evening. Portions are scaled to the day's target.
   function weekPlan(S, monday, F) {
@@ -1467,7 +1474,7 @@
 
   const api = { MUSCLES, MUSCLE_NAME, POSTURE, GROWTH, FOCUS, focusOf, focusState, split, balance, shareAfter, doneSets, VOL, musclesOf, kindOf, longOf, exOf, KIND_NAME, CATALOG, catId, isCatId, entries, ensure, customExercise, GROUP_OPTS,
     planAdd, planReplace, planRemove, planMove, planSets, planNew, planDelete, TEMPLATES, inPlans, tune, exHistory, summary, liveRecord, dropOf, tired, nextSet, carryOn, warmSet, areaOf, setsOf, planSecs, pace, fit, restSecs, recovery, planHeavy, homeNext, homeKind, REC, sessionTime, sessionSecs: secsOf, history, volume, volState, alternatives, tips, applyFill, weightTrend,
-    DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind,
+    DEFAULT_PROFILE, profile, targets, RECIPES, SLOTS, zText, macros, weekPlan, shopList, prepList, timing, dayKind, gymDay,
     aiContext, AI_MODELS, aiSystem, aiUserText, aiParse, applyChange, weekFromAi, parseImport, parseSets, matchExercise, importRows, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Gym = api;

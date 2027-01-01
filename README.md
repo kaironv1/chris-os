@@ -4,6 +4,7 @@ Persönliche App mit vier Bereichen: Heute, Training, Körper und Outfit (frühe
 
 ## Stand
 
+- Version 2.40 (01.01.2027): Denkt voraus. Abends steht „Morgen“ bereit (Abfahrt, Glätte, Outfit, Tasche), auch als zweite Zeile unter der letzten Erinnerung. Erkältungswelle und die beste Zeit zum Rausgehen melden sich nur, wenn es etwas zu sagen gibt. Ein Feld auf Heute trägt alles ein und beantwortet Fragen. NFC-Aufkleber tragen etwas ein, wenn man das Handy daran hält. Siehe „Denkt voraus“, „Eine Zeile“ und „Aufkleber“ unten.
 - Version 2.39 (01.01.2027): Schrank, Looks und Analyse auf höchstens zwei Bildschirmen, auch mit vollem Schrank: Teile in Fächern, vier Bilder statt langer Listen, Dialoge mit Zeilen zum Aufklappen. Unerreichbarer Code ist weg. Siehe „Schrank“ unten.
 - Version 2.38 (01.01.2027): Vier Bereiche statt sechs. Gesundheit, Pflege und Essen stehen zusammen unter Körper, die Einstellungen hinter einem Zeichen oben auf Heute. Alte Adressen führen an den neuen Ort. Siehe „Seiten und Adressen“ unten.
 - Version 2.37.1 (01.01.2027): Figur zum Drehen: Hosenfalten und Pullover stoßen nicht mehr durch die Lage darüber, durchgehende Reißverschlüsse.
@@ -59,6 +60,10 @@ Persönliche App mit vier Bereichen: Heute, Training, Körper und Outfit (frühe
 | `src/ui-vault.js` | Verschlüsselter Raum: verstecktes Tor, Einrichten und Öffnen, Chronik, Muster, Gespräch, Türschwelle, Check-in, Mehr |
 | `src/ui-exp.js` | Körper, Experimente: Vorlagen, Dialog, laufendes Experiment mit Tagen, Ergebnis mit Hantel-Diagramm und Tag für Tag, Zeile im Check-in, Abschnitt im Bericht |
 | `src/remind.js`, `src/ui-remind.js` | Erinnerungen als Push: Zeiten, Texte und Plan (auch im Service Worker), Oberfläche mit Einschalten, Test und Ausschalten (siehe unten) |
+| `src/ahead.js`, `src/ui-ahead.js` | „Morgen“: Glätte, Scheiben, Jacke, Tasche und die Zeile für die Nachricht (auch im Service Worker); Seite, Weg ins Büro, Zeile am Abend |
+| `src/wave.js`, `src/ui-wave.js` | Erkältungswelle: offene Wochenzahlen des Robert Koch-Instituts lesen, einordnen, Kurve; Zeile auf Heute und Seite unter Körper, Verlauf |
+| `src/line.js`, `src/ui-line.js` | Eine Zeile: Text in Einträge oder Antworten übersetzen (`window.Line`); Feld, Vorschau, Ausführen mit Rückweg |
+| `src/ui-tags.js` | Aufkleber: Adresse ausführen, Bestätigung, Seite in den Einstellungen, NFC beschreiben |
 | `server/` | Server-Teil der Erinnerungen, landet als `api/` im Web-Build (siehe unten) |
 | `src/styles.css` | Design (Archivo, Denimblau, Oliv, Cognac; hell und dunkel) |
 | `fonts/` | Schrift Archivo (SIL Open Font License 1.1) |
@@ -112,13 +117,17 @@ python3 tests/v215.py        # Alle Dialoge bei 360 px, eigene Lebensmittel bear
 python3 tests/v214.py        # Ein Jahr erfundener Daten: Datenmenge, Zeit je Seite, kein seitliches Herausragen bei 360 px, Training-Verlauf mit Dehnen; Speicherzeile, Hinweis ab 85 %, Hinweis bei Speicherfehler mit Backup
 python3 tests/v234.py        # Erinnerungen als Push: einschalten, Testnachricht, Text und Abhaken im Service Worker, ändern, Fehler, ausschalten
 python3 tests/v235.py        # Punkte zum Abhaken morgens und abends, Bereiche aus und ein, alle Seiten zu und offen bei 360 px, Wörter je Seite, PC; Medikamente und Termine als Nachricht im Web-Build (einzelne Teile mit Namen, z. B. `python3 tests/v235.py abends`)
+python3 tests/v240.py        # Morgen, Zeit zum Rausgehen, Erkältungswelle, eine Zeile (jeder Eintrag samt Rückgängig), Aufkleber; im Web-Build die Nachricht am Abend, NFC beschreiben, Sperre, zwei Fenster (einzelne Teile mit Namen)
 python3 tests/v237.py        # Figur zum Drehen: drehen, vergrößern, antippen, Speicher, Fotos, Web-Version ohne Netz, ohne WebGL, PC
 python3 tests/v238.py        # Vier Bereiche: Menü, Zeichen für die Einstellungen, alle alten Adressen (geöffnet, angetippt, aus einer Nachricht), Zurück, Budget und Höhe je Seite, Körper, Verlauf, Arzt, Einstellungen, Schrank; jede Aktion von 2.37 gibt es noch, Blättern ändert keinen Eintrag (einzelne Teile mit Namen, z. B. `python3 tests/v238.py adressen`)
 node tests/figur3d_test.js   # Figur in 3D ohne Browser: jede Art von Teil, Lagen übereinander, Fotos, mehrere Worker (rund 2 Minuten)
 python3 tests/v236.py        # Startseite: Datum, Wetter an ein und zwei Orten, Ortssuche, kurze Abfrage, Symptome, drei Trainings, große Figur mit Fotos und Details, abends, PC
 node tests/push_test.js      # Erinnerungen: Zeiten, Texte, Plan, Medikamente, Termine; Server mit nachgestellten Diensten (anmelden, pünktlich klingeln, fremde Geräte, Ausfälle)
 node tests/food_test.js      # Lebensmitteltabelle (Energie plausibel), Texterkennung, Summen, Faktoren, Verläufe, seit 2.14 kein Alkohol aus Tippfehlern oder Wortteilen, seit 2.15 auch nicht aus Adjektiven („helles Brötchen“) oder Alkoholfreiem
-node tests/weather_test.js   # Wetter für Heute: jetzt, Regenzeiten, Wind, Sonne, Texte; Ortssuche mit Gemeinde und Entfernung
+node tests/weather_test.js   # Wetter für Heute: jetzt, Regenzeiten, Wind, Sonne, Texte, beste Zeit zum Rausgehen; Ortssuche mit Gemeinde und Entfernung
+node tests/ahead_test.js     # Morgen: Glätte, Scheiben, Regen auf dem Weg, Jacke wie im Outfit, Texte
+node tests/wave_test.js      # Erkältungswelle: Datei lesen, Wochen, Stufen, Regionen, Kurve, was zählt
+node tests/line_test.js      # Eine Zeile: Zahlen, Beschwerden, Tage im Text, jedes Lebensmittel bleibt Essen, Pflege, Kleidung, Fragen; 6.000 zufällige Zeilen ohne Absturz
 node tests/env_test.js       # Pollen-Stufen, Luftqualität, Tageswerte, was abgefragt wird, Einflüsse, Vergleich mit Beschwerden, eigene Pollenarten
 node tests/exp_test.js       # Selbstexperimente: Anlegen, Tage, Frage, Erkennung, Vergleich, Wörter, Erinnerung, Vorschläge, Zeile für den Wochenrückblick
 node tests/trip_test.js      # Reisen: Anlegen, Anlass, Wetter-Adressen und Tageswerte, Kontext, Budgets, Plan, Packliste, Zeile für Heute
@@ -179,20 +188,44 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 
 - Menü: `heute`, `training`, `koerper`, `outfit`, unten am Handy, links am PC. Die Einstellungen (`#/einstellungen`) öffnet das Zeichen oben rechts auf Heute; dort bleibt Heute markiert.
 - Jede Hauptseite zeigt ihre Hauptsache und darunter Zeilen: `goRow(Adresse, Titel, Stand)` führt auf eine Unterseite, `more(…)` klappt auf. Eine Unterseite baut `sheet(UP.koerper, Titel, Inhalt)`: oben der Weg zurück, dann der Titel. `tabs` gibt es nur noch im Schrank (Teile, Looks).
-- Unterseiten: `training/` zuhause (Dehnen), verlauf, trainer (Pläne und Trainer); `koerper/` verlauf, tag (Tageseintrag), essen, pflege, arzt, experimente; `outfit/` schrank, looks, reisen, analyse, inspiration, einkauf; `einstellungen/` erinnerungen, bereiche, ich, google, daten, app.
+- Unterseiten: `training/` zuhause (Dehnen), verlauf, trainer (Pläne und Trainer); `koerper/` verlauf, tag (Tageseintrag), essen, pflege, arzt, experimente; `outfit/` schrank, looks, reisen, analyse, inspiration, einkauf; `einstellungen/` erinnerungen, bereiche, ich, aufkleber, google, daten, app; seit 2.40 dazu `heute/morgen`, `koerper/welle` und `tipp/<Nummer>` für Aufkleber.
 - Alte Adressen: `MOVED` in `app.js` nennt zu jeder Adresse von vor 2.38 die neue. `landing()` ersetzt sie beim Zeichnen ohne Schritt im Verlauf des Browsers; so funktionieren Nachrichten, Kalendereinträge und Lesezeichen von früher weiter. Ein dritter Teil öffnet eine Zeile: `#/koerper/arzt/medikamente`. Wer eine Seite umzieht, trägt die alte Adresse dort ein.
 - Alles hat einen Ort: feste Angaben zur Gesundheit nur unter Einstellungen, Über mich; die Tabelle aller Check-ins unter Einstellungen, Daten; Erholung und die Liste der Pläne unter Pläne und Trainer.
 - „Aufgefallen“ im Verlauf (`Health.noticed`): höchstens drei Sätze, der deutlichste zuerst, keine zwei über dasselbe. Sie sagen, was nebeneinander steht, nie warum; darunter steht „Das sind Hinweise, keine Beweise“.
 
 ## Startseite (2.36)
 
-- Reihenfolge in `viewHeute`: Datum, Wetter, Hinweise, Figur, kurze Abfrage, was ansteht, die drei Trainings, Erledigtes. Läuft ein Training oder ein Timer, stehen die Trainings oben; ab 18 Uhr steht das Outfit für morgen unten.
+- Reihenfolge in `viewHeute`: Datum, das Feld „Eintragen oder fragen“, Wetter, Hinweise, Figur, kurze Abfrage, was ansteht, die drei Trainings, Erledigtes. Läuft ein Training oder ein Timer, stehen die Trainings oben; ab 18 Uhr steht unten, was morgen ansteht, und führt auf die Seite „Morgen“.
 - Wetter (`tdWeather`, `src/weather.js`): Der Zwischenspeicher `haltung.wetter` trägt eine Formatnummer (`WX_V`); ein Stand im alten Format wird neu geladen. „Jetzt“ ist der gemessene Wert, solange er jünger als 75 Minuten ist, sonst die Vorhersage für diese Stunde. Die Regenwahrscheinlichkeit einer Stunde gilt bei Open-Meteo für die Stunde davor, deshalb beginnt ein Regenfenster eine Stunde früher. An Bürotagen stehen Wohnort und Büro nebeneinander, abends eine Zeile für jetzt und darunter morgen.
 - Ortssuche (`Weather.search`): Die Geocoding-Schnittstelle kennt nur den Namen des Orts. Findet der ganze Text nichts, sucht die App Wort für Wort und filtert mit den übrigen Wörtern nach Gemeinde, Kreis, Land. Bei gleichen Namen stehen Gemeinde, Kreis und Entfernung zum Wohnort dabei. Ortsnamen stehen nur in den Einstellungen des Geräts, nie im Code.
 - Kurze Abfrage (`tdCheck`): Schlaf in halben Stunden, Schlafqualität, Energie, Stress, Atem, Befinden, immer sichtbar und änderbar. Vor 11 Uhr gelten Energie, Stress und Befinden für gestern. „Spürst du was?“ klappt die Beschwerden auf.
 - Trainings (`tdTrain`, `trRow`, `trStretch`): Zeilen für das Fitnessstudio (Plan, der an der Reihe ist), das Training zuhause (`Gym.homeNext`: erholte Muskeln zuerst, dann am längsten her) und Dehnen, auf Heute und oben unter Training.
 - Große Figur (`figZoom` in `src/ui-figure.js`): `dialog.figz`. Ein Teil antippen öffnet seine Fotos und Details, bei Teilen aus der Liste eine Lese-Ansicht mit „Bearbeiten“.
 - Sperre: `#lock` ist ein `<dialog>` mit `showModal()`, damit sie auch über offenen Fenstern liegt und sich entsperren lässt.
+
+## Denkt voraus (2.40)
+
+- Art des Tages (`Engine.dayType`): die Woche aus den Einstellungen, ein einzelner Tag kann anders sein (`settings.days[Datum]`, ein halbes Jahr lang), Feiertage sind frei. Dazu zählen die neun bundesweiten und die, die in der ganzen Region des Wohnorts gelten (`settings.home.reg`, aus den Koordinaten); `settings.holidays: false` schaltet sie ab. Alles, was nach Büro oder Homeoffice fragt, geht darüber.
+- „Morgen“ (`#/heute/morgen`): Abfahrt (`settings.way = { go, by }`), Glätte, Scheiben kratzen nur für ein Auto, das draußen steht, Outfit, Tasche (Essen aus dem Wochenplan, Sporttasche nach Trainingstagen oder Gewohnheit, Schirm, wenn es auf dem Weg regnet, eigene Dinge aus `settings.bag`), was abends vorzubereiten ist, Termine. „Liegt alles bereit“ steht in `ready[Datum]`. Vor vier Uhr gilt der Tag, der gleich beginnt.
+- Die Nachricht: `aheadNext()` legt vier Tage in den Plan, der Service Worker holt beim Klingeln das Wetter für beide Orte (höchstens sechs Sekunden), ohne Netz gilt der letzte Stand aus der App (`last`). Nie eine eigene Uhrzeit: Es braucht eine tägliche Erinnerung ab 17 Uhr. Ist sie schon abgehakt, kommt der Ausblick stumm allein. Der Server erfährt davon nichts.
+- Erkältungswelle: `GrippeWeb_Daten_des_Wochenberichts.tsv` (CC BY 4.0), donnerstags neu, direkt von GitHub (`connect-src` in `vercel.json`). Nur lesen, es geht nichts hinaus. Gespeichert werden die Wochen der letzten Winter (`localStorage chrisos.welle`, nicht im Backup). Die Stufe vergleicht die Woche mit allen kalten Wochen der Winter davor (oberstes Zehntel, oberes Drittel, unteres Drittel). Auf Heute steht eine Zeile ab „hoch“, bis die Seite gelesen ist. Die Frühwarnung rechnet davon unabhängig.
+- Zeit zum Rausgehen (`Weather.outside`): zusammenhängende Viertelstunden, die sich vom Rest des Tages abheben (Sonne, trocken, im Sommer kühl), im Homeoffice 11:00 bis 15:30, an freien Tagen 8:00 bis 20:30. Hebt sich nichts ab, steht nichts da.
+
+## Eine Zeile (2.40, `src/line.js`)
+
+- `Line.read(Text, X)` zerlegt den Text an Kommas, „und“ und Zeilen und liefert `parts` (Einträge mit Tag, Tageszeit, Wert und den Worten für die Vorschau), `rest` (nicht erkannt, je Stück eine Zeile; `note` nennt dazu das ganze Stück), `skip` (bekannt, zählt nicht), `ask` (Antwort), `page` (Seite beim Namen) oder `help` (Beispiele zeigen). Stücke in `X.notes` werden Notizen. Feste Regeln, keine KI.
+- Reihenfolge je Stück: Termin, Art des Tages, Skalen, Beschwerden, Gewicht, Temperatur, Laufen und Dehnen, Erinnerungen und Medikamente, Einflüsse, Maßnahmen, Kleidung, Pflege; was übrig bleibt, geht an `Food.parse`. Beschwerden ohne eigenen Namen in der App heißen wie eingetippt (`c:Zahnschmerzen`, wie „Andere“ im Tageseintrag). Fehlt noch etwas („Stress“, „Knie tut weh“, „erkältet“), trägt der Teil `ask` und Wörter zum Antippen (`pick`). Neue Regeln dürfen kein Lebensmittel abfangen, das prüft `line_test.js` mit jedem Namen der Tabelle.
+- `LINE_DO` in `ui-line.js` führt jeden Eintrag aus und gibt seinen Rückweg zurück. Eine neue Art braucht beides und einen Fall in `tests/v240.py` (`eintragen`), der den Zustand vorher und nach „Rückgängig“ vergleicht.
+- Was nur die App weiß (Namen eines Outfits, Wetter in Worten), kommt über `X` hinein, so läuft die Logik ohne Browser. Am PC öffnet der Schrägstrich das Feld von jeder Seite.
+
+## Aufkleber (2.40, `src/ui-tags.js`)
+
+- Die Zeile „Aufkleber“ steht in den Einstellungen nur, wenn das Gerät NFC beschreiben kann oder es schon Aufkleber gibt.
+- Auf dem NFC-Aufkleber steht nur `#/tipp/<zwölf zufällige Zeichen>`. Was er tut, steht in `tags` auf dem Gerät (`line` mit Worten für die Zeile, `care`, `gym`, `home`, `stretch`, `page`). Unbekannte Nummern lassen sich belegen, ohne den Aufkleber neu zu beschreiben.
+- `tagRun` läuft beim Zeichnen, ersetzt die Adresse sofort durch `#/tipp` und zählt denselben Aufkleber innerhalb von acht Sekunden einmal. Was schon eingetragen ist (Vitamine, Medikamente), wird nicht doppelt gezählt.
+- Mit Sperre läuft er ohne Fingerabdruck im eingeschränkten Modus (`keepOpen`, `Lock.pass()`) und zeigt nur, was auf ihm steht. Eine Seite öffnen darf er so nicht.
+- Beschreiben mit Web NFC (`NDEFReader`, nur Chrome auf Android). Ab Android 16 behandelt das System die Adresse wie einen normalen Link, dann geht die installierte App auf, davor ein Tab in Chrome (laut Dokumentation, am Gerät noch nicht geprüft).
+- Zwei Fenster, ein Speicher: `save()` schreibt eine Marke (`chrisos.rev`). Findet ein Fenster eine fremde, übernimmt es zuerst den gespeicherten Stand (`catchUp`): beim Ereignis `storage`, beim Zurückkommen und vor jedem Tipp.
 
 ## Figur zum Drehen (2.37, `src/3d/`)
 

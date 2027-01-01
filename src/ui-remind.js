@@ -17,7 +17,7 @@
     return RM.plan(S.remind, S.grooming.tasks.filter(x => (x.slot === 'rhythmus' || x.slot === 'vorsorge') && !x.off).map(x => ({ id: x.id, n: x.name, d: E.due(S, x, t).date, e: x.every, w: !!x.weekend })),
       S.health.meds.filter(m => !m.stopped && (!m.end || m.end >= D[0])).map(m => ({ id: m.id, n: m.name, T: m.times.slice(), a: m.start, b: m.end || '' })),
       S.health.appts.filter(a => !a.done && a.date >= t).map(a => { const x = docById(a.doc) || {}; return { id: a.id, d: a.date, h: a.time || '', n: x.title || 'Arzttermin', w: x.name || '' }; }),
-      D.flatMap(d => medsDue(d).filter(x => x.done).map(x => d + ' ' + x.m.id + ' ' + x.t)), D.flatMap(d => Object.keys(S.remind.done[d] || {}).map(id => d + ' ' + id)));
+      D.flatMap(d => medsDue(d).filter(x => x.done).map(x => d + ' ' + x.m.id + ' ' + x.t)), D.flatMap(d => Object.keys(S.remind.done[d] || {}).map(id => d + ' ' + id)), S.remind.ahead.on ? aheadNext() : null);
   }
   // Daily reminders ticked off (2.36.1): when, or 0 for left out; kept for five weeks
   function remSet(d, id, v) {
@@ -208,6 +208,7 @@
         ${r.list.length < RM.MAX ? `<div><button class="btn sm quiet" data-a="rm.new">${ic('plus')}Tägliche Erinnerung</button></div>` : ''}
         ${swRow('rm-meds', 'Medikamente', r.meds.on, 'data-a="rm.flag" data-k="meds"', 'zu ihrer Uhrzeit')}
         ${swRow('rm-appt', 'Arzttermine', r.appt.on, 'data-a="rm.flag" data-k="appt"', 'am Vorabend um ' + RM.show(RM.apptTime(r)))}
+        ${swRow('rm-ahead', 'Ausblick auf morgen', r.ahead.on, 'data-a="rm.flag" data-k="ahead"', RM.dusk(r) ? 'als zweite Zeile um ' + RM.show(RM.dusk(r)) : 'braucht eine tägliche Erinnerung ab 17 Uhr')}
         ${swRow('rm-names', 'Namen zeigen', r.names, 'data-a="rm.flag" data-k="names"', 'Ausgeschaltet steht auf dem Sperrbildschirm nur „Medikament“ und „Arzttermin“.')}
         ${RM.times(r).length ? '' : '<div><p class="hint">Ohne tägliche Erinnerung kommen Medikamente und Termine nur an, wenn die App am Tag davor offen war.</p></div>'}
         <div><p class="hint">Der Server kennt nur Uhrzeiten, Zeitzone und die Zustelladresse dieses Geräts. Den Text setzt dein Handy selbst ein. Zugestellt wird über Google, wie bei jeder App.</p></div>

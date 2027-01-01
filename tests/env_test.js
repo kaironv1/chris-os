@@ -79,9 +79,9 @@ eq(Env.need({ days: full('2026-07-01', today), at: now }, '2026-07-01', today, n
 eq(Env.need({ days: full('2026-11-10', today), at: now }, today, today, now), { past: 0, gap: null }, 'erster Check-in heute');
 
 // 7. Adressen
-const loc = { lat: 50.2, lon: 8.58 };
+const loc = { lat: 51.3, lon: 9.48 };
 const u1 = Env.url('wx', loc, { past: 5 });
-ok(u1.startsWith('https://api.open-meteo.com/v1/forecast?latitude=50.2&longitude=8.58&hourly=temperature_2m,pressure_msl,precipitation&timezone=Europe%2FBerlin') && u1.endsWith('&past_days=5&forecast_days=1'), u1);
+ok(u1.startsWith('https://api.open-meteo.com/v1/forecast?latitude=51.3&longitude=9.48&hourly=temperature_2m,pressure_msl,precipitation&timezone=Europe%2FBerlin') && u1.endsWith('&past_days=5&forecast_days=1'), u1);
 const u2 = Env.url('aq', loc, { past: 92 });
 ok(u2.startsWith('https://air-quality-api.open-meteo.com/v1/air-quality?') && u2.includes('hourly=european_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen') && u2.endsWith('&past_days=92&forecast_days=1'), u2);
 const u3 = Env.url('wx', loc, { start: '2026-07-01', end: '2026-08-19' });

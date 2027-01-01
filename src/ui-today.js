@@ -1,7 +1,7 @@
   // ---------- Heute (2.35, 2.36) – inserted into app.js at build time ----------
-  // From the top: the full date and the weather, warnings, the outfit as a small figure (a tap shows it large), the short check-in, what
+  // From the top: the full date, the field for everything (ui-line.js) and the weather, warnings, the outfit as a small figure (a tap shows it large), the short check-in, what
   // is due today, the three ways to train, what is done. Check-in and training always stay and can be changed (wish of 31.12.); of what
-  // is due, only five rows show. From 18:00 on the weather is that of tomorrow, and the outfit for tomorrow comes at the end.
+  // is due, only five rows show. From 18:00 on the weather is that of tomorrow, and what tomorrow asks for comes at the end (ui-ahead.js).
   // A row has a circle to tick or an icon, a name and at most one action. Where there is more to it, the name opens the row in place.
   const TD_MAX = 5; // rows of what is due shown at once
   const tdEvening = () => new Date().getHours() >= 18;
@@ -25,13 +25,21 @@
     if (!hs) return `<section class="wx" aria-label="Wetter"><button class="link-btn wx-set" data-a="loc.open" data-k="home">Wohnort fürs Wetter eintragen</button>${own}</section>`;
     const at = d2 => (WX && WX.hk === wxKey(hs) ? WT.day(WX.home, d2, d2 === d ? t.getHours() : from) : null), x = at(day);
     if (!x) return `<section class="wx" aria-label="Wetter"><p class="wx-one">${ui.wxError ? 'Wetter gerade nicht erreichbar' : 'Wetter wird geladen'}</p>${own}</section>`;
-    const office = S.settings.week[E.weekday(day)] === 'buero', two = office && !!os, now = WT.now(WX.home, WX.at, t), y = two && WX.ok === wxKey(os) ? WT.day(WX.office, day, from) : null;
+    const office = E.dayType(S, day) === 'buero', two = office && !!os, now = WT.now(WX.home, WX.at, t), y = two && WX.ok === wxKey(os) ? WT.day(WX.office, day, from) : null;
     const ol = `Büro${office && !os ? '-Ort fürs Wetter eintragen' : ''}`, bright = eve || t.getHours() < 17, uv = bright ? WT.uvText(Math.max(x.uv || 0, (y && y.uv) || 0)) : '', sun = [WT.sunText(x.sun), uv].filter(Boolean).join(', ');
     const tn = eve && now && now.t != null ? at(d) : null, line = tn ? ['Jetzt ' + WT.deg(now.t), now.a != null ? 'gefühlt ' + WT.deg(now.a) : '', now.code != null ? sky(now.code, now.night).replace(/^./, c => c.toLowerCase()) : '', tn.wet.length ? WT.wetText(tn) : ''].filter(Boolean).join(', ') : '';
     return `${line ? `<p class="page-sub wx-now">${esc(line)}</p>` : ''}<section class="wx${two ? ' two' : ''}" aria-label="Wetter ${eve ? 'morgen' : 'heute'}">${eve ? `<h2 class="wx-day">Morgen, ${E.WD_LONG[E.weekday(day)]}</h2>` : ''}
       <div class="wx-c">${wxPlace(WX.home, x, eve ? null : now, two ? WT.short(hs.name) : '', two ? '' : sun)}${two ? (y ? wxPlace(WX.office, y, eve ? null : WT.now(WX.office, WX.at, t), WT.short(os.name)) : wxNone(WT.short(os.name), 'Wetter gerade nicht erreichbar')) : ''}</div>
-      ${two && sun ? `<p class="wx-one">${esc(sun)}</p>` : ''}${own}${office && !os ? `<button class="link-btn wx-set" data-a="loc.open" data-k="office">${ol}</button>` : ''}</section>`;
+      ${two && sun ? `<p class="wx-one">${esc(sun)}</p>` : ''}${tdOut(day)}${own}${office && !os ? `<button class="link-btn wx-set" data-a="loc.open" data-k="office">${ol}</button>` : ''}</section>`;
   }
+  // The best time to go outside (2.40): around noon when he works at home, all day when he is off, never on office days. Only when it
+  // stands out from the rest of the day, not while travelling and not while he should rest
+  function outOf(day) {
+    const k = E.dayType(S, day), t = new Date(), tl = areaOn('reisen') ? TR.todayLine(S, day) : null;
+    if (!areaOn('raus') || k === 'buero' || !S.settings.home || !WX || WX.hk !== wxKey(S.settings.home) || (tl && tl.st === 'unterwegs') || /schonen|arzt/.test(H.warning(S, E.today()).level)) return null;
+    return WT.outside(WX.home, day, Object.assign({ now: day === E.today() ? t.getHours() * 60 + t.getMinutes() : 0 }, k === 'ho' ? { lo: 660, hi: 930 } : { lo: 480, hi: 1230 }));
+  }
+  function tdOut(day) { const x = outOf(day); return x ? `<p class="wx-out">${ic(x.why === 'sonne' ? 'sun' : 'free')}<span>${esc(WT.outText(x))}</span></p>` : ''; }
   // Early warning, pollen and air only when they have something to say, one line each
   const alertLine = (c, i, t) => `<p class="day-alert ${c}">${ic(i)}<span>${t}</span></p>`;
   function warnLine(d) {
@@ -45,7 +53,7 @@
       const sel = EV.sel(S), P = EV.pollen(x, sel), b = EV.aqiBand(x.aq);
       air = [P && P.max >= 2 ? 'Pollen: ' + EV.polText(x, 2, sel) : '', b && b.i >= 3 ? 'Luft ' + b.l : ''].filter(Boolean);
     }
-    return warnLine(d) + (air.length ? alertLine('env-line', 'free', esc(air.join(', '))) : '');
+    return warnLine(d) + waveLine(d) + (air.length ? alertLine('env-line', 'free', esc(air.join(', '))) : '');
   }
 
   // ---------- Outfit: the figure and one sentence; a tap shows it large (ui-figure.js) ----------
@@ -59,9 +67,8 @@
     return trip && trip.o ? { o: trip.o, trip: tl.t.id } : { o: suggestionFor(d).res.fav, trip: '' };
   }
   function tdFit(d) {
-    const tom = d !== E.today(), { o, trip } = dayFit(d); if (!o) return '';
-    const head = tom ? 'Morgen' : trip ? 'Aus dem Koffer' : '';
-    return `<button class="day-fit" data-a="fit.zoom" data-d="${d}" aria-haspopup="dialog"><span class="day-fig">${fitFig(o, 'Figur im Outfit für ' + (tom ? 'morgen' : 'heute') + ', groß zeigen')}</span><span class="day-fit-t">${head ? `<span class="day-fit-h">${esc(head)}</span>` : ''}<span class="day-fit-n">${esc(fitNames(o))}</span></span></button>`;
+    const { o, trip } = dayFit(d), head = trip ? 'Aus dem Koffer' : ''; if (!o) return '';
+    return `<button class="day-fit" data-a="fit.zoom" data-d="${d}" aria-haspopup="dialog"><span class="day-fig">${fitFig(o, 'Figur im Outfit für heute, groß zeigen')}</span><span class="day-fit-t">${head ? `<span class="day-fit-h">${esc(head)}</span>` : ''}<span class="day-fit-n">${esc(fitNames(o))}</span></span></button>`;
   }
 
   // ---------- Rows ----------
@@ -201,6 +208,7 @@
   // What is done today, each with the way back where there is one; check-in and training show it in their own rows
   function tdDone(d) {
     const L = [];
+    if (tdEvening() && (S.ready || {})[E.addDays(d, 1)]) L.push(['ahead.ready', `data-d="${E.addDays(d, 1)}"`, 'Morgen liegt bereit', '#/heute/morgen']);
     if (wornOn(d)) L.push(['wear.undo', `data-d="${d}"`, 'Outfit getragen', '#/outfit']);
     medsDue(d).filter(y => y.done).forEach(y => L.push(['med.take', `data-id="${y.m.id}" data-t="${y.t}" data-d="${d}"`, y.m.name + ' ' + y.t + (y.skip ? ', ausgelassen' : ''), '#/koerper/arzt/medikamente']));
     if (rmOnHere()) S.remind.list.filter(x => x.id in (S.remind.done[d] || {})).forEach(x => L.push(['rem.take', `data-id="${esc(x.id)}" data-d="${d}"`, x.text + (S.remind.done[d][x.id] ? '' : ', ausgelassen'), '#/einstellungen/erinnerungen']));
@@ -214,12 +222,13 @@
     return `<li class="day-row" data-row="done"><div class="day-line"><span class="day-meta day-n">${L.length} erledigt</span><button class="day-act" data-a="fold" data-k="done" aria-expanded="${open}">${open ? 'Zuklappen' : 'Ansehen'}</button></div>${open ? `<ul class="day-done">${L.map(([a, data, n, href]) => `<li>${a ? tdTick(a, data, n + ', zurücknehmen', true) : `<span class="day-tick" aria-hidden="true"><i class="on">${ic('check')}</i></span>`}<a class="day-name" href="${href}">${esc(n)}</a></li>`).join('')}</ul>` : ''}</li>`;
   }
 
-  function viewHeute() {
+  function viewHeute(sub) {
+    if (sub === 'morgen') return viewAhead();
     const d = E.today(), eve = tdEvening(), due = tdRows(d) + tdDoneRow(d), live = !!(S.training.active || trLive());
-    return `<div class="page day"><header class="day-head"><a class="icon-btn day-set" href="#/einstellungen" aria-label="Einstellungen" title="Einstellungen">${ic('settings')}</a><h1 class="page-title">${E.WD_LONG[E.weekday(d)]}</h1><p class="page-sub">${esc(E.fmtDate(d))}</p>${tdWeather(d)}${tdAlerts(d)}</header>
+    return `<div class="page day"><header class="day-head"><a class="icon-btn day-set" href="#/einstellungen" aria-label="Einstellungen" title="Einstellungen">${ic('settings')}</a><h1 class="page-title">${E.WD_LONG[E.weekday(d)]}</h1><p class="page-sub">${esc(E.fmtDate(d))}</p>${lineBar()}${tdWeather(d)}${tdAlerts(d)}</header>
       ${live ? tdTrain(d) : ''}${eve || wornOn(d) ? '' : tdFit(d)}${tdCheck(d)}
       ${due ? `<ul class="day-list day-due">${due}</ul>` : ''}${live ? '' : tdTrain(d)}
-      ${eve ? tdFit(E.addDays(d, 1)) : ''}</div>`;
+      ${eve ? tdAhead(E.addDays(d, 1)) : ''}</div>`;
   }
 
   const foldSet = (k, on) => { foldOpen(k); ui.open[k] = !!on; try { sessionStorage.setItem(FOLD_KEY, JSON.stringify(ui.open)); } catch (e) { /* storage blocked */ } };

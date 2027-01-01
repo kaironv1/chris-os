@@ -19,8 +19,20 @@ self.addEventListener('fetch', e => {
 // Die Nachricht vom Server ist leer. Was sie sagt, setzt remind.js hier auf dem Gerät aus dem Plan zusammen, den die App in
 // IndexedDB ablegt (chrisos-push: plan, inbox, last, test, dev). Abgehaktes wartet in „inbox“, bis die App offen ist.
 /*@@REMIND@@*/
-const RM = self.Remind;
+/*@@AHEAD@@*/
+const RM = self.Remind, AH = self.Ahead;
 const rmTell = async m => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage(m));
+// Der Ausblick auf morgen (2.40): Wetter für beide Orte von jetzt, höchstens sechs Sekunden lang; ohne Netz gilt der letzte Stand aus der App
+async function rmAhead(plan, now, last) {
+  const x = RM.ahead(plan, now, last); if (!x) return null;
+  const get = async p => {
+    if (!p) return null;
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+    try { const r = await fetch(AH.url(p), { signal: c.signal }); return r.ok ? await r.json() : null; } catch (e) { return null; } finally { clearTimeout(t); }
+  };
+  const [home, office] = await Promise.all([get(plan.ahead.home), x.k === 'buero' ? get(plan.ahead.office) : null]);
+  return AH.line(x, (home && AH.look(home, office, x)) || x.last, RM.iso(now));
+}
 async function rmPush() {
   const at = Date.now(); let list = null, test = false, plan = null, dev = null, now = new Date(at);
   try {
@@ -28,7 +40,7 @@ async function rmPush() {
     now = RM.local(now, dev && dev.body.tz); const slot = plan ? RM.key(plan, now) : '';
     test = !!asked && Math.abs(at - asked) < 120000;
     if (!test && slot && last && last.slot >= slot) return rmTimes(plan, dev, now); // schon gezeigt: eben verschoben, gelöscht oder doppelt zugestellt
-    list = test ? [RM.hello(plan, now)] : plan ? RM.compose(plan, now, last && last.slot) : null;
+    list = test ? [RM.hello(plan, now)] : plan ? RM.compose(plan, now, last && last.slot, await rmAhead(plan, now, last && last.slot).catch(() => null)) : null;
     if (test) await RM.kv('test', () => null);
     else await RM.kv('last', () => ({ at, slot }));
   } catch (e) { /* Speicher gesperrt: dann der allgemeine Hinweis */ }
@@ -37,7 +49,7 @@ async function rmPush() {
   // Dasselbe Medikament ist wieder dran: Die ältere Nachricht verschwindet, damit nie zwei Einnahmen nebeneinander stehen
   const again = list.flatMap(n => (n.meds || []).map(RM.medOf));
   if (again.length) (await self.registration.getNotifications()).forEach(o => { const m = (o.data || {}).meds; if (m && m.every(x => again.includes(RM.medOf(x)))) o.close(); });
-  for (const n of list) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: !n.quiet, silent: !!n.quiet, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', lang: 'de', data: { url: n.url, ids: n.ids || null, meds: n.meds || null, rem: n.rem || null }, actions: n.act ? [{ action: 'done', title: n.act }] : [] });
+  for (const n of list) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: !n.quiet, silent: !!n.quiet, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', lang: 'de', data: { url: n.url, ids: n.ids || null, meds: n.meds || null, rem: n.rem || null }, actions: (n.act ? [{ action: 'done', title: n.act }] : []).concat(n.more ? [{ action: 'more', title: n.more }] : []) });
   await rmTell({ type: 'rm-push', test });
   if (!test) await rmTimes(plan, dev, now);
 }

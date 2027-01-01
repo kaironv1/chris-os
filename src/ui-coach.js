@@ -15,7 +15,7 @@
   // The same holds for a stretching session (2.32) for an hour; in it only the timer opens without the fingerprint.
   const mobKeep = () => { const a = S && S.mob && S.mob.active; return !!(a && Date.now() - a.start < 3600e3); };
   const trainingKeep = () => !!(S && S.training && S.training.active && Date.now() - S.training.active.start < 4 * 3600e3) || mobKeep();
-  const limitedOk = r => r.top === 'training' && ((!mb.only && ['', 'session', 'trainer'].includes(r.sub || '')) || (r.sub === 'dehnen' && (mobKeep() || !!mb.fin)));
+  const limitedOk = r => r.top === 'tipp' || r.top === 'training' && ((!mb.only && ['', 'session', 'trainer'].includes(r.sub || '')) || (r.sub === 'dehnen' && (mobKeep() || !!mb.fin)));
   const limitedNow = () => !!(WEB && Lock.limited && Lock.limited());
 
   // ---------- Lighter week ----------

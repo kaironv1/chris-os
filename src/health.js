@@ -447,7 +447,7 @@
       ['Knoblauch oder Zwiebeln', d => !!F(d).knoblauch],
       ['Lange nichts gegessen', d => !!F(d).nuechtern],
       ['Krafttraining am Vortag', d => S.training.sessions.some(s => !s.imported && s.date === E.addDays(d, -1))],
-      ['Bürotag', d => ((S.settings && S.settings.week) || {})[E.weekday(d)] === 'buero'],
+      ['Bürotag', d => E.dayType(S, d) === 'buero'],
       ['Jemand im Umfeld krank', d => !!F(d).umfeld],
       ['Ausgekühlt oder gefroren', d => !!F(d).kalt]
     ];

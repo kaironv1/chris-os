@@ -21,7 +21,8 @@ def fixture(base_temp, rain_peak, today=None, old=False):
          "daily": {"time": daily_t, "weather_code": [61, 3, 2], "temperature_2m_max": tmax, "temperature_2m_min": tmin, "precipitation_probability_max": [rain_peak, 20, 10], "uv_index_max": UV}}
     if old: return w
     hours = [int(x[11:13]) for x in times]
-    w['hourly'].update(weather_code=[61 if 12 <= h <= 16 and rain_peak >= 40 else 3 for h in hours], wind_speed_10m=[10 + h / 2 for h in hours], wind_gusts_10m=[22 + h for h in hours])
+    w['hourly'].update(weather_code=[61 if 12 <= h <= 16 and rain_peak >= 40 else 3 for h in hours], wind_speed_10m=[10 + h / 2 for h in hours], wind_gusts_10m=[22 + h for h in hours],
+                       relative_humidity_2m=[82] * len(hours), precipitation=[0.6 if 12 <= h <= 16 and rain_peak >= 40 else 0 for h in hours], sunshine_duration=[0] * len(hours))
     w['daily'].update(sunrise=[f'{d}T08:24' for d in daily_t], sunset=[f'{d}T16:31' for d in daily_t], wind_speed_10m_max=[21.5] * 3, wind_gusts_10m_max=[45] * 3)
     w['current'] = {"time": f"{d0.isoformat()}T12:00", "temperature_2m": base_temp, "apparent_temperature": round(base_temp - 3.2, 1), "weather_code": 3, "is_day": 1, "wind_speed_10m": 14.4, "wind_gusts_10m": 31.0}
     return w
@@ -55,8 +56,23 @@ def env_fixture(url, today=None, aq=None, wx=None):
                     x = round(x + 3 * math.sin((h - 9) / 24 * 2 * math.pi), 1)
                 H[key].append(x)
     return {'hourly': H}
-async def env_routes(ctx, today=None, aq=None, wx=None, log=None):
-    """Fängt die Abfragen für Wetter, Pollen und Luft ab (nach den Wetter-Routen anmelden, sie gehen vor)."""
+def wave_file(today=None, now=3000):
+    """Wochenzahlen wie vom Robert Koch-Institut, erfunden: Jeder Winter steigt bis Weihnachten auf 8 % und fällt wieder. Die neueste
+    Woche ist die, die heute da sein muss; now ist ihr Wert je 100.000, ohne Angabe niedrig, dann bleibt es auf Heute still."""
+    t = today or datetime.date.today(); mon = lambda d: d - datetime.timedelta(days=d.weekday())
+    last = mon(t) - datetime.timedelta(days=7 if t.weekday() >= 3 else 14); rows = ['Meldungen\tSaison\tErkrankung\tAltersgruppe\tRegion\tKalenderwoche\tInzidenz']
+    d = last - datetime.timedelta(weeks=270)
+    while d <= last:
+        y, w, _ = d.isocalendar(); i = (w - 40) % 52; v = 3000 + 5000 * (i / 11 if i <= 11 else max(0, (33 - i) / 22)) + (d.toordinal() // 7 * 37 % 9) * 110 + y % 5 * 90
+        if d == last: v = now
+        for reg in ('Bundesweit', 'Norden (West)', 'Mitte (West)', 'Osten', 'Sueden'): rows.append(f'100\tx\tARE\t00+\t{reg}\t{y}-W{w:02d}\t{round(v)}')
+        rows.append(f'100\tx\tARE\t0-4\tBundesweit\t{y}-W{w:02d}\t{round(v * 2)}'); d += datetime.timedelta(days=7)
+    return '\n'.join(rows) + '\n'
+async def env_routes(ctx, today=None, aq=None, wx=None, log=None, wave=None):
+    """Fängt die Abfragen für Wetter, Pollen, Luft und Erkältungswelle ab (nach den Wetter-Routen anmelden, sie gehen vor)."""
+    async def figures(route):
+        await route.fulfill(status=200, content_type='text/plain', headers={'Access-Control-Allow-Origin': '*'}, body=wave or wave_file(today))
+    await ctx.route('https://raw.githubusercontent.com/**', figures)
     async def answer(route):
         if log is not None:
             log.append(route.request.url)
@@ -86,10 +102,10 @@ async def setup(p, w=1440, h=900, dark=False, mobile=False, unfold=True, args=()
     async def wx(route):
         u = route.request.url
         lat = float(u.split('latitude=')[1].split('&')[0])
-        await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps(fixture(7.5 if lat > 50.19 else 5.5, 60)))
+        await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps(fixture(7.5 if lat > 51.29 else 5.5, 60)))
     await ctx.route('https://api.open-meteo.com/**', wx)
     async def geo(route):
-        await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({"results":[{"name":"Musterstadt","latitude":50.2268,"longitude":8.6182,"admin1":"Hessen","country":"Deutschland"}]}))
+        await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin':'*'}, body=json.dumps({"results":[{"name":"Musterstadt","latitude":51.3268,"longitude":9.5182,"admin1":"Hessen","country":"Deutschland"}]}))
     await ctx.route('https://geocoding-api.open-meteo.com/**', geo)
     await env_routes(ctx)
     pg = await ctx.new_page()

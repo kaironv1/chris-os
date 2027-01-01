@@ -171,7 +171,7 @@
     const t = E.today(), R = ui.trRange || '30', from = E.addDays(t, -(+R) + 1);
     const T = H.trend(S, from, t), D = S.health.days, P = patterns(), W = weights(), kg = W[W.length - 1];
     const filters = `<div class="row wrap tr-range">${seg('Zeitraum', TR_RANGES, R, { a: 'tr.range' })}</div>`;
-    const more1 = `${more('gewicht', 'Gewicht', kg ? n0(kg.kg) + ' kg' : '', weightPanel)}${goRow('koerper/tag', 'Tageseintrag', 'auch frühere Tage')}`, inf = more('infekte', 'Infekte', P.state, P.infect) + more('pt-meas', 'Was bei dir wirkt', P.works, P.measures) + more('pt-br', 'Atem', P.breathState, P.breath);
+    const more1 = `${more('gewicht', 'Gewicht', kg ? n0(kg.kg) + ' kg' : '', weightPanel)}${goRow('koerper/tag', 'Tageseintrag', 'auch frühere Tage')}`, inf = more('infekte', 'Infekte', P.state, P.infect) + waveRow() + more('pt-meas', 'Was bei dir wirkt', P.works, P.measures) + more('pt-br', 'Atem', P.breathState, P.breath);
     if (T.logged.length < 3) return `${P.card}${filters}<div class="empty">Für Verläufe braucht es ein paar Check-ins. <a href="#/koerper/tag">Zum Check-in</a></div><div class="rows">${inf}${more1}</div>`;
     const cols = trCols(from, t), daily = cols[0].days.length === 1, unitW = daily ? 'Tag' : 'Woche';
     const goal = (S.health.profile || {}).sleepGoal || 7.5;

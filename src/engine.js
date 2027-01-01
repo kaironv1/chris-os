@@ -31,6 +31,19 @@
   const fmtNum = (n, d = 1) => (Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString('de-DE');
   function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); }
 
+  // ---------- What kind of day (2.40): office, home office or free ----------
+  // The week from the settings; a single day can be another kind (S.settings.days), and holidays are free: the nine of all of Germany and
+  // those that hold in the whole part of the country around home (S.settings.home.reg, see wave.js). The others he sets for the day itself
+  function easter(y) { // Gauß, with Lichtenberg's correction
+    const a = y % 19, k = Math.floor(y / 100), m = 15 + Math.floor((3 * k + 3) / 4) - Math.floor((8 * k + 13) / 25), s = 2 - Math.floor((3 * k + 3) / 4), d = (19 * a + m) % 30, r = Math.floor((d + Math.floor(a / 11)) / 29), og = 21 + d - r, sz = 7 - (y + Math.floor(y / 4) + s) % 7;
+    return iso(new Date(y, 2, og + 7 - (og - sz) % 7));
+  }
+  const FIXED = { '01-01': 'Neujahr', '05-01': 'Tag der Arbeit', '10-03': 'Tag der Deutschen Einheit', '12-25': 'Erster Weihnachtstag', '12-26': 'Zweiter Weihnachtstag' }, MOVING = { '-2': 'Karfreitag', 1: 'Ostermontag', 39: 'Christi Himmelfahrt', 50: 'Pfingstmontag' };
+  const LOCAL = { mitte: { 60: 'Fronleichnam' }, sued: { 60: 'Fronleichnam', '01-06': 'Heilige Drei Könige', '11-01': 'Allerheiligen' }, nord: { '10-31': 'Reformationstag' } };
+  function holiday(d, reg) { const n = diffDays(easter(+d.slice(0, 4)), d), k = d.slice(5), L = LOCAL[reg] || {}; return FIXED[k] || MOVING[n] || L[k] || L[n] || ''; }
+  const holidayOf = (S, d) => { const s = S.settings || {}; return s.holidays === false ? '' : holiday(d, (s.home || {}).reg); };
+  const dayType = (S, d) => { const s = S.settings || {}; return (s.days || {})[d] || (holidayOf(S, d) ? 'frei' : (s.week || {})[weekday(d)]) || 'frei'; };
+
   // ---------- Weather ----------
   const WMO = c => {
     if (c == null) return { k: 'cloud', t: '' };
@@ -67,9 +80,9 @@
   const SEASON_T = [2, 3, 7, 11, 15, 18, 20, 20, 16, 11, 6, 3];
 
   function context(S, date, occasion, wx) {
-    const dayType = S.settings.week[weekday(date)] || 'frei';
+    const kind = dayType(S, date);
     const home = wx && wx.home ? dayWeather(wx.home, date) : null;
-    const office = wx && wx.office && dayType === 'buero' ? dayWeather(wx.office, date) : null;
+    const office = wx && wx.office && kind === 'buero' ? dayWeather(wx.office, date) : null;
     const ov = (S.wardrobe.tempOverride || {})[date];
     let tOut, tDay, rain = 0, code = null, src;
     if (ov != null && ov !== '') { tOut = tDay = +ov; src = 'manuell'; }
@@ -80,7 +93,7 @@
       code = home.code; src = 'wetter';
     } else { tOut = tDay = SEASON_T[parse(date).getMonth()]; src = 'saison'; }
     const effT = (tOut + tDay) / 2 - (S.settings.coldSensitive ? 2 : 0);
-    return { date, occasion, dayType, tOut, tDay, effT, rain, code, src, home, office,
+    return { date, occasion, dayType: kind, tOut, tDay, effT, rain, code, src, home, office,
       needWinter: tOut < S.settings.winterBelow, needCoat: tOut < S.settings.coatBelow };
   }
 
@@ -92,8 +105,7 @@
     abend: { label: 'Abend', f: [2.7, 3.8] }
   };
   function defaultOccasion(S, date) {
-    const t = S.settings.week[weekday(date)] || 'frei';
-    return t === 'frei' ? 'freizeit' : 'smart';
+    return dayType(S, date) === 'frei' ? 'freizeit' : 'smart';
   }
   const isHeavy = it => /cord|grob|wollig|sehr dick/i.test(it.texture || '') || it.w >= 2.6;
   const isLinen = it => (it.material || []).some(m => /leinen/i.test(m));
@@ -506,7 +518,7 @@
     return n % 7 === 0 ? 'alle ' + (n / 7) + ' Wochen' : 'alle ' + n + ' Tage';
   }
 
-  const api = { iso, parse, today, addDays, diffDays, weekday, weekStart, WD, WD_LONG, MON, fmtLong, fmtShort, fmtDate, fmtRel, isoWeek, fmtNum, hash,
+  const api = { iso, parse, today, addDays, diffDays, weekday, weekStart, WD, WD_LONG, MON, fmtLong, fmtShort, fmtDate, fmtRel, isoWeek, fmtNum, hash, holiday, holidayOf, dayType,
     WMO, dayWeather, context, OCC, defaultOccasion, suggest, swapOptions, applyChoice, fromIds, outfitIds, keyOf, goodCombos, pool, combos, scoreCombo, setCurated, rankShoes,
     lastEntry, suggestion, isAssist, stepKg, repsAt, bodyKg, e1rm, sessionStats, series, weekCounts, rotation, nextPlan, sessionsSorted,
     initGrooming, due, dueList, everyText };

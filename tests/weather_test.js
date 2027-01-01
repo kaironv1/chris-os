@@ -45,15 +45,39 @@ const o = W.day(old, D[0], 7); eq([W.wetText(o), W.windText(o.wind, o.gust), W.s
 eq(W.day(mk(), '2027-02-01', 0), null); eq(W.day(null, D[0], 0), null); eq(W.now(null, 0, at(9)), null); eq(W.wetText(null), '');
 // Morgen zählt ab 6 Uhr
 eq(W.wetText(W.day(mk({ p: (h, d) => (d === 1 && (h === 3 || h === 7) ? 80 : 0) }), D[1], 6)), 'Regen bis 7 Uhr, 80 %');
-const u = new URL(W.url({ lat: 50.1, lon: 8.6 })); eq([u.host, u.searchParams.get('latitude'), u.searchParams.get('timezone')], ['api.open-meteo.com', '50.1', 'Europe/Berlin']); ok(/sunrise,sunset/.test(u.searchParams.get('daily')) && /is_day/.test(u.searchParams.get('current')));
+const u = new URL(W.url({ lat: 51.3, lon: 9.5 })); eq([u.host, u.searchParams.get('latitude'), u.searchParams.get('timezone')], ['api.open-meteo.com', '51.3', 'Europe/Berlin']); ok(/sunrise,sunset/.test(u.searchParams.get('daily')) && /is_day/.test(u.searchParams.get('current')));
+
+// 3b. Rausgehen (2.40): nur, wenn es sich vom Rest des Tages abhebt. sun und mm je Viertelstunde als Funktion ihrer Startminute
+const Q = (o, k) => { const d = D[k || 0], w = mk(Object.assign({ t: h => 4 + h / 4, a: h => 1 + h / 4 }, o)), T = []; for (let q = 1; q <= 96; q++) T.push(q < 96 ? d + 'T' + pad(Math.floor(q / 4)) + ':' + pad(q % 4 * 15) : D[(k || 0) + 1] + 'T00:00');
+  w.minutely_15 = { time: T, sunshine_duration: T.map((t, i) => 900 * (o.sun ? o.sun(i * 15) : 0)), precipitation: T.map((t, i) => (o.mm ? o.mm(i * 15) : 0)) }; return w; };
+const H = (h, m) => h * 60 + (m || 0), between = (a, b) => m => (m >= a && m < b ? 1 : 0), out = (o, p, k) => W.outside(Q(o, k), D[k || 0], p), say = (o, p, k) => W.outText(out(o, p, k));
+eq(say({ sun: between(H(13, 30), H(15, 45)) }), 'Raus von 13:30 bis 15:45 Uhr, Sonne, 8°', 'Sonne an einem grauen Tag'); eq(say({ sun: between(H(13, 30), H(15, 45)) }, { now: H(14, 20) }), 'Jetzt raus, bis 15:45 Uhr Sonne, 8°');
+eq(say({ sun: between(H(13, 30), H(15, 45)) }, { now: H(15, 20) }), '', 'noch 25 Minuten lohnen nicht'); eq(say({ sun: between(H(13, 30), H(14)) }), '', 'eine halbe Stunde ist zu kurz');
+eq(say({ sun: () => 1 }), '', 'den ganzen Tag Sonne: nichts hebt sich ab'); eq(say({ sun: () => 0 }), '', 'den ganzen Tag grau'); eq(say({ sun: m => (m >= H(9) ? 0.9 : 0) }), '', 'fast den ganzen Tag');
+eq(say({ sun: between(H(13, 30), H(15, 45)) }, { lo: H(11), hi: H(15) }), 'Raus von 13:30 bis 15 Uhr, Sonne, 8°', 'Mittagspause im Homeoffice');
+eq(say({ sun: m => (m >= H(12) && m < H(12, 15) ? 0 : between(H(11), H(13))(m)) }), 'Raus von 11 bis 13 Uhr, Sonne, 7°', 'eine Wolke zwischendurch trennt nicht');
+eq(say({ sun: m => between(H(11), H(12))(m) || between(H(13), H(15))(m) }), 'Raus von 13 bis 15 Uhr, Sonne, 8°', 'der längere von zwei Abschnitten');
+eq(say({ sun: between(H(11), H(15)), mm: between(H(12, 45), H(13)) }), 'Raus von 13 bis 15 Uhr, Sonne, 8°', 'ein Schauer trennt'); eq(say({ sun: between(H(11), H(15)), g: h => (h >= 14 ? 80 : 20) }), 'Raus von 11 bis 13 Uhr, Sonne, 7°', 'im Sturm nicht');
+// Nasser Tag mit Lücke; der Wert um 13 Uhr steht für 12 bis 13 Uhr
+eq(say({ p: h => (h >= 14 && h <= 15 ? 10 : 80) }), 'Raus von 13 bis 15 Uhr, trocken, 8°'); eq(say({ p: () => 80 }), ''); eq(say({ p: h => (h === 12 ? 80 : 5) }), '', 'nur eine nasse Stunde: überall ist es trocken'); eq(say({ p: h => (h >= 14 && h <= 15 ? 10 : 80) }, { now: H(13, 5) }), 'Jetzt raus, bis 15 Uhr trocken, 8°');
+// Heißer Tag: früh, später der Abend
+const heiss = { t: h => (h < 11 ? 20 : h > 19 ? 24 : 33), a: h => (h < 11 ? 20 : h > 19 ? 24 : 34), sun: () => 1, x: {} }, lang = o => { const w = Q(o); w.daily.sunrise = D.map(d => d + 'T05:20'); w.daily.sunset = D.map(d => d + 'T21:35'); return w; };
+eq(W.outText(W.outside(lang(heiss), D[0], { lo: H(8) })), 'Raus von 8 bis 10:15 Uhr, da ist es noch kühl, 20°'); eq(W.outText(W.outside(lang(heiss), D[0], { lo: H(8), now: H(13) })), 'Raus ab 20 Uhr, dann wird es kühler, 24°'); eq(W.outText(W.outside(lang(heiss), D[0], { now: H(8, 40) })), 'Jetzt raus, bis 10:15 Uhr ist es kühl, 20°');
+// Ohne Viertelstunden zählen die Stunden; ohne beides (Gespeichertes von vor 2.40) fehlt die Zeile, außer es ist nass mit einer Lücke
+const st2 = mk({ t: h => 4 + h / 4 }); st2.hourly.sunshine_duration = st2.hourly.time.map(t => (+t.slice(11, 13) >= 13 && +t.slice(11, 13) <= 15 ? 3600 : 0)); eq(W.outText(W.outside(st2, D[0])), 'Raus von 12 bis 15 Uhr, Sonne, 7°');
+eq(W.outside(mk({}), D[0]), null); eq(W.outside(null, D[0]), null); eq(W.outside(old, D[0]), null, 'ohne Sonnenaufgang'); eq(W.outText(null), ''); eq(W.outText(W.outside(mk({ p: h => (h >= 12 && h <= 14 ? 5 : 90) }), D[0])), 'Raus von 11 bis 14 Uhr, trocken, 5°');
+eq(say({ sun: between(H(13), H(15)) }, { now: 0 }, 1), 'Raus von 13 bis 15 Uhr, Sonne, 8°', 'morgen'); ok(/minutely_15=sunshine_duration,precipitation/.test(W.url({ lat: 1, lon: 2 }, true)) && !/minutely/.test(W.url({ lat: 1, lon: 2 })));
+// Gemessene Kurve vom 01.01.2027 (Berlin, aus der echten Antwort des Dienstes)
+const echt = [279.54, 456.57, 0, 532.35, 855.52, 900, 900, 0, 105.33, 683.21, 900, 63.01, 89.8, 0, 0, 0, 227.58, 393.99, 900, 900, 900, 900, 900, 900, 900, 900, 667.7, 62.5]; // ab 9:00 Uhr
+eq(say({ sun: m => (echt[(m - 540) / 15] || 0) / 900 }), 'Raus von 13:30 bis 15:45 Uhr, Sonne, 8°');
 
 // ---------- 4. Orte: viele Dörfer heißen gleich, die Gemeinde kennt der Dienst nicht als Suchwort ----------
 const P = (id, name, a4, a3, a1, lat, lon, country) => ({ id, name, latitude: lat, longitude: lon, country: country || 'Deutschland', admin1: a1, admin3: a3, admin4: a4 });
-const ORTE = [P(1, 'Beispieldorf', 'Musterwald', 'Nordkreis', 'Bayern', 48.1, 11.5), P(2, 'Beispieldorf', 'Mustergrund', 'Muster-Tal-Kreis', 'Hessen', 50.3, 9.4), P(3, 'Beispieldorf', 'Mußterau', 'Südkreis', 'Hessen', 50.9, 8.7), P(4, 'Beispieldorf am See', 'Seegemeinde', 'Seekreis', 'Hessen', 50.21, 8.61),
-  P(5, 'Musterstadt', 'Musterstadt', 'Landkreis Musterstadt', 'Hessen', 50.2, 8.6), P(6, 'Beispieldorf', 'Bergen', null, 'Tirol', 47.3, 11.4, 'Österreich'), P(7, 'Hafenstadt', null, null, 'Hafenstadt', 38.7, -9.1, 'Portugal')];
+const ORTE = [P(1, 'Beispieldorf', 'Musterwald', 'Nordkreis', 'Bayern', 48.1, 11.5), P(2, 'Beispieldorf', 'Mustergrund', 'Muster-Tal-Kreis', 'Hessen', 51.4, 10.3), P(3, 'Beispieldorf', 'Mußterau', 'Südkreis', 'Hessen', 52, 9.6), P(4, 'Beispieldorf am See', 'Seegemeinde', 'Seekreis', 'Hessen', 51.31, 9.51),
+  P(5, 'Musterstadt', 'Musterstadt', 'Landkreis Musterstadt', 'Hessen', 51.3, 9.5), P(6, 'Beispieldorf', 'Bergen', null, 'Tirol', 47.3, 11.4, 'Österreich'), P(7, 'Hafenstadt', null, null, 'Hafenstadt', 38.7, -9.1, 'Portugal')];
 let asked = [];
 const ask = async (name, de) => { asked.push(name + (de ? ' DE' : '')); return ORTE.filter(x => W.norm(x.name).startsWith(W.norm(name)) && (!de || x.country === 'Deutschland')); }; // wie der Dienst: nur der Name des Ortes zählt
-const home = { lat: 50.2, lon: 8.6 }, find = async (q, opt) => { asked = []; const r = await W.search(q, ask, opt); return r; };
+const home = { lat: 51.3, lon: 9.5 }, find = async (q, opt) => { asked = []; const r = await W.search(q, ask, opt); return r; };
 (async () => {
   for (const q of ['Beispieldorf Mustergrund', 'Mustergrund Beispieldorf', 'Beispieldorf im Mustergrund', 'Beispieldorf (Mustergrund)', 'Mustergrund-Beispieldorf', 'beispieldorf, mustergrund', 'Beispieldorf Muster-Tal-Kreis']) { const r = await find(q, { near: home }); eq([r.list.map(x => x.id), r.sure], [[2], true], q); }
   eq((await find('Beispieldorf Mussterau')).list.map(x => x.id), [3], 'ß und ss sind dasselbe');
