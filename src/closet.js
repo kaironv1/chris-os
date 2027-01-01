@@ -17,7 +17,6 @@
     quality: ['Sehr gut', 'Gut', 'Mittelmäßig', 'Schlecht'],
     enjoyment: ['Sehr gern', 'Gern', 'Geht so', 'Ungern', 'Gar nicht']
   };
-  const MODES = [['top', 'Startauswahl'], ['core', 'Kernlooks'], ['try_on', 'Anproben'], ['additional_owned', 'Mit Basics'], ['purchase', 'Kaufideen'], ['fav', 'Merkliste'], ['generated', 'Neue Vorschläge'], ['alle', 'Alle']];
   const DEC = { behalten: 'Behalten', anprobieren: 'Noch anprobieren', aussortieren: 'Zum Weggeben vorgemerkt', abgegeben: 'Abgegeben' };
   const ADVICE = { B: 'Behalten', T: 'Anprobieren', R: 'Aussortieren empfohlen' };
   const HOW = { open_out: 'Hemd ganz offen', buttoned_out: 'Hemd zugeknöpft, außen', business_tucked: 'Businesshemd, eingesteckt' };
@@ -151,13 +150,6 @@
   }
   const decOf = (V, id) => (V.c.dec[id] || {}).v || null;
   const gone = (V, id) => { const d = decOf(V, id); return d === 'abgegeben' || d === 'aussortieren'; };
-  // How many pieces there really are: a reported type counts through its single pieces once those exist
-  function stock(V) {
-    const types = [...V.items.values()].filter(t => t.origin === 'reported_type');
-    const open = types.filter(t => ![...V.items.values()].some(x => x.typeOf === t.id));
-    const single = [...V.items.values()].filter(t => t.origin !== 'reported_type' && decOf(V, t.id) !== 'abgegeben');
-    return { single: single.length, types: types.length, openTypes: open.length };
-  }
 
   // ---------- Looks ----------
   const slotIds = r => !r ? [] : has(r, 'itemId') ? [r.itemId, ...arr(r.alternatives)] : [r.productId];
@@ -220,12 +212,12 @@
     V.hay.set(o.id, h);
     return h;
   }
-  const inMode = (V, o, m) => m === 'alle' ? true : m === 'top' ? !!o.rank : m === 'fav' ? !!V.c.fav[o.id] : o.group === m;
+  // alle, top = opening selection of the consultation, fav = bookmarks, a group; without a mode: what can be worn without buying or trying on
+  const inMode = (V, o, m) => !m ? state(V, o).st === 'da' : m === 'alle' ? true : m === 'top' ? !!o.rank : m === 'fav' ? !!V.c.fav[o.id] : o.group === m;
   // noBuy (2.35): shopping switched off in the settings, looks that need a purchase stay out
   const hidden = (V, o, st) => { const s = st || state(V, o).st; return s === 'weg' || (V.noBuy && s === 'kauf') || (V.c.fb[o.id] || {}).v === -1; };
   const usesNo = (o, id) => SLOTS.some(k => slotIds(o.slots[k]).includes(id));
   function filter(V, f) {
-    f = Object.assign({ mode: 'top' }, f);
     const q = String(f.q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
     let list = V.looks.filter(o => {
       if (!inMode(V, o, f.mode)) return false;
@@ -247,7 +239,11 @@
     if (f.simple) { const seen = new Set(); list = list.filter(o => { const k = o.cluster || o.id; if (seen.has(k)) return false; seen.add(k); return true; }); }
     return { list, off };
   }
-  const active = f => ['occ', 'sea', 'item', 'shoe', 'belt', 'how', 'buy', 'q', 'simple', 'best', 'all'].filter(k => f[k]).length;
+  // Filters behind the button; occasion, bookmarks and search have their own place on the page
+  const active = f => ['sea', 'item', 'shoe', 'belt', 'how', 'buy', 'simple', 'best', 'all'].filter(k => f[k]).length + (f.mode && f.mode !== 'fav' && f.mode !== 'alle' ? 1 : 0);
+  // Best first: what suits the temperature of the day, then the ranking of the consultation, its own looks, those with basics, the calculated ones
+  const GROUPS = ['core', 'additional_owned', 'generated', 'try_on', 'purchase'];
+  const ranked = (list, sea) => list.map((o, i) => [o, sea && o.season === sea ? 0 : 1, o.rank || 1e4, GROUPS.indexOf(o.group), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4]).map(x => x[0]);
 
   // ---------- CSV ----------
   function csv(V, list) {
@@ -275,6 +271,7 @@
     if (k === 'shoes') return /boot|stiefel|chelsea/.test(s) ? 'Stiefel' : /loafer/.test(s) ? 'Loafer' : /derby|oxford|anzug|budapester/.test(s) ? 'Business-Schuhe' : 'Sneaker';
     if (/business\s*-?hemd|anzughemd/.test(s)) return 'Business-Hemd';
     if (/hemdjacke|overshirt|shacket/.test(s)) return 'Overshirt';
+    if (/polo\s*-?hemd/.test(s)) return 'Kragenshirt';
     if (/hemd/.test(s)) return 'Hemd';
     if (/strickjacke|cardigan/.test(s)) return 'Cardigan';
     if (/polo/.test(s)) return 'Kragenshirt';
@@ -361,6 +358,7 @@
   }
   // Like the package: the temperature describes the clothes indoors or on a mild day, a coat comes on top
   const TEMPS = [['Kühl', 11], ['Übergang', 17], ['Warm', 24]];
+  const SEASONS = TEMPS.map(x => x[0]), seasonOf = t => TEMPS.slice().sort((a, b) => Math.abs(a[1] - t) - Math.abs(b[1] - t))[0][0];
   const CTX = [['Büro', 'smart', TEMPS], ['Freizeit', 'freizeit', TEMPS]];
   const MIN = 74;
   // Unsuitable pieces and pairs drop out before anything is scored
@@ -609,8 +607,8 @@
     return [...new Uint8Array(await s.digest('SHA-256', u))].map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
-  const api = { DOCS, ROLES, SLOTS, SCALE, MODES, DEC, ADVICE, HOW, FIELDS, DETAIL, CARE, RATE, say, okId, okHex, blank, ensure, log, check, compare, merged, view, kindOf, isBest, nextId, decOf, gone, stock,
-    slotIds, state, allBest, noLoops, beltsOf, title, filter, inMode, hidden, active, usesNo, csv, catOf, toItem, counts, bridge, curated, engineKey, fits, sets, propose, styling, buyValue, prodItem, knownSets,
+  const api = { DOCS, ROLES, SLOTS, SCALE, DEC, ADVICE, HOW, FIELDS, DETAIL, CARE, RATE, say, okId, okHex, blank, ensure, log, check, compare, merged, view, kindOf, isBest, nextId, decOf, gone,
+    slotIds, state, allBest, noLoops, beltsOf, title, filter, inMode, hidden, active, ranked, SEASONS, seasonOf, usesNo, csv, catOf, toItem, counts, bridge, curated, engineKey, fits, sets, propose, styling, buyValue, prodItem, knownSets,
     groupPhotos, threes, readTable, tableDiff, setField, exportState, mergeState, readFavs, unzip, zip, sha256 };
   if (node) module.exports = api; else root.Closet = api;
 })(typeof window !== 'undefined' ? window : globalThis);

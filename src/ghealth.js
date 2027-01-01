@@ -11,7 +11,6 @@
   // Read-only, and only what Chris OS uses: sleep; resting heart rate and heart rate variability (health metrics)
   const SCOPES = [SCOPE + 'sleep.readonly', SCOPE + 'health_metrics_and_measurements.readonly'];
   const TYPES = { sleep: 'sleep', rhr: 'daily-resting-heart-rate', hrv: 'daily-heart-rate-variability' };
-  const LABEL = { sleep: 'Schlaf', rhr: 'Ruhepuls', hrv: 'Herzratenvariabilität' };
   const pad = n => String(n).padStart(2, '0');
   const num = v => { const n = typeof v === 'string' ? Number(v) : v; return typeof n === 'number' && isFinite(n) ? n : null; };
 
@@ -130,7 +129,7 @@
     return res;
   }
 
-  const api = { AUTH, API, BASE, SCOPES, TYPES, LABEL, validClientId, authUrl, readReturn, granted, ymd, localDate, filterFor, listUrl,
+  const api = { AUTH, API, BASE, SCOPES, TYPES, validClientId, authUrl, readReturn, granted, ymd, localDate, filterFor, listUrl,
     identityUrl, nights, daily, rhrOf, hrvOf, shape, merge };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GHealth = api;

@@ -7,7 +7,6 @@
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/>',
     note: '<path d="M5 4.5h10l4 4v11H5z"/><path d="M15 4.5v4h4M8 12h8M8 15.5h6"/>',
     phone: '<path d="M6 4h3l1.5 4-2 1.5a10 10 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 6a2 2 0 0 1 2-2z"/>',
-    print: '<path d="M7 9V4h10v5M7 17H5v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6h-2M8 14h8v6H8z"/>',
     pause: '<path d="M8 5v14M16 5v14"/>', back: '<path d="M15 5l-7 7 7 7"/>', skip: '<path d="M6 5l8 7-8 7M18 5v14"/>',
     stretch: '<circle cx="12" cy="4.5" r="2"/><path d="M4 9.5l8 1 8-1M12 10.5v4l-4 6M12 14.5l4 6"/>'
   });

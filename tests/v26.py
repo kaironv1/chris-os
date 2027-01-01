@@ -117,13 +117,13 @@ async def main():
 
         # 8. Kleiderschrank: ähnliche Marken angleichen oder als verschieden markieren (K5)
         b, ctx, pg, errs = await setup(p, 390, 844, mobile=True, unfold=False)
-        await pg.goto(URL + '#/outfit/schrank'); await pg.wait_for_selector('.wgrid')
-        assert await pg.locator('.brand-note').count() == 0, 'ohne Varianten kein Hinweis'
+        await pg.goto(URL + '#/outfit/schrank'); await pg.wait_for_selector('.shelves'); await pg.click('[data-a="fold"][data-k="w-todo"]')  # seit 2.39 unter „Zu klären“
+        assert await pg.locator('.brand-row').count() == 0, 'ohne Varianten kein Hinweis'
         await pg.evaluate("""(() => { const W = window.HaltungDebug.state.wardrobe.items.filter(i => i.brand);
           W[0].brand = 'Nordwerk'; W[1].brand = 'Nordwerk'; W[2].brand = 'nordwerks'; W[3].brand = 'Ost Wind'; W[4].brand = 'Ostwind';
           window.HaltungDebug.render(); })()""")
-        rows = pg.locator('.brand-note .brand-row')
-        assert await rows.count() == 2, await pg.inner_text('.brand-note')
+        rows = pg.locator('.brand-row')
+        assert await rows.count() == 2, await rows.count()
         t = await rows.nth(0).inner_text()
         assert re.search(r'„Nordwerk“ \(\d+ Teile\) und „nordwerks“ \(1 Teil\)', t), t
         await pg.screenshot(path=str(SHOT / 'k_marken.png'))
@@ -132,8 +132,8 @@ async def main():
         left = await pg.evaluate("JSON.parse(localStorage.getItem('haltung.v1')).wardrobe.items.filter(i => i.brand === 'nordwerks').length")
         assert n >= 3 and left == 0, (n, left)
         assert 'angeglichen' in await pg.inner_text('#toast')
-        await pg.locator('.brand-note button', has_text='Sind verschiedene').click(); await pg.wait_for_timeout(200)
-        assert await pg.locator('.brand-note').count() == 0
+        await pg.locator('.brand-row button', has_text='Sind verschiedene').click(); await pg.wait_for_timeout(200)
+        assert await pg.locator('.brand-row').count() == 0
         assert await pg.evaluate("JSON.parse(localStorage.getItem('haltung.v1')).meta.dismissed['brand:ostwind']") is True
         assert await pg.evaluate('document.documentElement.scrollWidth') <= 390
         await b.close()

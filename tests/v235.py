@@ -84,7 +84,7 @@ async def bereiche(p):
     for h, weg, da in (('#/koerper', 'Experimente', ['Essen', 'Pflege', 'Arzt']), ('#/outfit/schrank', 'Inspiration', ['Analyse']), ('#/outfit/schrank', 'Einkauf', ['Analyse']), ('#/koerper/pflege', 'Einkaufsliste', ['Tägliche Routine'])):
         await go(pg, h); Z = await zeilen(); assert weg not in Z and all(x in Z for x in da), (h, Z)
     for h in ('#/gesundheit/experimente', '#/outfit/inspiration', '#/outfit/einkauf', '#/pflege/einkauf'):
-        await go(pg, h); assert await pg.locator('.exp-card, .exp-start, .idea, .shop-list, [data-prod]').count() == 0, h; await fits(pg, h)
+        await go(pg, h); assert await pg.locator('.exp-card, .exp-start, [data-fold^="idea-"], .shop-list, [data-prod]').count() == 0, h; await fits(pg, h)
     await go(pg, '#/gesundheit'); assert await pg.locator('.exp-row').count() == 0, 'keine Frage zum Experiment'
     stand = lambda: pg.inner_text('a.go-row[href="#/einstellungen/bereiche"] .fold-state'); await go(pg, '#/einstellungen'); assert await stand() == '3 ausgeschaltet'; await tap(pg, 'a.go-row[href="#/einstellungen/bereiche"]', 200); await fits(pg, 'Bereiche'); await pg.screenshot(path=str(SHOTS / 'bereiche.png'))
     sw = lambda k: pg.locator(f'[data-a="area"][data-k="{k}"]')

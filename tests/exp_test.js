@@ -215,7 +215,6 @@ eq(X.weekText(W), 'Kein Kaffee nach 14 Uhr: an 1 von 1 Tag eingehalten; der Verg
 W = X.week(SK, '2026-11-02', '2026-11-08', at(8));
 eq([W.state, W.days, W.yes, W.open, W.R.yes, W.cmp.map(c => [c.key, c.verdict])], ['laeuft', 7, 5, 0, 7, [['sleepQ', 'besser'], ['sleepH', 'besser']]]);
 eq(X.weekText(W), 'Kein Kaffee nach 14 Uhr: an 5 von 7 Tagen eingehalten; Schlafqualität bisher ' + W.cmp[0].kept + ' statt 2,9, Schlaf ' + W.cmp[1].kept + ' statt 6,5 h.');
-eq(X.weekSum(W), 'Experiment an 5 von 7 Tagen');
 // Offene Tage werden gezählt
 const S5 = JSON.parse(JSON.stringify(SK)); delete S5.health.exps[0].log[at(3)]; delete S5.health.exps[0].log[at(4)];
 W = X.week(S5, '2026-11-02', '2026-11-08', at(8));
@@ -228,7 +227,7 @@ eq(X.weekText(W), 'Kein Kaffee nach 14 Uhr ist abgeschlossen: in dieser Woche an
 // Eine Woche später nichts mehr; ein geplantes Experiment zählt nicht; ohne Experimente null
 eq(X.week(SK, '2026-11-16', '2026-11-22', at(22)), null);
 const S6 = state(); S6.health.exps.push(X.create({ tpl: 'bett', rule: 'Um 22:30 ins Bett', start: 'morgen' }, P, '2026-11-08', 'p1'));
-eq([X.week(S6, '2026-11-02', '2026-11-08', '2026-11-08'), X.week(state(), '2026-11-02', '2026-11-08', '2026-11-09'), X.weekText(null), X.weekSum(null)], [null, null, '', '']);
+eq([X.week(S6, '2026-11-02', '2026-11-08', '2026-11-08'), X.week(state(), '2026-11-02', '2026-11-08', '2026-11-09'), X.weekText(null)], [null, null, '']);
 // Ein kurzes, ganz in der Woche liegendes und abgebrochenes Experiment ohne Vergleich
 const S7 = state(), e7 = X.create({ tpl: 'wasser', rule: 'Jeden Tag 2 Liter trinken', when: 'tag', days: 7 }, P, '2026-11-02', 'w1');
 e7.log = { '2026-11-02': true, '2026-11-03': false, '2026-11-04': true }; e7.stopped = '2026-11-04'; S7.health.exps.push(e7);

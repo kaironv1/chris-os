@@ -183,7 +183,7 @@ async def fotos(p):
     """Der fotografierte Kleiderschrank: Fotos an der großen Figur, ein Teil öffnet seine drei Fotos, die Jacke lässt sich dazuschalten."""
     from v227 import close, go as goto, imp, make, read, real_errors, setup as setup27
     from v229 import cuts
-    b, ctx, pg, errs = await setup27(p, w=W, h=800, mobile=True); await pg.goto(URL + '#/outfit/looks'); await pg.wait_for_selector('[data-a="ks.pick"]'); await imp(pg, make('paket.zip')); await pg.click('[data-a="ks.use"]'); await close(pg)
+    b, ctx, pg, errs = await setup27(p, w=W, h=800, mobile=True); await pg.goto(URL + '#/outfit/schrank'); await pg.wait_for_selector('[data-a="ks.pick"]'); await imp(pg, make('paket.zip')); await pg.click('[data-a="ks.use"]'); await close(pg)
     await goto(pg, 'outfit'); await read(pg, cuts('frei.zip')); await pg.wait_for_selector('text=10 Teile aus'); await close(pg); await goto(pg, 'heute'); await pg.wait_for_selector('.day-fit'); await tap(pg, '.day-fit', 200)
     await pg.wait_for_selector('.figz image.fig-photo[href^="blob:"]'); await fits(pg, 'Fotos an der großen Figur')
     if await pg.locator('.figz-coat').count(): await tap(pg, '.figz-coat'); assert await pg.locator('.figz [data-slot="outer"]').count() == 1 and await text(pg, '.figz-coat') == 'Ohne Jacke'; await tap(pg, '.figz-coat'); assert await pg.locator('.figz [data-slot="outer"]').count() == 0

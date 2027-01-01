@@ -499,11 +499,6 @@
       .filter(x => x.d.state === 'overdue' || x.d.state === 'today')
       .sort((a, b) => a.d.diff - b.d.diff);
   }
-  function dailyTasks(S, date, slot) {
-    const done = S.grooming.daily[date] || {};
-    const month = parse(date).getMonth() + 1;
-    return S.grooming.tasks.filter(t => t.slot === slot).map(t => ({ t, done: !!done[t.id], optional: !!t.optional || (t.seasonal && (month < 3 || month > 10)) }));
-  }
   function everyText(n) {
     if (n === 1) return 'täglich'; if (n === 3) return '2× pro Woche'; if (n === 7) return 'wöchentlich'; if (n === 14) return 'alle 2 Wochen';
     if (n === 21) return 'alle 3 Wochen'; if (n === 30 || n === 31) return 'monatlich'; if (n === 90) return 'alle 3 Monate'; if (n === 182 || n === 183) return 'halbjährlich';
@@ -514,7 +509,7 @@
   const api = { iso, parse, today, addDays, diffDays, weekday, weekStart, WD, WD_LONG, MON, fmtLong, fmtShort, fmtDate, fmtRel, isoWeek, fmtNum, hash,
     WMO, dayWeather, context, OCC, defaultOccasion, suggest, swapOptions, applyChoice, fromIds, outfitIds, keyOf, goodCombos, pool, combos, scoreCombo, setCurated, rankShoes,
     lastEntry, suggestion, isAssist, stepKg, repsAt, bodyKg, e1rm, sessionStats, series, weekCounts, rotation, nextPlan, sessionsSorted,
-    initGrooming, due, dueList, dailyTasks, everyText };
+    initGrooming, due, dueList, everyText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

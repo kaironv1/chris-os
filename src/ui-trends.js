@@ -161,7 +161,6 @@
 
   // ---------- View ----------
   const fmtH = (v, ax) => n0(v, ax ? 0 : 1) + ' h';
-  const fmtS = v => n0(v, 1);
   // A value per column with the gaps between two entries filled in, for a line through weekly weights
   function between(vals) {
     const out = vals.slice(), at = vals.map((v, i) => (v == null ? -1 : i)).filter(i => i >= 0);

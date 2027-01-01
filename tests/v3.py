@@ -74,17 +74,17 @@ async def main():
         # ---------- 4. Inspiration ----------
         await go(pg, '#/outfit/inspiration', 300)
         await pg.wait_for_timeout(2500)
-        cards = await pg.eval_on_selector_all('.idea .idea-name', 'els => els.map(e => e.textContent)')
-        stats = await pg.eval_on_selector_all('.idea .idea-stat', 'els => els.map(e => e.textContent)')
+        cards = await pg.eval_on_selector_all('[data-fold^="idea-"] .fold-title', 'els => els.map(e => e.textContent)')
+        stats = await pg.eval_on_selector_all('[data-fold^="idea-"] .fold-n', 'els => els.map(e => e.textContent)')
         out.append(('ideas', list(zip(cards, stats))))
         await pg.screenshot(path='tests/v3_inspiration.png', full_page=True)
-        await pg.click('.idea button[data-a="idea.wish"] >> nth=0'); await pg.wait_for_timeout(1500)
-        await pg.click('.idea button[data-a="idea.hide"] >> nth=0'); await pg.wait_for_timeout(1500)
+        await pg.click('[data-a="idea.wish"] >> nth=0'); await pg.wait_for_timeout(1500)
+        await pg.click('[data-a="idea.hide"] >> nth=0'); await pg.wait_for_timeout(1500)
         out.append(('after wish/hide', await st(pg, 'JSON.stringify([S.wardrobe.items.filter(i => i.id.startsWith("w-i-")).map(i => i.label + ":" + i.status + ":" + i.role), Object.keys(S.wardrobe.ideaHide || {})])'),
-                    await pg.eval_on_selector_all('.idea .idea-name', 'els => els.length')))
+                    await pg.eval_on_selector_all('[data-fold^="idea-"]', 'els => els.length')))
         # "Habe ich schon" opens the item dialog with a preset
-        if await pg.query_selector('.idea button[data-a="idea.have"]'):
-            await pg.click('.idea button[data-a="idea.have"] >> nth=0'); await pg.wait_for_timeout(300)
+        if await pg.query_selector('[data-a="idea.have"]'):
+            await pg.click('[data-a="idea.have"] >> nth=0'); await pg.wait_for_timeout(300)
             out.append(('have dialog', await pg.eval_on_selector('#item-form select[name="cat"]', 'e => e.value') if await pg.query_selector('#item-form select[name="cat"]') else 'no cat select'))
             await pg.click('#dlg button[data-a="dlg.close"]'); await pg.wait_for_timeout(200)
         # ---------- 5. Health personalisation ----------

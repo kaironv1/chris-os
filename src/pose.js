@@ -130,7 +130,6 @@
   // Chair seen from the side: seat height 52; m = -1 has the back on the left
   const chair = (x, m) => [line([[x - 20 * m, 0], [x - 18 * m, 50]], 4, 'p'), line([[x + 19 * m, 0], [x + 17 * m, 50]], 4, 'p'), line([[x - 21 * m, 51], [x + 20 * m, 51]], 5.5, 'p'), line([[x + 18 * m, 51], [x + 23 * m, 106]], 5, 'p')];
   const chairF = x => [line([[x - 23, 0], [x - 21, 50]], 4, 'p'), line([[x + 23, 0], [x + 21, 50]], 4, 'p'), rect(x - 25, 47, 50, 8, 3, 'p')];
-  const FB = [90, 84]; // hips and knees of the all-fours position
 
   // ---------- Exercises. v: view, m: movement (h hold, l to and fro, s round, b breath), z: zone, w: zone works instead of being stretched ----------
   const lie = (h, o) => Object.assign({ h, t: 180, n: 178 }, o);
@@ -163,7 +162,7 @@
     nackenseite: { v: 'f', bust: 1, z: 'nackenL', p: q => { const a = l(90, 54, q); return { c: [0, 0], up: [l(0, -4, q), 0], hd: [25 * Math.cos(a * RAD), 2 + 23 * Math.sin(a * RAD)], nx: l(0, 0.1, q), A: { u: -98, l: -92 }, B: { u: -82, l: -88 } }; } },
     trapez: { v: 'f', bust: 1, z: 'nackenL', p: q => { const a = l(90, 60, q), hd = [24 * Math.cos(a * RAD), 2 + l(23, 18, q) * Math.sin(a * RAD)]; return { c: [0, 0], up: [l(0, -4, q), 0], hd, nx: l(0, 0.55, q), ny: l(0, -1.3, q), A: { u: -98, l: -92 }, B: { k: [l(28, 47, q), l(20, 78, q)], a: [l(24, hd[0] + 4, q), l(-12, 60 + hd[1] + 12, q)], f: l(-90, 200, q) } }; } },
     nackendreh: { v: 'f', bust: 1, z: 'nackenL', p: q => ({ c: [0, 0], hd: [l(0, 1.5, q), 25], nx: l(0, 1, q), A: { u: -98, l: -92 }, B: { u: -82, l: -88 } }) },
-    kinn: { v: 's', bust: 1, z: 'nacken', w: 1, m: 'l', per: 5, p: q => { const Sh = [0, 60], Hd = [l(13, -1, q), l(83, 85.5, q)]; return { h: [0, 0], t: 90, n: 90, head: Hd, L: null, A: { u: -92, l: -84 } }; } },
+    kinn: { v: 's', bust: 1, z: 'nacken', w: 1, m: 'l', per: 5, p: q => ({ h: [0, 0], t: 90, n: 90, head: [l(13, -1, q), l(83, 85.5, q)], L: null, A: { u: -92, l: -84 } }) },
     // Buttocks and hip rotation
     vier: { v: 's', z: 'gesaess', p: q => { const h = [150, 12], u = l(78, 122, q), k = pt(h, T, u), M = { k, a: pt(k, S, l(-66, 6, q)), f: l(0, 80, q) }, K = [l(182, 164, q), l(48, 50, q)], g = pt(h, 44, u); return lie(h, { L: { k: K, a: add(k, l(-8, -7, q), l(3, 6, q)), f: l(110, 140, q) }, M, A: { k: l2([120, 8], [116, 26], q), a: l2([150, 8], add(g, -6, -8), q) }, B: { k: l2([122, 8], [118, 30], q), a: l2([152, 8], add(g, -2, -4), q) } }); }, x: () => [mat(38, 236)] },
     taube: { v: 's', z: 'gesaess', p: q => ({ h: [122, 18], t: l(84, 14, q), c: l(0, 5, q), n: l(86, 4, q), L: { k: [180, 10], a: [146, 7], f: 184 }, M: { k: [64, 9], a: [10, 9], f: 180 }, A: { a: [l(158, 240, q), 5], f: 0, s: 1 }, B: { a: [l(166, 246, q), 5], f: 0, s: 1 } }), x: () => [mat(-6, 260)] },

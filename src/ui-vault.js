@@ -319,7 +319,6 @@
   const RT_STEPS = { kurz: ['ankommen', 'ablegen', 'koerper', 'intention', 'tuer', 'danach'], ausfuehrlich: ['ankommen', 'ablegen', 'koerper', 'alarm', 'intention', 'tuer', 'danach'] };
   const tens = (name, val, act) => `<div class="vt-tension" role="group" aria-label="${name}">${Array.from({ length: 10 }, (_, i) => i + 1).map(n => `<button data-a="${act}" data-v="${n}" aria-pressed="${val === n}">${n}</button>`).join('')}</div><div class="scale-ends"><span>ganz ruhig</span><span>am Limit</span></div>`;
   function vtDoor() {
-    const r = ui.vault.reset || { variant: 'kurz', before: null };
     const H = vc.resets.slice().sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 10);
     return `<div class="panel"><h2 class="sec-title">Türschwellen-Reset</h2><p class="how-text" style="margin-top:6px">Für den Übergang von der Bahn zur Wohnungstür: ankommen, ablegen, Körper, ein Wort für den Abend, dann die Tür. Anderthalb oder drei Minuten.</p>
       <div class="field" style="margin-top:12px"><span>Wie angespannt bist du gerade?</span>${tens('Anspannung vorher', ui.vault.before || null, 'vt.rt.before')}</div>

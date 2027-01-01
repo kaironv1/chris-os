@@ -25,7 +25,7 @@ def cuts(name, teile=None, fmt='chrisos-figur'):
 async def main_part(p, dark):
     b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True, dark=dark); pg.on('pageerror', lambda e: errs.append('pageerror ' + str(e)))
     c = cuts('frei.zip')
-    await pg.goto(URL + '#/outfit/looks'); await pg.wait_for_selector('[data-a="ks.pick"]')
+    await pg.goto(URL + '#/outfit/schrank'); await pg.wait_for_selector('[data-a="ks.pick"]')
     await read(pg, c); await pg.wait_for_selector('text=Lies zuerst das ZIP'); await close(pg)
     await imp(pg, make('paket.zip')); await pg.click('[data-a="ks.use"]'); await close(pg)
     await go(pg, 'outfit'); await pg.wait_for_selector('.pb'); assert not await pg.locator('.fig-photo').count()
@@ -58,9 +58,9 @@ async def main_part(p, dark):
     await pg.click('[data-a="o.view"][data-v="fotos"]'); await pg.click('.pb-pic >> nth=0'); await pg.wait_for_selector('.zoom'); await pg.keyboard.press('Escape'); await fits(pg, 'Fotos')
     await pg.reload(); await pg.wait_for_selector('.pb'); await pg.click('[data-a="o.view"][data-v="figur"]'); await pg.wait_for_selector('.fig-photo[href]')
     # Look: offen getragen nimmt das offene Bild; Foto schließen lässt den Look offen
-    await go(pg, 'outfit/looks'); await pg.click('[data-a="lk.open"][data-id="O002"]'); await pg.wait_for_selector('.lk-fig image[href]'); await fits(pg, 'Look')
+    await go(pg, 'outfit/looks'); await pg.click('[data-a="lk.mode"][data-v=""]'); await pg.wait_for_selector('.lk .fig image[href]'); await fits(pg, 'Looks an der Figur'); await pg.click('[data-a="lk.open"][data-id="O002"]'); await pg.wait_for_selector('.lk-fig image[href]'); await fits(pg, 'Look')
     assert await pg.eval_on_selector_all('.lk-fig image', 'e => e.map(x => x.dataset.ks)') == ['kf:07', 'kf:03', 'kf:02o']
-    await pg.click('button.lk-pic >> nth=0'); await pg.wait_for_selector('.zoom'); await pg.keyboard.press('Escape'); assert await pg.evaluate("document.querySelector('#dlg').open")
+    await pg.click('#dlg .fig-pic >> nth=0'); await pg.wait_for_selector('.zoom'); await pg.keyboard.press('Escape'); assert await pg.evaluate("document.querySelector('#dlg').open")
     await pg.click('#dlg [data-a="ks.item"] >> nth=0'); await pg.click('.ks-photos [data-a="ks.view"] >> nth=1'); assert 'Marke und Größe' in await cap(); await pg.keyboard.press('Escape'); await close(pg)
     assert not real_errors(errs), errs
     if dark: await b.close(); return
@@ -73,7 +73,7 @@ async def main_part(p, dark):
     async with pg.expect_download() as dl: await pg.click('[data-a="backup.export"]')
     bk = TMP / 'backup29.json'; await (await dl.value).save_as(bk); await b.close()
     for how in ('export', 'backup'):
-        b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True); await pg.goto(URL + '#/outfit/looks'); await pg.wait_for_selector('[data-a="ks.pick"]')
+        b, ctx, pg, errs = await setup(p, w=W, h=800, mobile=True); await pg.goto(URL + '#/outfit/schrank'); await pg.wait_for_selector('[data-a="ks.pick"]')
         if how == 'export': await imp(pg, str(ex))
         else:
             await go(pg, 'einstellungen/daten'); await pg.wait_for_timeout(600); await pg.set_input_files('[data-c="backup.import"]', str(bk)); await pg.click('[data-a="confirm.ok"]'); await pg.wait_for_selector('text=Backup geladen')

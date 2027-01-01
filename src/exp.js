@@ -259,7 +259,6 @@
     else t += R.yes < MIN ? '; der Vergleich kommt ab ' + MIN + ' Tagen mit Regel.' : '; zum Vergleich fehlen noch Einträge im Check-in.';
     return t;
   }
-  const weekSum = W => (W ? 'Experiment an ' + W.yes + ' von ' + pl(W.days, 'Tag', 'Tagen') : '');
 
   // ---------- Suggestions from the own data ----------
   // One line per template, only where the data gives a reason: sleep against the goal, late coffee, the breath hunch
@@ -287,7 +286,7 @@
   }
 
   const api = { M, BASE, MIN, TPL, DAYS, tplById, measure, create, lastDay, status, ruleDays, dayNo, inRange, fromHour, ask, auto, kept, askDay,
-    lagOf, value, beforeDays, evaluate, VERDICT, fmt, fmtDay, label, verdictLine, remind, hints, hm, week, weekText, weekSum };
+    lagOf, value, beforeDays, evaluate, VERDICT, fmt, fmtDay, label, verdictLine, remind, hints, hm, week, weekText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Exp = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Engine, G = window.Garments, WP = window.WardrobeParser, WT = window.Weather;
   const KEY = 'haltung.v1', WXKEY = 'haltung.wetter';
-  const VERSION = '2.38';
+  const VERSION = '2.39';
   // Web version (PWA): lock.js and pwa.js are embedded only there. window.Lock alone is not enough: Chrome has a native Lock (Web Locks API).
   const WEB = !!(window.Lock && window.Lock.init && window.PWA && window.PWA.init);
   // Two devices (K39, K40): phone and PC both run the web version with separate data; the main device is the
@@ -20,16 +20,10 @@
   const n0 = (n, d) => E.fmtNum(n, d == null ? 1 : d);
   const minText = m => m < 1 ? 'unter 1 Minute' : m === 1 ? '1 Minute' : m + ' Minuten';
   let S, WX = null, ver = 0;
-  const ui = { occ: {}, pick: {}, oday: 'heute', wf: 'alle', ws: '', lf: 'alle', prog: null, slot: null, memo: {}, open: null };
+  const ui = { occ: {}, pick: {}, oday: 'heute', ws: '', lf: '', prog: null, memo: {}, open: null };
 
   // ---------- Icons ----------
   const IC = {
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    back: '<path d="M15 5l-7 7 7 7"/>',
-    trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
-    x: '<path d="M6 6l12 12M18 6L6 18"/>',
-    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
-    download: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',
     today: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><circle cx="12" cy="14.5" r="2"/>',
     training: '<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>',
     care: '<path d="M12 3.5c3 3.6 5.5 6.7 5.5 10a5.5 5.5 0 0 1-11 0c0-3.3 2.5-6.4 5.5-10z"/><path d="M9.5 14a2.5 2.5 0 0 0 2.5 2.5"/>',
@@ -42,10 +36,9 @@
     wash: '<path d="M4 9h16l-1.6 9.2a2 2 0 0 1-2 1.8H7.6a2 2 0 0 1-2-1.8L4 9zM8.5 9l2-4.5M15.5 9l-2-4.5"/>',
     camera: '<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10.5H4z"/><circle cx="12" cy="13.5" r="3.3"/>',
     upload: '<path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 15v4.5h14V15"/>', download: '<path d="M12 4.5V15M7.5 10.5L12 15l4.5-4.5M5 15v4.5h14V15"/>',
-    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>', chart: '<path d="M4 4v16h16"/><path d="M7.5 15l3.5-4.5 3 2.5 4.5-6"/>', skip: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 15.5l7-7"/>', trophy: '<path d="M8 4h8v5a4 4 0 01-8 0V4z"/><path d="M8 6H5v1.5A3 3 0 008 10.5M16 6h3v1.5a3 3 0 01-3 3M12 13v3.5M8.5 20h7M10 16.5h4"/>', alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.4"/>', chart: '<path d="M4 4v16h16"/><path d="M7.5 15l3.5-4.5 3 2.5 4.5-6"/>', trophy: '<path d="M8 4h8v5a4 4 0 01-8 0V4z"/><path d="M8 6H5v1.5A3 3 0 008 10.5M16 6h3v1.5a3 3 0 01-3 3M12 13v3.5M8.5 20h7M10 16.5h4"/>', alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
     edit: '<path d="M4.5 19.5l1-4.5L15.5 5l3.5 3.5-10 10z"/>', trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7"/>',
-    ext: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14v5.5H4.5V7H10"/>', swap: '<path d="M7 7h12l-3.5-3.5M17 17H5l3.5 3.5"/>',
-    run: '<path d="M3.5 16.5c0-3 1-6.5 2.5-9l3 1.5 1.5-1.5 2 2.5c2.5 1.8 5.5 2.6 8 3.6v2.9z"/><path d="M3.5 18.5h17"/>',
+    ext: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14v5.5H4.5V7H10"/>', run: '<path d="M3.5 16.5c0-3 1-6.5 2.5-9l3 1.5 1.5-1.5 2 2.5c2.5 1.8 5.5 2.6 8 3.6v2.9z"/><path d="M3.5 18.5h17"/>',
     play: '<path d="M8 5.5v13l10-6.5z"/>', timer: '<circle cx="12" cy="13.5" r="7"/><path d="M12 10v4l2.5 1.5M9.5 3h5"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
     cloud: '<path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 10.6 4 4 0 0 0 7.5 18.5z"/>',
@@ -461,10 +454,6 @@
     const topsHtml = (o.outer ? gTile(o.outer, Object.assign({}, opts, { slot: 'outer' })) : (o.outerHint ? hintTile(o.outerHint) : '')) + tops.map((t, j) => gTile(t, Object.assign({}, opts, { slot: 't' + (o.tops.length - 1 - j), note: (o.open && t === o.tops[o.tops.length - 1] && t.role === 'shirt') ? 'offen getragen' : null }))).join('');
     const nTop = tops.length + (o.outer || o.outerHint ? 1 : 0);
     const bottoms = [o.bottom, o.shoes, ...(o.acc || [])].filter(Boolean);
-    if (opts.small) {
-      const all = [...(o.outer ? [o.outer] : []), ...tops, ...bottoms.slice(0, 2)];
-      return `<div class="lay small" style="--cols:${all.length}">${all.map(i => `<div class="g"><div class="g-art">${art(i)}</div></div>`).join('')}</div>`;
-    }
     return `<div class="lay-split"><div class="lay tops${opts.big ? ' big' : ''}" style="--cols:${Math.max(2, nTop)}">${topsHtml}</div><div class="lay bottoms${opts.big ? ' big' : ''}" style="--cols:${Math.max(2, Math.min(3, bottoms.length))}">${bottoms.map(b => gTile(b, Object.assign({}, opts, { slot: b === o.bottom ? 'bottom' : b === o.shoes ? 'shoes' : null }))).join('')}</div></div>`;
   }
   function seg(name, opts, val, extra) {
@@ -479,10 +468,10 @@
     if (!ui.open) { try { ui.open = JSON.parse(sessionStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (e) { ui.open = {}; } }
     return !!(ui.open[k] != null ? ui.open[k] : ui.open['*']);
   }
-  // Title, state in a few words, everything else behind it; body is only built when the row is open
-  function more(k, title, state, body) {
+  // Title, state in a few words (with pictures on the right it stands beside the title), everything else behind it; body is only built when the row is open
+  function more(k, title, state, body, pics) {
     const open = foldOpen(k);
-    return `<div class="fold${open ? ' open' : ''}" data-fold="${k}"><h2 class="fold-h"><button class="fold-head" data-a="fold" data-k="${k}" aria-expanded="${open}" aria-controls="fold-${k}"><span class="fold-main"><span class="fold-title">${esc(title)}</span></span>${state ? `<span class="fold-state">${esc(state)}</span>` : ''}<span class="fold-chev" aria-hidden="true">${ic('chev')}</span></button></h2><div class="fold-body" id="fold-${k}"${open ? '' : ' hidden'}>${open ? body() : ''}</div></div>`;
+    return `<div class="fold${open ? ' open' : ''}" data-fold="${k}"><h2 class="fold-h"><button class="fold-head" data-a="fold" data-k="${k}" aria-expanded="${open}" aria-controls="fold-${k}"><span class="fold-main"><span class="fold-title">${esc(title)}</span>${pics ? ` <span class="fold-n">${esc(state)}</span>` : ''}</span>${pics || (state ? `<span class="fold-state">${esc(state)}</span>` : '')}<span class="fold-chev" aria-hidden="true">${ic('chev')}</span></button></h2><div class="fold-body" id="fold-${k}"${open ? '' : ' hidden'}>${open ? body() : ''}</div></div>`;
   }
   // One switch per line, in the settings
   const swRow = (id, label, on, attr, hint) => `<div class="sw-row"><span class="lbl grow" id="${id}">${label}${hint ? `<span class="hint">${hint}</span>` : ''}</span><button class="switch" role="switch" ${attr} aria-checked="${!!on}" aria-labelledby="${id}"><i></i></button></div>`;
@@ -831,162 +820,6 @@
     return more('einkauf', 'Einkaufsliste', need ? 'noch ' + need : 'alles da', () => `<ul class="checklist shop-list">${P.map(p => `<li class="${p.have ? 'done' : ''}"><button class="check" data-a="shop" data-id="${p.id}" aria-pressed="${!!p.have}" aria-label="${esc(p.name)}: ${p.have ? 'habe ich' : 'noch besorgen'}">${ic('check')}</button><div class="check-body"><div class="check-name">${esc(p.name)}${p.optional ? ' <span class="tag">optional</span>' : ''}</div>${p.note ? `<div class="check-meta">${esc(p.note)}</div>` : ''}</div></li>`).join('')}</ul>`);
   }
 
-  // ---------- Outfit ----------
-  // The suggestion, behind it the wardrobe with its two sides and the trips (2.38). What is seldom needed hangs on the wardrobe
-  const FIT_MORE = [['analyse', 'Analyse'], ['inspiration', 'Inspiration'], ['einkauf', 'Einkauf']];
-  function viewOutfit(sub) {
-    if (sub === 'schrank' || sub === 'looks') return sheet(UP.outfit, 'Schrank', viewWard(sub), { wide: true });
-    if (sub === 'reisen') return viewTrips();
-    const x = FIT_MORE.find(y => y[0] === sub);
-    if (x) return sheet(UP.schrank, x[1], sub === 'analyse' ? viewAnalysis() : sub === 'inspiration' ? viewInspiration() : viewBuy(), { wide: true });
-    const t = E.today(), n = ksReady() && S.closet.use ? [...KS.V.items.values()].filter(y => inGrp(y, 'alle')).length : S.wardrobe.items.filter(y => !y.ks && (y.status === 'aktiv' || y.status === 'ruht')).length;
-    const next = trips().filter(y => y.to >= t).sort((p, q) => (p.from < q.from ? -1 : 1))[0];
-    return sheet(null, 'Outfit', `${viewSuggest()}<div class="rows">${ksUseNote()}${goRow('outfit/schrank', 'Schrank', pl2(n, 'Teil', 'Teile'))}${areaOn('reisen') ? goRow('outfit/reisen', 'Reisen', !next ? 'keine geplant' : next.from <= t ? 'du bist unterwegs' : 'nächste ' + E.fmtRel(next.from)) : ''}</div>`);
-  }
-  // Pieces or looks; with the photographed wardrobe each side has the photographed ones and the list from before
-  function viewWard(sub) {
-    const looks = sub === 'looks', old = kui.side === 'alt', both = ksReady();
-    return `${tabs('Schrank', [['outfit/schrank', 'Teile'], ['outfit/looks', 'Looks']], 'outfit/' + sub)}
-      ${both ? `<div class="row wrap ks-sides">${seg('Kleiderschrank', [['neu', 'Fotografiert'], ['alt', looks ? 'Meine Outfits' : 'Bisherige Liste']], kui.side, { a: 'ks.side' })}</div>` : ''}
-      ${!both ? ksIntro() + (looks ? viewLists() : viewWardrobe()) : looks ? (old ? viewLists() : viewLooks()) : old ? `${S.closet.use ? '<p class="small muted ks-note">Kleidung aus dieser Liste ruht. Schuhe, Mäntel und Accessoires zählen weiter mit.</p>' : ''}${viewWardrobe()}` : viewCloset()}
-      <div class="rows ward-more">${FIT_MORE.filter(([k]) => areaOn(k)).map(([k, l]) => goRow('outfit/' + k, l)).join('')}</div>`;
-  }
-  const viewSuggest = () => board(ui.oday === 'morgen' ? E.addDays(E.today(), 1) : E.today());
-  const GROUPS = [['alle', 'Alle'], ['Oberteile', 'Oberteile'], ['Strick', 'Strick'], ['Hosen', 'Hosen'], ['Schuhe', 'Schuhe'], ['Jacken', 'Jacken'], ['Accessoires', 'Accessoires'], ['wunsch', 'Wunschliste'], ['waesche', 'In der Wäsche'], ['offen', 'Angaben fehlen'], ['aus', 'Aussortiert']];
-  // Brands written in several ways (case, spaces, trailing s): offer to write them the same (K5)
-  const brandKey = b => String(b || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '').replace(/s$/, '');
-  function brandVariants() {
-    const g = {};
-    for (const i of S.wardrobe.items) {
-      if (i.ks) continue;
-      const b = String(i.brand || '').trim().replace(/\s+/g, ' ');
-      if (!b) continue;
-      const k = brandKey(b);
-      g[k] = g[k] || {}; g[k][b] = (g[k][b] || 0) + 1;
-    }
-    return Object.entries(g).filter(([k, v]) => Object.keys(v).length > 1 && !S.meta.dismissed['brand:' + k]);
-  }
-  function brandNote() {
-    const vs = brandVariants();
-    if (!vs.length) return '';
-    const pl = n => n + (n === 1 ? ' Teil' : ' Teile');
-    return `<div class="note info brand-note" style="margin-bottom:14px">${ic('info')}<div class="grow">${vs.map(([k, v]) => {
-      const names = Object.entries(v).sort((a, b) => b[1] - a[1]);
-      return `<div class="brand-row"><p>Ähnliche Marken: ${names.map(([b, n]) => '„' + esc(b) + '“ (' + pl(n) + ')').join(' und ')}. Ist das dieselbe Marke?</p><div class="row wrap">${names.map(([b]) => `<button class="btn sm quiet" data-a="brand.unify" data-k="${esc(k)}" data-v="${esc(b)}">Alle als „${esc(b)}“</button>`).join('')}<button class="btn sm ghost" data-a="dismiss" data-k="brand:${esc(k)}">Sind verschiedene</button></div></div>`;
-    }).join('')}</div></div>`;
-  }
-  function viewWardrobe() {
-    const f = ui.wf, q = ui.ws.trim().toLowerCase();
-    const mine = S.wardrobe.items.filter(i => !i.ks), here = i => i.status === 'aktiv' || i.status === 'ruht';
-    let items = mine.slice();
-    if (f === 'wunsch') items = items.filter(i => i.status === 'wunsch');
-    else if (f === 'waesche') items = items.filter(i => i.laundry);
-    else if (f === 'offen') items = items.filter(i => i.incomplete);
-    else if (f === 'aus') items = items.filter(i => i.status === 'aussortiert');
-    else { items = items.filter(here); if (f !== 'alle') items = items.filter(i => i.group === f); }
-    if (q) items = items.filter(i => [i.label, i.brand, i.cat, i.colorName, (i.nos || []).join(' '), i.notes].join(' ').toLowerCase().includes(q));
-    const order = WP.CAT_ORDER;
-    items.sort((a, b) => (order.indexOf(a.cat) - order.indexOf(b.cat)) || ((a.nos[0] || 999) - (b.nos[0] || 999)));
-    const laundry = mine.filter(i => i.laundry).length, few = !q && !foldOpen('w-all') && items.length > 12;
-    const count = (k) => k === 'wunsch' ? mine.filter(i => i.status === 'wunsch').length : k === 'waesche' ? laundry : k === 'offen' ? mine.filter(i => i.incomplete).length : k === 'aus' ? mine.filter(i => i.status === 'aussortiert').length : k === 'alle' ? mine.filter(i => here(i)).length : mine.filter(i => here(i) && i.group === k).length;
-    return `<input class="search ks-find" type="search" placeholder="Suchen: Farbe, Marke, Nr." value="${esc(ui.ws)}" data-i="ws" aria-label="Kleiderschrank durchsuchen">
-      <div class="row wrap ks-tools"><button class="btn sm quiet" data-a="item.new">${ic('plus')}Teil</button><button class="btn sm quiet" data-a="photos.bulk">Fotos zuordnen</button><button class="btn sm quiet" data-a="import.open">Liste importieren</button>${laundry ? `<button class="btn sm quiet" data-a="laundry.reset">Wäsche erledigt (${laundry})</button>` : ''}</div>
-      ${brandNote()}
-      <div class="filters">${GROUPS.map(([k, l]) => { const n = count(k); return (n || k === 'alle' || k === f) ? `<button class="chip" data-a="wf" data-v="${k}" aria-pressed="${k === f}">${l}${k === f ? ` <span class="num">${n}</span>` : ''}</button>` : ''; }).join('')}</div>
-      ${items.length ? `<div class="wgrid">${(few ? items.slice(0, 12) : items).map(i => `<button class="wcard${i.laundry ? ' laundry' : ''}${i.status === 'wunsch' ? ' wish' : ''}" data-a="item.edit" data-id="${i.id}"><div class="g-art">${art(i)}</div><div class="wcard-name">${esc(capF(i.label))}</div><div class="wcard-sub">${esc(sub(i))}</div><div class="wcard-tags">${i.laundry ? '<span class="tag cognac">Wäsche</span>' : ''}${i.status === 'ruht' ? '<span class="tag">Ruht</span>' : ''}${i.incomplete ? '<span class="tag">Angaben fehlen</span>' : ''}${Photos.url(i.id) ? '' : ''}</div></button>`).join('')}</div>${few ? listAll('w-all', items.length, 'Teile') : ''}` : `<div class="empty">Keine Teile in dieser Auswahl.</div>`}`;
-  }
-  function listOutfit(o) {
-    const ids = [...o.base, ...o.layer, o.bottom, o.shoes].filter(Boolean);
-    const built = E.fromIds(S, ids);
-    const missing = ids.map(item).filter(x => !x || x.status !== 'aktiv');
-    return { built, missing };
-  }
-  function viewLists() {
-    const f = ui.lf, d = E.today();
-    const worn = wornOn(d);
-    const rows = S.wardrobe.outfits.map(o => {
-      const { built, missing } = listOutfit(o);
-      const key = built.bottom ? E.keyOf(built.tops, built.bottom) : '';
-      return { o, built, missing, key, rating: S.wardrobe.ratings[key], wearable: !missing.length && !!built.bottom };
-    });
-    const liked = Object.entries(S.wardrobe.ratings).filter(([k, v]) => v === 1 && !rows.some(r => r.key === k)).map(([k]) => {
-      const [t, b] = k.split('|'); const ids = [...t.split('+'), b];
-      const built = E.fromIds(S, ids);
-      return { o: { name: 'Eigene Kombination', place: '', no: '' }, built, missing: ids.map(item).filter(x => !x || x.status !== 'aktiv'), key: k, rating: 1, wearable: true, own: true };
-    });
-    let all = rows.concat(liked);
-    if (f === 'tragbar') all = all.filter(r => r.wearable);
-    if (f === 'neu') all = all.filter(r => !r.wearable);
-    if (f === 'mag') all = all.filter(r => r.rating === 1);
-    const cnt = { alle: rows.length + liked.length, tragbar: rows.filter(r => r.wearable).length + liked.length, neu: rows.filter(r => !r.wearable).length, mag: rows.filter(r => r.rating === 1).length + liked.length };
-    return `<div class="filters">${[['alle', 'Alle'], ['tragbar', 'Sofort tragbar'], ['neu', 'Braucht Neues'], ['mag', 'Gefällt mir']].map(([k, l]) => `<button class="chip" data-a="lf" data-v="${k}" aria-pressed="${k === f}">${l}${k === f ? ` <span class="num">${cnt[k]}</span>` : ''}</button>`).join('')}</div>
-      ${all.length ? `<div class="olist">${(foldOpen('olist') ? all : all.slice(0, 6)).map(r => {
-        const need = r.missing.map(m => m ? capF(m.label) : 'fehlendes Teil');
-        return `<article class="orow${r.wearable ? '' : ' needs'}"><div class="orow-art">${layout(r.built, { small: true })}</div><div class="orow-name">${esc(r.o.name)}</div><p class="alt-items">${itemsLine(r.built)}</p><div class="orow-meta">${[r.o.no ? 'Nr. ' + r.o.no : '', r.o.place].filter(Boolean).join(', ')}${r.wearable ? '' : (r.o.place || r.o.no ? '. ' : '') + 'Braucht: ' + esc(need.join(', '))}</div>
-          <div class="orow-actions">${r.wearable && !worn ? `<button class="btn sm quiet" data-a="wear.list" data-k="${esc(r.key)}">Heute tragen</button>` : ''}<span class="grow"></span>
-          ${r.key ? `<button class="icon-btn" data-a="rate" data-k="${esc(r.key)}" data-v="1" aria-pressed="${r.rating === 1}" aria-label="Gefällt mir: ${esc(r.o.name)}">${ic('up')}</button><button class="icon-btn" data-a="rate" data-k="${esc(r.key)}" data-v="-1" aria-pressed="${r.rating === -1}" aria-label="Passt nicht: ${esc(r.o.name)}">${ic('down')}</button>` : ''}</div></article>`;
-      }).join('')}</div>${all.length > 6 ? listAll('olist', all.length, 'Outfits') : ''}` : `<div class="empty">Keine Outfits in dieser Auswahl.</div>`}`;
-  }
-  function analysis(lazy) {
-    const k = 'an|' + ver;
-    if (ui.memo[k]) return ui.memo[k];
-    if (lazy) { if (!ui.anPending) { ui.anPending = true; setTimeout(() => { analysis(); ui.anPending = false; if (route().sub === 'analyse') render(); }, 30); } return null; }
-    const base = E.goodCombos(S);
-    const wish = S.wardrobe.items.filter(i => i.status === 'wunsch').map(w => {
-      const unlock = S.wardrobe.outfits.filter(o => o.needs.length === 1 && o.needs[0] === w.id).length;
-      const plus = E.goodCombos(S, Object.assign({}, w, { status: 'aktiv', laundry: false }));
-      return { w, unlock, plus, pct: Math.round(plus / Math.max(1, base) * 100) };
-    }).sort((a, b) => (b.unlock - a.unlock) || (b.plus - a.plus));
-    const ideas = [
-      { label: 'Overshirt dunkelblau', cat: 'Overshirt', colorKey: 'navy', texture: 'dick' },
-      { label: 'Overshirt olivgrün', cat: 'Overshirt', colorKey: 'olivgrün', texture: 'dick' },
-      { label: 'Strickpullover navy, grob', cat: 'Pullover', colorKey: 'navy', texture: 'grob' },
-      { label: 'Chino dunkelbraun', cat: 'Stoffhose', colorKey: 'dunkelbraun', material: ['Baumwolle'] },
-      { label: 'Chino navy, gerade geschnitten', cat: 'Stoffhose', colorKey: 'navy', material: ['Baumwolle'], fit: 'Regular' },
-      { label: 'Chelsea Boots braun', cat: 'Stiefel', colorKey: 'braun', material: ['Wildleder'] }
-    ].map(x => { const it = WP.derive(Object.assign({ id: 'idea-' + x.label, nos: [], material: [], pattern: 'uni', fit: '', details: '', texture: '', qty: 1, status: 'aktiv', brand: '' }, x)); it.label = x.label; return it; })
-      .filter(it => it.role !== 'shoes')
-      .map(it => ({ it, plus: E.goodCombos(S, it) })).sort((a, b) => b.plus - a.plus).slice(0, 3)
-      .map(x => Object.assign(x, { pct: Math.round(x.plus / Math.max(1, base) * 100) }));
-    return (ui.memo[k] = { base, wish, ideas });
-  }
-  function viewAnalysis() {
-    const owned = S.wardrobe.items.filter(i => i.status === 'aktiv');
-    const clothes = owned.filter(i => !['shoes', 'cap', 'belt', 'watch', 'scarf', 'beanie'].includes(i.role));
-    const wearable = S.wardrobe.outfits.filter(o => { const { missing, built } = listOutfit(o); return !missing.length && built.bottom; }).length;
-    const inc = S.wardrobe.items.filter(i => i.incomplete);
-    const colors = {};
-    clothes.forEach(i => { if (i.unknownColor) return; const k = i.colorName; colors[k] = colors[k] || { hex: i.hex, n: 0 }; colors[k].n += 1; });
-    const cl = Object.entries(colors).sort((a, b) => b[1].n - a[1].n);
-    const total = cl.reduce((s, [, v]) => s + v.n, 0);
-    const A = analysis(true) || { wish: [], ideas: [], pending: true };
-    const maxPct = Math.max(1, ...A.wish.map(x => x.pct), ...A.ideas.map(x => x.pct));
-    const days = E.diffDays(S.meta.setup || E.today(), E.today());
-    const since = E.addDays(E.today(), -60);
-    const rare = clothes.filter(i => !S.wardrobe.wear.some(w => w.date >= since && w.items.includes(i.id)));
-    const wishRow = (it, line, pct) => `<li><div class="g" style="width:64px;flex:none"><div class="g-art">${art(it)}</div></div><div class="check-body"><div class="check-name">${esc(capF(it.label))}${it.unknownColor ? ' <span class="muted small">(Farbe offen, als neutral gerechnet)</span>' : ''}</div><div class="check-meta">${line}</div><div class="meter olive" style="margin-top:6px;max-width:320px" aria-hidden="true"><i style="width:${Math.round(pct / maxPct * 100)}%"></i></div></div></li>`;
-    return `<div class="stats">
-        <div class="stat"><div class="stat-val">${clothes.reduce((s, i) => s + (i.qty || 1), 0)}</div><div class="stat-label">Kleidungsstücke${clothes.some(i => i.qty > 1) ? ' (Mehrfache mitgezählt)' : ''}, dazu ${owned.length - clothes.length} Schuhe und Accessoires</div></div>
-        <div class="stat"><div class="stat-val">${wearable} von ${S.wardrobe.outfits.length}</div><div class="stat-label">Outfits aus deiner Liste sofort tragbar</div></div>
-        <div class="stat"><div class="stat-val">${S.wardrobe.items.filter(i => i.status === 'wunsch').length}</div><div class="stat-label">Teile auf der Wunschliste</div></div>
-        <div class="stat"><div class="stat-val">${inc.length}</div><div class="stat-label">Teile mit fehlenden Angaben</div></div>
-      </div>
-      <div class="panel"><h2 class="sec-title">Farben im Schrank</h2>
-        <div class="segbar" role="img" aria-label="Farbverteilung: ${cl.map(([k, v]) => k + ' ' + v.n).join(', ')}">${cl.map(([k, v]) => `<i style="flex:${v.n};background:${v.hex}" title="${esc(k)}: ${v.n}"></i>`).join('')}</div>
-        <div class="swatch-legend">${cl.map(([k, v]) => `<span style="--sw:${v.hex}">${esc(k)} ${v.n}</span>`).join('')}</div>
-        <p class="small muted" style="margin-top:10px">${Math.round(cl.filter(([k]) => /blau|navy|beige|braun|oliv|khaki|grün/i.test(k) && !/hellgrün/i.test(k)).reduce((s, [, v]) => s + v.n, 0) / Math.max(1, total) * 100)} % deiner Teile sind Blau- oder Erdtöne. Gleiche Teile zählen hier einmal.</p></div>
-      <div class="two-col">
-        <div class="panel"><h2 class="sec-title">Was sich von der Wunschliste lohnt</h2>
-          ${A.pending ? '<p class="small muted">Rechne Kombinationen durch …</p>' : ''}<ul class="checklist">${A.wish.map(x => wishRow(x.w, (x.unlock ? 'Macht ' + x.unlock + (x.unlock === 1 ? ' Outfit' : ' Outfits') + ' aus deiner Liste möglich. ' : '') + '+' + x.pct + ' % gute Kombinationen', x.pct)).join('')}</ul></div>
-        <div class="panel"><h2 class="sec-title">Ideen für Lücken</h2>
-          ${A.pending ? '<p class="small muted">Rechne Kombinationen durch …</p>' : ''}<ul class="checklist">${A.ideas.map(x => wishRow(x.it, '+' + x.pct + ' % gute Kombinationen', x.pct)).join('')}</ul></div>
-      </div>
-      <div class="two-col" style="margin-top:22px">
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:8px">Selten getragen</h2>${days < 21 ? `<p class="small ink2">Nach drei Wochen mit „Heute getragen“ siehst du hier, was du kaum anziehst und aussortieren könntest.</p>` : (rare.length ? `<p class="small muted" style="margin-bottom:8px">In den letzten 60 Tagen nicht getragen:</p><div class="wgrid">${rare.slice(0, 12).map(i => `<button class="wcard" data-a="item.edit" data-id="${i.id}"><div class="g-art">${art(i)}</div><div class="wcard-name">${esc(capF(i.label))}</div><div class="wcard-sub">${esc(sub(i))}</div></button>`).join('')}</div>` : '<p class="small ink2">Du trägst alles regelmäßig.</p>')}</div>
-        <div class="panel"><h2 class="sec-title" style="margin-bottom:8px">Fehlende Angaben</h2>${inc.length ? `<ul class="checklist">${inc.map(i => `<li><div class="g" style="width:48px;flex:none"><div class="g-art">${art(i)}</div></div><div class="check-body"><div class="check-name">${esc(capF(i.label))}</div><div class="check-meta">${esc(i.notes || '')}</div></div><button class="btn sm quiet" data-a="item.edit" data-id="${i.id}">Ergänzen</button></li>`).join('')}</ul>` : '<p class="small ink2">Alles vollständig.</p>'}</div>
-      </div>`;
-  }
-
   // ---------- Settings ----------
   // One row per subject, its state on the right, each with a small page of its own (2.38); the way here is the sign at the top of Heute
   const setList = (...rows) => `<div class="settings-list">${rows.join('')}</div>`;
@@ -1003,7 +836,7 @@
     };
     if (P[sub]) return sheet(UP.einstellungen, P[sub][0], P[sub][2]());
     return sheet(UP.heute, 'Einstellungen', `<div class="rows">${Object.entries(P).filter(([k]) => !AREA_OF['einstellungen/' + k] || areaOn(AREA_OF['einstellungen/' + k])).map(([k, x]) => goRow('einstellungen/' + k, x[0], x[1])).join('')}</div>
-      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Januar 2027. Zuletzt neu: Das Menü hat vier Punkte. Gesundheit, Pflege und Essen stehen zusammen unter Körper, die Einstellungen hinter dem Zeichen oben auf Heute.</p>
+      <p class="small muted version" data-a="about.tap">Version ${VERSION}, Januar 2027. Zuletzt neu: Im Schrank hängen deine Teile in Fächern, die Looks zeigen Bilder statt langer Listen, und die Analyse passt auf einen Bildschirm.</p>
       <details class="how about"><summary>Über diese App</summary><p class="how-text">${WEB ? 'Die App kommt aus dem Netz und läuft danach auch offline. Deine Daten und Fotos liegen nur auf diesem Gerät, ohne Konto und ohne Cloud.' : 'Alles läuft lokal in deinem Browser, ohne Konto und ohne Server.'} Für Wetter, Pollen und Luft fragt sie Open-Meteo mit den Koordinaten deiner Orte. Nur wenn du sie nutzt, kommen zwei Dienste dazu: der KI-Trainer (Anthropic, nur Trainingsdaten und auf Wunsch dein Schlaf) und Google Health. Für Erinnerungen kennt der Server Uhrzeiten, Zeitzone und die Zustelladresse deines Geräts, nicht den Inhalt.</p></details>`);
   }
   // Week, places, goals, clothes, health: four rows, each with what it says at the moment
@@ -1059,7 +892,7 @@
   const MOVED = {
     gesundheit: 'koerper/tag', 'gesundheit/verlauf': 'koerper/verlauf', 'gesundheit/muster': 'koerper/verlauf', 'gesundheit/experimente': 'koerper/experimente', 'gesundheit/aerzte': 'koerper/arzt',
     'gesundheit/medikamente': 'koerper/arzt/medikamente', 'gesundheit/bericht': 'koerper/arzt/bericht', pflege: 'koerper/pflege', 'pflege/einkauf': 'koerper/pflege/einkauf',
-    'training/ernaehrung': 'koerper/essen', 'training/fortschritt': 'training/verlauf/fortschritt', 'outfit/listen': 'outfit/looks'
+    'training/ernaehrung': 'koerper/essen', 'training/fortschritt': 'training/verlauf/fortschritt', 'outfit/listen': 'outfit/looks/lk-own'
   };
   const address = () => (location.hash || '#/heute').replace(/^#\/?/, '').split('/');
   const moved = h => MOVED[h.slice(0, 2).filter(Boolean).join('/')] || MOVED[h[0]] || '';
@@ -1071,7 +904,6 @@
   // An old address or one with a row: the short address of today takes its place, without a step in the history, and the row is open
   function landing() {
     const h = address(), to = moved(h), L = to ? to.split('/') : h, row = L[2] || ''; if (!to && !row) return '';
-    if (h.join('/') === 'outfit/listen') kui.side = 'alt';
     const hash = '#/' + L.slice(0, 2).filter(Boolean).join('/'); try { history.replaceState(history.state, '', hash); } catch (e) { location.replace(hash); }
     if (row) openRow(row);
     return row;
@@ -1479,7 +1311,7 @@
       const lo = S.wardrobe.outfits.find(o => o.bottom === b && [...o.base, ...o.layer].join('+') === t);
       const ids = [...t.split('+'), b, lo && lo.shoes].filter(Boolean);
       S.wardrobe.wear.push({ date: d, items: ids, key: el.dataset.k, occasion: occFor(d) });
-      save(); location.hash = '#/heute'; render(); toast('Als heutiges Outfit gespeichert');
+      save(); closeDialog(); location.hash = '#/heute'; render(); toast('Als heutiges Outfit gespeichert');
     },
     'wear.undo': el => { const d = el.dataset.d; const i = S.wardrobe.wear.map(w => w.date).lastIndexOf(d); if (i >= 0) S.wardrobe.wear.splice(i, 1); save(); render(); },
     'rate': el => {
@@ -1496,8 +1328,6 @@
     'laundry': el => { const it = item(el.dataset.id); it.laundry = !it.laundry; save(); render(); },
     'laundry.reset': () => { const was = S.wardrobe.items.filter(i => i.laundry).map(i => i.id); was.forEach(id => { item(id).laundry = false; }); save(); render(); toast('Wäsche zurück im Schrank', () => was.forEach(id => { item(id).laundry = true; })); },
     'temp.clear': el => { delete S.wardrobe.tempOverride[el.dataset.d]; save(); render(); },
-    'wf': el => { ui.wf = el.dataset.v; render(); },
-    'lf': el => { ui.lf = el.dataset.v; render(); },
     'item.new': () => itemDialog(null),
     'item.edit': el => { const it = item(el.dataset.id); if (it && it.ks) ksItem(it.ks); else itemDialog(el.dataset.id); },
     'item.save': () => saveItem(),
@@ -1616,7 +1446,6 @@
     }
   };
   const I = {
-    'ws': el => { ui.ws = el.value; clearTimeout(ui.wsT); ui.wsT = setTimeout(render, 180); },
     // A weight typed in stays (own); suggestion, open sets and rest bar follow while typing (2.30)
     'set.kg': el => { const st = S.training.active.entries[+el.dataset.e].sets[+el.dataset.s]; st.kg = el.value === '' ? '' : +el.value; if (el.value === '') delete st.own; else st.own = 1; paintNext(+el.dataset.e, el); save(); },
     'set.reps': el => { const st = S.training.active.entries[+el.dataset.e].sets[+el.dataset.s]; st.reps = el.value === '' ? null : +el.value; if (st.done) paintNext(+el.dataset.e, el); save(); }

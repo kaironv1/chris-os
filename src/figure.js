@@ -727,9 +727,8 @@
     const spine = view === 'hinten' ? `<path d="M50 40V96" stroke="${SKIN_LINE}" stroke-width=".3" fill="none"/>` : '';
     return `<svg viewBox="0 4 100 192" class="fig mus-fig${opts.cls ? ' ' + opts.cls : ''}" role="img" aria-label="${esc(opts.label || (view === 'hinten' ? 'Figur von hinten' : 'Figur von vorne'))}" focusable="false"><ellipse cx="50" cy="194.3" rx="21" ry="2.1" fill="${GROUND}"/>${body()}${feet()}${spine}${g}</svg>`;
   }
-  const MUSCLE_VIEWS = Object.fromEntries(Object.entries(MUS).map(([v, r]) => [v, r.map(x => x[0])]));
 
-  const api = { svg, spec, parts, label: labelOf, roleOf, named, mix, lum, muscles, MUSCLE_VIEWS };
+  const api = { svg, spec, parts, label: labelOf, roleOf, named, mix, lum, muscles };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Figure = api;
 })(typeof window !== 'undefined' ? window : this);

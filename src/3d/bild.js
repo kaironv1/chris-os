@@ -2,7 +2,7 @@
    gerechneten Kacheln, Nähte aus der Nahtkarte, Fotos und Muster aus der Farbkarte. Gezeichnet wird nur, wenn sich etwas bewegt. */
 (function (root) {
   'use strict';
-  const F = root.Form3D, { clamp, mix, noise3 } = F;
+  const F = root.Form3D, { clamp } = F;
   const PK = 270, PY0 = 94; // Punkte als ganze Zahlen: 270 je cm, Höhe ab 94 cm
 
   const VS = `#version 300 es

@@ -15,7 +15,14 @@ const files = p => new Set(p.medien.map(m => m.path)), ids = r => r.list.map(o =
   eq(F({ mode: 'core', q: '3' }), ['O002', 'O005']); eq(F({ mode: 'core', q: '04' }), ['O002', 'O005'], 'Wechselpaar'); eq(F({ mode: 'alle', q: '04' }).length, 5);
   eq(F({ mode: 'core', q: 'musterwerk indigo' }), ['O002']); eq(F({ mode: 'core', belt: 'ohne' }), ['O005']); eq(F({ mode: 'alle', belt: 'G2', occ: 'Büro' }).includes('P001'), true);
   eq(F({ mode: 'core', how: 'buttoned_out', sea: 'Kühl' }), ['O003']); eq(F({ mode: 'purchase', buy: 'H1' }), ['N001']); eq(F({ mode: 'core', best: true }).length, 5); eq(F({ mode: 'fav' }), []);
-  eq(C.state(V, V.look.get('N001')).st, 'kauf'); eq(C.state(V, V.look.get('T001')).st, 'probe'); eq(C.nextId(V), '13'); eq(C.stock(V), { single: 11, types: 1, openTypes: 1 });
+  eq(C.state(V, V.look.get('N001')).st, 'kauf'); eq(C.state(V, V.look.get('T001')).st, 'probe'); eq(C.nextId(V), '13');
+  // Ohne Auswahl: was ohne Kauf und ohne Anprobe tragbar ist, das Beste zuerst, passend zur Temperatur des Tages (2.39)
+  eq(F({}), ['O001', 'O002', 'O003', 'O004', 'O005', 'P001']); eq(F({ occ: 'Freizeit' }), ['O002', 'O005']); eq(F({ q: 'sakko' }), ['P001']);
+  const R = (f, sea) => C.ranked(C.filter(V, f).list, sea).map(o => o.id);
+  eq(R({}, 'Kühl'), ['O003', 'O004', 'O001', 'O002', 'O005', 'P001']); eq(R({}, ''), ['O001', 'O002', 'O003', 'O004', 'O005', 'P001']); eq(R({ mode: 'alle' }, 'Warm')[0], 'O005');
+  eq([-5, 11, 13.9, 14.1, 20, 21, 35].map(C.seasonOf), ['Kühl', 'Kühl', 'Kühl', 'Übergang', 'Übergang', 'Warm', 'Warm']); eq(C.SEASONS, ['Kühl', 'Übergang', 'Warm']);
+  eq([{}, { occ: 'Büro', q: 'x' }, { mode: 'fav' }, { mode: 'alle', item: '03' }, { mode: 'core', sea: 'Warm', best: true }].map(C.active), [0, 0, 0, 1, 3]);
+  eq(['Polohemd', 'Polo-Hemd', 'Strickpolo', 'Jeanshemd', 'Hemdjacke', 'Businesshemd'].map(type => C.catOf({ type })), ['Kragenshirt', 'Kragenshirt', 'Kragenshirt', 'Hemd', 'Overshirt', 'Business-Hemd']);
   // 3. Eigene Änderungen liegen über dem Paket und ändern es nicht
   c.edits['03'] = { rating: { enjoyment: 'Gern' } }; c.edits['04'] = { rating: { enjoyment: 'Gern' } }; V = C.view(p, c);
   eq(V.items.get('03').rating.fit, 'Passt perfekt'); eq(V.items.get('03').rating.enjoyment, 'Gern'); eq(p.teile[2].rating.enjoyment, 'Sehr gern'); eq(F({ mode: 'core', best: true }), ['O001', 'O003', 'O004']);
@@ -27,7 +34,7 @@ const files = p => new Set(p.medien.map(m => m.path)), ids = r => r.list.map(o =
   // 5. Kauf erst nach Bestätigung vorhanden; Typen zählen über ihre Einzelstücke
   c.items.push({ id: '13', uid: 'a', origin: 'own', kind: 'clothing', type: 'Overshirt', color: 'Oliv', details: {}, rating: null, advice: null }); c.buy.H1 = { at: '2026-12-03', itemId: '13' };
   c.items.push({ id: '14', uid: 'b', origin: 'own', kind: 'clothing', type: 'Businesshemd', color: 'Weiß', typeOf: '12', details: {}, rating: null, advice: null }); V = C.view(p, c);
-  eq(C.state(V, V.look.get('N001')).st, 'da'); eq(C.stock(V).openTypes, 0); eq(C.stock(V).single, 13); eq(C.nextId(V), '15'); eq(C.counts(V, V.items.get('12')), false);
+  eq(C.state(V, V.look.get('N001')).st, 'da'); eq(C.nextId(V), '15'); eq(C.counts(V, V.items.get('12')), false);
   c.items.push({ id: '120', uid: 'z', type: 'Cap', kind: 'cap' }); eq(C.nextId(C.view(p, c)), '121', 'dreistellig'); c.items.pop(); V = C.view(p, c);
   // 6. Neue Vorschläge: keine bekannten Sets, Hemd außen, Businesshemd innen, elastischer Bund ohne Gürtel
   c.items.push({ id: '15', uid: 'c', origin: 'own', kind: 'clothing', type: 'Hemd', color: 'Hellblau', details: {}, rating: null, advice: null }); V = C.view(p, c);

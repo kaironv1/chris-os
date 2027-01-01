@@ -32,7 +32,6 @@ ALLES = "S.settings.areas = { exp: true, inspiration: true, einkauf: true };"
 GYM = "const P0 = S.training.plans.find(p => p.items.length); S.training.sessions = [9, 2].map(k => ({ id: 's' + k, date: E.addDays(t, -k), start: E.parse(E.addDays(t, -k)).getTime() + 64800000, minutes: 55, plan: P0.id, name: P0.name, entries: P0.items.slice(0, 5).map(it => ({ ex: it.ex, rir: 2, sets: [1, 2, 3].map(() => ({ kg: 30, reps: 10, done: true })) })) }));"
 # Wörter, Tippflächen und Kästen auf dem ersten Bildschirm (390 x 844). Auf Training stehen seine drei Trainings aus 2.36, jedes mit „Starten“; Heute prüfen v235 und v236
 BUDGET = {'training': (64, 16, 5), 'koerper': (45, 12, 5), 'outfit': (45, 12, 5), 'einstellungen': (70, 12, 5)}
-HOCH = {'outfit/schrank', 'outfit/looks', 'outfit/analyse', 'outfit/inspiration'}  # höher als zwei Bildschirme, bis Etappe 3 sie neu ordnet
 wo = lambda pg: pg.evaluate("location.hash")
 title = lambda pg: pg.inner_text('#view h1')
 nav = lambda pg, s='.tabbar': pg.eval_on_selector_all(s + ' [aria-current="page"]', 'L => L.map(e => e.textContent.trim()).join()')
@@ -93,7 +92,7 @@ async def seiten(p, dark):
         await go(pg, '#/' + r, wait=250); await pg.evaluate('window.scrollTo(0, 0)'); await fits(pg, r + ', zu', w); v = V[r] = await pg.evaluate(COUNT)
         n = await pg.evaluate("[...document.querySelectorAll('#view .btn:not(.quiet):not(.ghost):not(:disabled)')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.top < innerHeight - 60 && e.checkVisibility(); }).length"); assert n <= 1, (r, n, 'gefüllte Knöpfe')
         if not dark:
-            assert r not in BUDGET or all(x <= y for x, y in zip(v, BUDGET[r])), (r, v, BUDGET[r]); assert r in HOCH or v[3] <= 2, (r, v[3], 'höher als zwei Bildschirme')
+            assert r not in BUDGET or all(x <= y for x, y in zip(v, BUDGET[r])), (r, v, BUDGET[r]); assert v[3] <= 2, (r, v[3], 'höher als zwei Bildschirme')
     await pg.evaluate("sessionStorage.setItem('chrisos.open', JSON.stringify({ '*': true }))"); await pg.reload(); await pg.wait_for_selector('#view .page')
     for r in PAGES: await go(pg, '#/' + r, wait=250); await fits(pg, r + ', offen', w)
     assert not errs, errs; await b.close()
@@ -154,10 +153,10 @@ async def einstellungen(p, dark):
 
 
 async def schrank(p):
-    """Ein Schrank mit Teilen und Looks; lange Listen zeigen zwölf und dann „Alle“."""
-    b, pg, errs = await fresh(p, at(10)); await go(pg, '#/outfit'); assert 'Teile' in await pg.inner_text('a.go-row[href="#/outfit/schrank"] .fold-state'); await tap(pg, 'a.go-row[href="#/outfit/schrank"]', 200); n = len(await st(pg, '.wardrobe.items'))
-    assert await pg.eval_on_selector_all('nav.tabs a', 'L => L.map(e => e.textContent)') == ['Teile', 'Looks'] and await pg.locator('.wcard').count() == 12 < n; await tap(pg, '[data-a="fold"][data-k="w-all"]', 200); assert await pg.locator('.wcard').count() > 12; await fits(pg, 'alle Teile')
-    await tap(pg, 'nav.tabs a:text-is("Looks")', 200); assert await wo(pg) == '#/outfit/looks' and await title(pg) == 'Schrank'; await fits(pg, 'Looks'); await tap(pg, 'a.go-row[href="#/outfit/analyse"]', 200); assert await title(pg) == 'Analyse'
+    """Ein Schrank mit Teilen und Looks, was darin steht, prüft v239; am Outfit klappt je ein Textknopf auf."""
+    b, pg, errs = await fresh(p, at(10)); await go(pg, '#/outfit'); assert 'Teile' in await pg.inner_text('a.go-row[href="#/outfit/schrank"] .fold-state'); await tap(pg, 'a.go-row[href="#/outfit/schrank"]', 200)
+    assert await pg.eval_on_selector_all('nav.tabs a', 'L => L.map(e => e.textContent)') == ['Teile', 'Looks']
+    await tap(pg, 'nav.tabs a:text-is("Looks")', 200); assert await wo(pg) == '#/outfit/looks' and await title(pg) == 'Schrank'; await fits(pg, 'Looks'); await tap(pg, 'nav.tabs a:text-is("Teile")', 200); await tap(pg, 'a.go-row[href="#/outfit/analyse"]', 200); assert await title(pg) == 'Analyse'
     # Outfit: „Teile tauschen“, „Tag und Anlass“ und „Warum?“ als Textknöpfe, je einer offen zeigt seinen Inhalt
     await go(pg, '#/outfit')
     for k, s in (('fit-parts', '[data-a="o.swap"]'), ('fit-when', '[data-a="occ"], [data-c="occ"], .schips, .seg'), ('fit-why', '.fit-more')): await tap(pg, f'.hero-acts [data-k="{k}"]', 150); assert await pg.get_attribute(f'.hero-acts [data-k="{k}"]', 'aria-expanded') == 'true' and await pg.locator(s).count() >= 1, k; await fits(pg, k)
@@ -165,13 +164,15 @@ async def schrank(p):
 
 
 async def nichts_verloren(p):
-    """Jede Aktion, die es auf den 25 Seiten von 2.37 gab, gibt es auf den neuen; und wer nur blättert, ändert keinen Eintrag."""
+    """Jede Aktion, die es auf den 25 Seiten von 2.37 gab, gibt es auf den neuen; und wer nur blättert, ändert keinen Eintrag.
+    Seit 2.39 woanders, geprüft in v239: „Heute tragen“ im Fenster des Outfits, die Suche hinter der Lupe, und Fächer statt des Filters nach Art."""
+    UMGEZOGEN = {'a:wear.list', 'i:ws', 'a:wf'}
     want = json.loads((ROOT / 'tests/fixtures/aktionen-2.37.json').read_text(encoding='utf-8')); b, pg, errs = await fresh(p, at(13, 5), w=390, h=844, prep=VIEL + WOCHEN + ALLES + want['daten'])
     await pg.evaluate("sessionStorage.setItem('chrisos.open', JSON.stringify({ '*': true }))"); await pg.reload(); await pg.wait_for_selector('#view .page'); vorher = {k: v for k, v in (await st(pg)).items() if k != 'meta'}; have = set()
     for r in PAGES:
         await go(pg, '#/' + r, wait=250)
         have |= set(await pg.evaluate("[...document.querySelectorAll('#view [data-a], #view [data-c], #view [data-i]')].flatMap(e => ['a', 'c', 'i'].filter(k => e.dataset[k]).map(k => k + ':' + e.dataset[k]))"))
-    fehlt = sorted(set(want['aktionen']) - have); assert not fehlt, fehlt; nachher = {k: v for k, v in (await st(pg)).items() if k != 'meta'}; assert nachher == vorher, [k for k in nachher if nachher[k] != vorher.get(k)]
+    fehlt = sorted(set(want['aktionen']) - have - UMGEZOGEN); assert not fehlt, fehlt; nachher = {k: v for k, v in (await st(pg)).items() if k != 'meta'}; assert nachher == vorher, [k for k in nachher if nachher[k] != vorher.get(k)]
     assert not errs, errs; await b.close()
 
 

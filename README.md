@@ -4,6 +4,7 @@ Persönliche App mit vier Bereichen: Heute, Training, Körper und Outfit (frühe
 
 ## Stand
 
+- Version 2.39 (01.01.2027): Schrank, Looks und Analyse auf höchstens zwei Bildschirmen, auch mit vollem Schrank: Teile in Fächern, vier Bilder statt langer Listen, Dialoge mit Zeilen zum Aufklappen. Unerreichbarer Code ist weg. Siehe „Schrank“ unten.
 - Version 2.38 (01.01.2027): Vier Bereiche statt sechs. Gesundheit, Pflege und Essen stehen zusammen unter Körper, die Einstellungen hinter einem Zeichen oben auf Heute. Alte Adressen führen an den neuen Ort. Siehe „Seiten und Adressen“ unten.
 - Version 2.37.1 (01.01.2027): Figur zum Drehen: Hosenfalten und Pullover stoßen nicht mehr durch die Lage darüber, durchgehende Reißverschlüsse.
 - Version 2.37 (31.12.2026): Die große Figur zum Drehen: eine Schaufensterpuppe trägt das Outfit mit den eigenen Fotos, gerechnet auf dem Gerät. Siehe „Figur zum Drehen“ unten.
@@ -39,13 +40,15 @@ Persönliche App mit vier Bereichen: Heute, Training, Körper und Outfit (frühe
 | `src/weather.js` | Wetter für Heute: Abfrage, jetzt gemessen oder aus der Stundenvorhersage, Tageswerte mit Regenzeiten, Wind, Sonne, Texte; Ortssuche (`search`) (`window.Weather`) |
 | `src/food.js` | Ernährung: Lebensmitteltabelle (Werte je 100 g), Texterkennung `Food.parse(text, { foods, portions, meals })`, Tagessummen, Faktoren für die Muster (`window.Food`) |
 | `src/health.js` | Gesundheit: Symptome, Tageszeiten (`TZ`, `parts`, `tzEntry`, `syncDay`, `course`), Frühwarnung, Schlafkonto, Vorsorge, Heimtraining, Kalender-Dateien, Verläufe (`trend`, `symDetail`), höchstens drei Sätze über einen Zeitraum (`noticed`) (`window.Health`) |
-| `src/exp.js` | Selbstexperimente: Vorlagen, Messgrößen, Anlegen (`create`), Tage und Zustand, Frage im Check-in (`askDay`), Erkennung aus vorhandenen Daten (`auto`, `kept`), Vergleich (`evaluate`), Wörter, Erinnerung, Vorschläge aus den eigenen Daten (`hints`), Zeile für den Wochenrückblick (`week`, `weekText`, `weekSum`) (`window.Exp`) |
+| `src/exp.js` | Selbstexperimente: Vorlagen, Messgrößen, Anlegen (`create`), Tage und Zustand, Frage im Check-in (`askDay`), Erkennung aus vorhandenen Daten (`auto`, `kept`), Vergleich (`evaluate`), Wörter, Erinnerung, Vorschläge aus den eigenen Daten (`hints`), Zeile für den Wochenrückblick (`week`, `weekText`) (`window.Exp`) |
 | `src/app.js` | Oberfläche, Router, Speicher, Migration, Diagramme (`SVGR` und `HOVER` je Diagrammtyp). Der Marker `/*@@UI_HEALTH@@*/` wird beim Build durch alle `ui-*.js` ersetzt (Reihenfolge in `build.py`); sie teilen sich den Scope von `app.js` |
 | `src/ui-today.js` | Heute: Datum, Wetter, Figur, kurze Abfrage, Punkte zum Abhaken, drei Trainings, Erledigtes (siehe „Startseite“) |
 | `src/ui-body.js` | Körper: die letzten vier Wochen, Verlauf (Hinweise, Infekte, Atem), Arzt (Termine, Medikamente, Vorsorge, Bericht), Pflege; dazu das Training zuhause in seiner Zeile unter Training |
 | `src/ui-health.js` | Check-in, Beschwerden, Dialoge für Ärzte, Termine und Medikamente, Bericht, Frühwarnung, Pflege-Erinnerungen |
 | `src/mob.js`, `src/pose.js`, `src/ui-mob.js` | Dehnen und Mobilität: Regeln und Übungen, gezeichnete Figur, Oberfläche mit Timer (siehe unten) |
-| `src/ui-style.js` | Outfit: einzelnes Teil tauschen, Stil-Inspiration |
+| `src/ui-style.js` | Outfit: einzelnes Teil tauschen, Inspiration |
+| `src/ui-ward.js` | Outfit: Schrank mit Teilen und Looks, eigene Outfits, Analyse (siehe „Schrank“) |
+| `src/closet.js`, `src/ui-closet.js` | Fotografierter Kleiderschrank: Logik; Dialoge für Look und Teil, Großansicht, Einlesen, Fotoreihe, Einkauf |
 | `src/ui-figure.js` | Outfit: Umschalter Figur oder Teile, Teile-Liste mit Marke, Tausch und Auswahl an der Figur; große Ansicht (`figZoom`) mit Fotos und Details je Teil |
 | `src/ui-food.js` | Ernährung: Eingabe mit Live-Erkennung, Tagesbilanz, Liste, Dialoge, eigene Lebensmittel und Mahlzeiten, CSV |
 | `src/ui-trends.js` | Körper, Verlauf: Schlaf, Beschwerden und Gewicht auf einer Zeitachse, „Aufgefallen“, dahinter Matrix der Beschwerden, einzelne Beschwerde, Körperkarte, Wochentage, Wetter, Pollen und Luft |
@@ -121,7 +124,9 @@ node tests/exp_test.js       # Selbstexperimente: Anlegen, Tage, Frage, Erkennun
 node tests/trip_test.js      # Reisen: Anlegen, Anlass, Wetter-Adressen und Tageswerte, Kontext, Budgets, Plan, Packliste, Zeile für Heute
 node tests/health_test.js    # Tageszeiten: Einträge, Tagessumme, schlichte Form, Verlauf in Worten, „Wann am Tag“; Episoden, Verläufe und Frühwarnung mit der Tagessumme; Sätze unter „Aufgefallen“
 node tests/vault_test.js     # Verschlüsselter Raum: Schlüssel, Verpacken, Lesen und Schreiben, Import und Export, Matrix, Motive, Klang-Check
-python3 tests/dichte.py       # kein Test: misst Wörter, Tippflächen und Kästen auf dem ersten Bildschirm und die Höhe jeder Seite
+python3 tests/v239.py        # Schrank in Fächern, Suche, Klären, Wäsche; Looks nach Tag und Anlass, Filter; eigene Outfits, Analyse, Inspiration, Einkauf; voller Schrank mit 80 Teilen und 1.000 Looks
+python3 tests/v217.py        # ebenso v218 bis v233: je Version ein Test, was er prüft, steht in seiner ersten Zeile
+python3 tests/dichte.py       # kein Test: misst Wörter, Tippflächen und Kästen auf dem ersten Bildschirm und die Höhe jeder Seite; `--voll` mit vollem Kleiderschrank
 python3 dev/figur-vorschau/build_preview.py && python3 dev/figur-vorschau/tests/test_preview.py
 ```
 
@@ -168,7 +173,7 @@ Ziel bei jedem Test: keine Konsolenfehler. `test_pwa.py` liefert den Web-Build �
 - Heute (`src/ui-today.js`): `tdRows(d)` sammelt, was ansteht, mit einem Gewicht, höchstens fünf Punkte sind zu sehen (`TD_MAX`), der Rest steht hinter „n weitere“. `tdRow({ id, lead, name, sub, act, more, body })` ist eine Zeile, `tdDone(d)` das Erledigte samt Weg zurück. Was eine offene Praxis braucht, wartet abends. Der Rest der Seite steht seit 2.36 fest, siehe „Startseite“.
 - Bereiche: `AREAS`, `areaOn(k)`, `AREA_OF` (Adressen). Ein ausgeschalteter Bereich verschwindet aus Menüseiten, Heute, Check-in und Bericht, seine Adresse führt auf die Hauptseite des Menüpunkts.
 - Lange Listen zeigen den Anfang, `listAll` den Rest. Das laufende Training, Timer, Dialoge und der Raum behalten ihre Karten.
-- Messen: `python3 tests/dichte.py`; Budget als Prüfung in `tests/v235.py` und `tests/v238.py`.
+- Messen: `python3 tests/dichte.py`; Budget als Prüfung in `tests/v235.py` und `tests/v238.py`, dort auch: keine Seite höher als zwei Bildschirme.
 
 ## Seiten und Adressen (2.38)
 
@@ -203,10 +208,18 @@ Ohne fremde Bibliothek, ohne Dienst, ohne Netz. Maße wie in `src/figure.js`: 18
 - Einbau in `src/ui-figure.js` (`f3Show`, `f3End`, `f3Forget`). `figur3d.js` steht im Service Worker unter `SHELL` und ist damit offline da. Im Test-Build und in der PC-Datei steckt der Code als Text in der Seite (`#figur3d-js`).
 - Ansehen beim Ändern: `python3 dev/figur-3d/werkbank.py bild.png sakko foto-offen --winkel -25,155`. Outfits in `outfits.py`, erfundene Fotos in `foto.py`. Echte Fotos kommen nie ins Repository.
 
+## Schrank (2.39, `src/ui-ward.js`)
+
+- `viewPieces`: ein Fach je Zeile (`SHELVES`), rechts drei Bilder, am PC neun (fünfter Wert von `more`); aufgeklappt `pieceGrid`, ab 16 Teilen erst zwölf. `wardLists()` verteilt alles aus `S.wardrobe.items`: im Schrank, Wünsche, aussortiert, ruhende bisherige Liste, in der Wäsche, zu klären (Anprobieren, Aussortieren?, Foto fehlt, Angaben fehlen, ähnliche Marken). Teile mit und ohne Foto stehen in denselben Fächern; antippen öffnet `pieceOpen`, bei fehlenden Angaben das Formular.
+- `viewLooks`: Büro, Freizeit, Alle oder Gemerkt; vorgewählt nach dem Wochentag. Ohne Sammlung zeigt `CL.filter`, was ohne Kauf und Anprobe tragbar ist; `CL.ranked` ordnet nach Temperatur des Tages, Rang der Beratung und Gruppe. Vier Bilder (am PC zwölf), „Weitere zeigen“ bringt zwölf mehr. Filter und Suche stehen hinter den Zeichen oben rechts, was gefiltert ist, in einer Zeile. Mit Freistellern trägt die Figur jeden Look.
+- `viewOwn`: die Outfits der bisherigen Liste und gemochte Kombinationen, ohne fotografierten Schrank die ganze Seite, sonst die Zeile „Meine Outfits“ (`lk-own`, dorthin führt auch `#/outfit/listen`).
+- `viewAnalysis`: Farben, „Was sich lohnt“ (Wunschliste nach zusätzlichen guten Kombinationen), „Selten getragen“ erst ab 15 Tagen mit Einträgen. Ideen für Neues stehen nur unter Inspiration.
+- Dialoge: `dlgFold` ist eine Zeile zum Aufklappen, `dlgAgain` zeichnet einen Dialog neu und lässt dieselben Zeilen offen.
+
 ## Fotografierter Kleiderschrank (2.27)
-- Unter Outfit, Schrank: Teile und Looks; die Einkaufsliste dahinter. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Oberfläche in `src/ui-closet.js`.
+- Unter Outfit, Schrank: Teile und Looks; die Kaufideen dahinter, wenn der Bereich an ist. Logik in `src/closet.js` (ohne Oberfläche, Node-testbar), Dialoge und Einlesen in `src/ui-closet.js`.
 - Die Daten kommen als ZIP (Paketformat 1.0.0 mit `daten/*.json` und `fotos/`) direkt in der App auf das Gerät. Im Repository liegt davon nichts; die Tests nutzen den erfundenen Kleiderschrank aus `tests/closet_fixture.js`.
-- Einlesen: Outfit, Schrank, „Datei wählen“. Wiederholen, zurücknehmen und exportieren: Outfit, Schrank, „Import und Export“.
+- Einlesen: Outfit, Schrank, „Einlesen“. Wiederholen, zurücknehmen und exportieren: Outfit, Schrank, „Fotos und Import“, „Import und Export“.
 - Speicherort: IndexedDB `haltung-fotos` mit den Schlüsseln `ks:paket` und `ks:<Foto>` (Paket), `ku:` (eigene Fotos), `kh:` (schärfere Fotos aus den Originalarchiven, nicht im Backup), `kv:` (Kopien zum Zurücknehmen). Eigene Einträge stehen getrennt in `S.closet`, deshalb überschreibt ein zweiter Import nichts.
 - Tests: `node tests/closet_test.js`, `python3 tests/v227.py`.
 

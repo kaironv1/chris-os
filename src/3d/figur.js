@@ -3,7 +3,7 @@
    Form der Lagen darunter, nicht deren Falten. Diese Datei läuft auf der Seite und im Worker. */
 (function (root) {
   'use strict';
-  const F = root.Form3D, S = root.Schnitt3D, B = root.Foto3D, O = root.Oben3D, U = root.Unten3D, D = root.Dazu3D, P = root.Bild3D, { clamp, mix } = F;
+  const F = root.Form3D, S = root.Schnitt3D, B = root.Foto3D, O = root.Oben3D, U = root.Unten3D, D = root.Dazu3D, P = root.Bild3D, { mix } = F;
   const FASSUNG = 3; // gehört zum Schlüssel gespeicherter Figuren: bei jeder sichtbaren Änderung an den Schnitten hochzählen
   const now = () => (root.performance || Date).now();
 

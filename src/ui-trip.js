@@ -29,7 +29,6 @@
     } catch (e) { ui.tripFail[t.id] = Date.now(); }
     finally { ui.tripBusy[t.id] = false; if (route().top === 'outfit' || route().top === 'heute') render(); }
   }
-  const tripOcc = o => (E.OCC[o] ? E.OCC[o].label : o);
   function tripBar(t, G) {
     const p = TR.progress(t, G);
     return `<div class="trip-prog"><span class="num">${p.done} von ${p.total} gepackt</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${p.done}"><i style="width:${p.total ? Math.round(100 * p.done / p.total) : 0}%"></i></div></div>`;

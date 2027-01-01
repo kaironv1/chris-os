@@ -2,7 +2,7 @@
    Jedes fertige Teil: { slot, mat, pos, nrm, uv (cm im Stoff), at (Platz in Naht- und Farbkarte), ex (Verdeckung, Falte, Abrieb, innen), idx }. */
 (function (root) {
   'use strict';
-  const F = root.Form3D, { clamp, mix, sstep, smin, smax, loft, seg, noise3 } = F;
+  const F = root.Form3D, { clamp, sstep, smin, seg } = F;
   const TAU = Math.PI * 2;
 
   // ---------- Schuh: eigene Achse von der Ferse (−8) zur Spitze (21,6) ----------
@@ -21,7 +21,6 @@
   }
   function shoeF(x, y, z) { const s = x < 0 ? -1 : 1, q = toFoot(x, z, s); return Math.min(soleF(q[0], y, q[1]), upperF(q[0], y, q[1])); }
   // Zum Anstoßen für den Hosensaum: Ferse und Schaft als glatte Säule
-  function shoeHit(x, y, z) { const s = x < 0 ? -1 : 1, q = toFoot(x, z, s), a = 4.0, b = 6.35, u = q[0] / a, w = (q[1] + 2.0) / b, k = Math.sqrt(u * u + w * w), g = Math.sqrt(u * u / (a * a) + w * w / (b * b)), d = g < 1e-5 ? -a : k * (k - 1) / g, t = y - 7.4, col = t > 0 ? (d > 0 ? Math.hypot(d, t) : t) : d; return Math.min(col, q[1] > 1 ? shoeF(x, y, z) : 99); }
 
   // ---------- Hand ----------
   const HAND = (() => {
@@ -176,5 +175,5 @@
     for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < K; j++) { const p = b + i * K + j, q = b + i * K + (j + 1) % K; out.idx.push(p, q, p + K, q, q + K, p + K); }
   }
 
-  root.Schnitt3D = { TAU, shoeF, shoeHit, soleF, upperF, sole, follow, soleW, soleC, upH, SOLE, toFoot, fromFoot, HAND, mesh, cloth, cavity, seam, trim, sub, grid, arc, sheet, disc, tube, MW, MH };
+  root.Schnitt3D = { TAU, shoeF, soleF, upperF, sole, follow, soleW, soleC, upH, SOLE, toFoot, fromFoot, HAND, mesh, cloth, cavity, seam, trim, sub, grid, arc, sheet, disc, tube, MW, MH };
 })(typeof window !== 'undefined' ? window : globalThis);

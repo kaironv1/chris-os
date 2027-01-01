@@ -7,7 +7,6 @@
   });
 
   // ----- swap one piece -----
-  const SLOT_NAME = { bottom: 'Hose', shoes: 'Schuhe', outer: 'Jacke' };
   function slotItem(o, slot) {
     if (!o) return null;
     if (slot === 'bottom') return o.bottom;
@@ -102,19 +101,17 @@
     for (const x of IDEAS) {
       if (hidden[x.id] || S.wardrobe.items.some(i => i.id === 'w-' + x.id)) continue;
       const it = ideaItem(x);
-      if (x.rule) { if (ruleApplies(x.rule)) out.push({ x, it, prio: x.prio, stat: 'Lücke im Schrank' }); continue; }
+      if (x.rule) { if (ruleApplies(x.rule)) out.push({ x, it, prio: x.prio, stat: 'fehlt' }); continue; }
       if (ownsSimilar(it)) continue;
-      // Same measure as the gap analysis (good combos on a cool and a mild day), plus the pieces it pairs with
-      let plus = 0; const partners = new Set();
+      // Same measure as for the wishes in the analysis: good combinations on a cool and a mild day
+      let plus = 0;
       for (const effT of [7, 17]) {
         const { list } = E.suggest(S, { date: '2000-01-01', occasion: 'smart', effT, tOut: effT, tDay: effT, rain: 0, needCoat: false, needWinter: false }, { raw: true, extra: it });
-        const good = list.filter(o => o.s >= 66 && (o.tops.includes(it) || o.bottom === it));
-        plus += good.length;
-        good.forEach(o => o.tops.concat([o.bottom]).forEach(p => { if (p !== it) partners.add(p.id); }));
+        plus += list.filter(o => o.s >= 66 && (o.tops.includes(it) || o.bottom === it)).length;
       }
       const pct = Math.round(plus / base * 100);
       if (pct < 3) continue;
-      out.push({ x, it, prio: pct, plus, pct, partners: partners.size, stat: '+' + pct + ' % gute Kombinationen' });
+      out.push({ x, it, prio: pct, stat: '+' + pct + ' %' });
     }
     out.sort((a, b) => b.prio - a.prio);
     const owned = S.wardrobe.items.filter(i => i.status === 'aktiv');
@@ -123,24 +120,14 @@
     const plenty = Object.entries(groups).filter(([, n]) => n >= 6).sort((a, b) => b[1] - a[1]);
     return (ui.memo[k] = { list: out, plenty, base });
   }
+  // One row per idea with its picture, reasons and buttons behind it (2.39)
   function viewInspiration() {
-    const A = styleIdeas(true);
-    const card = (r, i) => `<article class="idea${i === 0 ? ' first' : ''}">
-        <div class="idea-art">${G.svg(r.it)}</div>
-        <div class="idea-body">
-          <div class="row" style="align-items:baseline;gap:8px;flex-wrap:wrap"><h3 class="idea-name">${esc(r.x.label)}</h3>${i === 0 ? '<span class="tag olive">zuerst</span>' : ''}</div>
-          <p class="idea-stat">${esc(r.stat)}${r.partners ? ', kombinierbar mit ' + r.partners + ' deiner Teile' : ''}</p>
-          <p class="idea-why">${esc(whyText(r.x))}</p>
-          <p class="idea-look"><b>Worauf achten:</b> ${esc(r.x.look)}</p>
-          <div class="idea-actions">
-            <button class="btn sm quiet" data-a="idea.wish" data-id="${r.x.id}">${ic('plus')}Auf die Wunschliste</button>
-            <span class="idea-links">${r.x.rule ? `<button class="link-btn small" data-a="idea.have" data-id="${r.x.id}">Habe ich schon</button>` : ''}<button class="link-btn small" data-a="idea.hide" data-id="${r.x.id}">Kein Interesse</button></span>
-          </div>
-        </div></article>`;
-    const hiddenN = Object.keys(S.wardrobe.ideaHide || {}).length;
-    return `${!A ? '<div class="panel"><p class="small muted">Rechne Kombinationen durch …</p></div>' : (A.list.length ? `<div class="ideas">${A.list.slice(0, 8).map(card).join('')}</div>` : '<div class="empty">Gerade fehlt deinem Schrank nichts Wichtiges. Schau nach dem nächsten Einkauf wieder rein.</div>')}
-      ${A && A.plenty.length ? `<div class="panel" style="margin-top:22px"><h2 class="sec-title" style="margin-bottom:6px">Hier bist du gut ausgestattet</h2><p class="small ink2">${esc(A.plenty.map(([g, n]) => g + ' (' + n + ')').join(', '))}. Davon brauchst du vorerst nichts Neues.</p></div>` : ''}
-      ${hiddenN ? `<p class="small muted" style="margin-top:14px">${hiddenN} ${hiddenN === 1 ? 'Idee' : 'Ideen'} ausgeblendet. <button class="link-btn small" data-a="idea.unhide">Wieder zeigen</button></p>` : ''}`;
+    const A = styleIdeas(true); if (!A) return '<p class="small muted">Rechne Kombinationen durch …</p>';
+    const btn = (a, r, l) => `<button class="btn sm quiet" data-a="${a}" data-id="${r.x.id}">${l}</button>`, hid = Object.keys(S.wardrobe.ideaHide || {}).length;
+    const body = r => `<p class="ink2">${esc(whyText(r.x))}</p><p class="small muted">${esc(r.x.look)}</p><div class="row wrap">${btn('idea.wish', r, 'Auf die Wunschliste')}${r.x.rule ? btn('idea.have', r, 'Habe ich schon') : ''}${btn('idea.hide', r, 'Kein Interesse')}</div>`;
+    return `${A.list.length ? `<div class="rows shelves">${A.list.slice(0, 8).map(r => more('idea-' + r.x.id, r.x.label, r.stat, () => body(r), `<span class="shelf-pic" aria-hidden="true">${G.svg(r.it)}</span>`)).join('')}</div>` : '<div class="empty">Gerade fehlt deinem Schrank nichts Wichtiges.</div>'}
+      ${A.plenty.length ? `<p class="small muted page-foot">Genug hast du von: ${esc(A.plenty.map(([g, n]) => g + ' (' + n + ')').join(', '))}.</p>` : ''}
+      ${hid ? `<p class="small muted page-foot">${hid} ${hid === 1 ? 'Idee' : 'Ideen'} ausgeblendet. <button class="link-btn small" data-a="idea.unhide">Wieder zeigen</button></p>` : ''}`;
   }
 
   const SA = {

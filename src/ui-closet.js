@@ -4,13 +4,11 @@
   const CL = window.Closet;
   const KS = { pack: null, V: null, keys: new Set(), cut: {} };
   Object.assign(IC, {
-    star: '<path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5L12 16.6l-4.9 2.6.9-5.5-4-3.9 5.6-.8z"/>',
     rotate: '<path d="M18.5 12a6.5 6.5 0 1 1-2-4.7M18.5 4v4h-4"/>',
-    dice: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M9 9v.1M15 9v.1M12 12v.1M9 15v.1M15 15v.1"/>',
     filter: '<path d="M4 6h16M7 12h10M10 18h4"/>'
   });
-  const kui = ui.ks = { f: { mode: 'top' }, n: 12, fo: null, cf: 'alle', cq: '', side: 'neu', ser: null, imp: null };
-  const KS_PAGE = 12;
+  // f: what the looks are filtered by (occ from the weekday until chosen), n: how many are shown, 0 = the first ones
+  const kui = ui.ks = { f: {}, n: 0, fo: false, ser: null, imp: null };
   const zahl = (n, a, b) => n0(n, 0) + ' ' + (n === 1 ? a : b);
   const say = s => esc(CL.say(s));
   const inkOn = hex => WP.lightness(CL.okHex(hex) ? hex : '#8C877F') > 58 ? '#1B2331' : '#FFFFFF';
@@ -140,90 +138,48 @@
   const partText = p => { if (p.prod) { const pr = KS.V.prod.get(p.prod); return prodName(pr) + ' (Kaufidee)'; } const t = KS.V.items.get(p.id); return ksName(t) + (p.gone ? ' (nicht mehr da)' : ''); };
   const heart = o => `<button class="icon-btn lk-fav" data-a="lk.fav" data-id="${o.id}" aria-pressed="${!!S.closet.fav[o.id]}" aria-label="Look ${o.id} ${S.closet.fav[o.id] ? 'nicht mehr merken' : 'merken'}" title="Merken">${ic('heart')}</button>`;
   const ownShoe = o => KS.V.groups.find(g => g.id === (o.accessories || {}).ownedShoe);
-  function lookCard(o) {
-    const x = lookState(o), parts = CL.SLOTS.filter(k => x.parts[k]).map(k => partText(x.parts[k])), g = ownShoe(o), v = (S.closet.fb[o.id] || {}).v;
-    return `<article class="lk" data-look="${o.id}"><button class="lk-pics n${parts.length}" data-a="lk.open" data-id="${o.id}" aria-label="Look ${o.id} ansehen: ${esc(parts.join(', '))}">${lookPics(o, x)}</button>
-      <div class="lk-row">${stTag(x.st)}<span class="lk-meta">${esc(o.occasion)}, ${esc(o.season)}</span><span class="grow"></span>${heart(o)}</div>
-      <h3 class="lk-title">${esc(CL.title(KS.V, o))}</h3><p class="lk-parts">${esc(parts.join(', '))}</p>
-      <p class="lk-meta">${o.id}${g ? ', dazu ' + esc(g.label) : ''}${v === 1 ? ', gefällt dir' : v === -1 ? ', passt dir nicht' : ''}</p></article>`;
-  }
-  function lookCounts() {
-    const n = {}; CL.MODES.forEach(([k]) => { n[k] = 0; });
-    for (const o of KS.V.looks) {
-      const h = CL.hidden(KS.V, o);
-      for (const [k] of CL.MODES) if (CL.inMode(KS.V, o, k) && (k === 'fav' || !h)) n[k]++;
-    }
-    return n;
-  }
-  const MODE_NOTE = { try_on: 'In jedem Look steckt genau ein Teil, bei dem du noch unsicher bist.', generated: 'Von der App errechnet, nicht Teil der Stilberatung.' };
-  function sel(name, k, opts, val) { return `<label class="ks-sel"><span>${esc(name)}</span><select data-c="lk.f" data-k="${k}">${[['', 'Alle']].concat(opts).map(([v, l]) => `<option value="${esc(v)}"${String(val || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`; }
-  function viewLooks() {
-    if (!KS.pack) return ksIntro();
-    const buy = areaOn('einkauf'); KS.V.noBuy = !buy; if (!buy && kui.f.mode === 'purchase') kui.f.mode = 'top';
-    const V = KS.V, f = kui.f, n = lookCounts(), { list, off } = CL.filter(V, f), act = CL.active(f);
-    kui.list = list;
-    if (kui.fo == null) kui.fo = window.innerWidth > 960;
-    const used = new Set(); V.looks.filter(o => CL.inMode(V, o, f.mode)).forEach(o => CL.SLOTS.forEach(k => CL.slotIds(o.slots[k]).forEach(i => used.add(i))));
-    const items = [...V.items.values()].filter(t => used.has(t.id) || t.id === f.item).map(t => [t.id, t.id + ', ' + ksName(t)]);
-    const shoes = V.groups.map(g => [g.id, 'Vorhanden: ' + g.label]).concat(buy ? [...V.prod.values()].filter(p => p.category === 'shoes').map(p => [p.id, 'Tipp: ' + prodName(p)]) : []);
-    const belts = [...V.prod.values()].filter(p => p.category === 'belt').map(p => [p.id, prodName(p) + ' (' + CL.say(p.model).split(', ')[1] + ')']).concat([['ohne', 'Ohne Gürtel']]);
-    const buys = [...V.prod.values()].filter(p => p.category === 'clothing').map(p => [p.id, prodName(p)]);
-    const shown = list.slice(0, kui.n);
-    const head = () => f.mode === 'top' && !act;
-    const grid = l => `<div class="lk-grid">${l.map(lookCard).join('')}</div>`;
-    return `<div class="filters" role="group" aria-label="Auswahl">${CL.MODES.filter(([k]) => (buy || k !== 'purchase') && (n[k] || k === f.mode || k === 'fav')).map(([k, l]) => `<button class="chip" data-a="lk.mode" data-v="${k}" aria-pressed="${k === f.mode}">${l}${k === f.mode ? ` <span class="num" id="lk-n">${n0(list.length, 0)}</span>` : ''}</button>`).join('')}</div>
-      <div class="ks-bar"><input class="search grow" type="search" data-i="lk.q" value="${esc(f.q || '')}" placeholder="Nummer, Marke oder Teil" aria-label="Looks durchsuchen">
-        <button class="btn sm quiet" data-a="lk.fo" aria-expanded="${!!kui.fo}">Filter${act ? ' (' + act + ')' : ''}</button></div>
-      ${kui.fo ? `<div class="ks-filters">${sel('Anlass', 'occ', [['Büro', 'Büro'], ['Freizeit', 'Freizeit']], f.occ)}${sel('Temperatur', 'sea', [['Kühl', 'Kühl'], ['Übergang', 'Übergang'], ['Warm', 'Warm']], f.sea)}${sel('Teil', 'item', items, f.item)}${sel('Hemd', 'how', Object.entries(CL.HOW), f.how)}${sel('Schuhe', 'shoe', shoes, f.shoe)}${sel('Gürtel', 'belt', belts, f.belt)}${buy ? sel('Kaufidee', 'buy', buys, f.buy) : ''}
-        <label class="toggle small"><input type="checkbox" data-c="lk.f" data-k="simple"${f.simple ? ' checked' : ''}><span>Ähnliche ausblenden</span></label>
-        <label class="toggle small"><input type="checkbox" data-c="lk.f" data-k="best"${f.best ? ' checked' : ''}><span>Nur Bestnoten</span></label>
-        ${off || f.all ? `<label class="toggle small"><input type="checkbox" data-c="lk.f" data-k="all"${f.all ? ' checked' : ''}><span>Auch ausgeblendete${off ? ' (' + off + ')' : ''}</span></label>` : ''}${list.length ? '<button class="btn sm quiet" data-a="lk.csv">Als CSV speichern</button>' : ''}</div>` : ''}
-      ${MODE_NOTE[f.mode] ? `<p class="small muted ks-note">${MODE_NOTE[f.mode]}</p>` : ''}
-      <div class="ks-res">${list.length ? '<button class="btn sm quiet" data-a="lk.random">Überrasch mich</button>' : ''}${act ? '<button class="btn sm quiet" data-a="lk.reset">Filter zurücksetzen</button>' : ''}</div>
-      ${!list.length ? `<div class="empty">${f.mode === 'fav' && !act ? 'Mit dem Herz an einem Look füllst du deine Merkliste.' : 'Kein Look passt zu dieser Auswahl.'}<div class="row wrap" style="justify-content:center;margin-top:12px">${act ? '<button class="btn sm" data-a="lk.reset">Filter zurücksetzen</button>' : ''}${act && f.mode !== 'alle' ? allHits() : ''}</div></div>`
-        : head() ? ['Büro', 'Freizeit'].map(o => { const l = list.filter(x => x.occasion === o); return l.length ? `<h2 class="block-title">${o}</h2>${grid(l)}` : ''; }).join('')
-        : grid(shown) + (list.length > shown.length ? `<div class="ks-more"><button class="btn quiet" data-a="lk.more">Weitere ${Math.min(KS_PAGE, list.length - shown.length)} zeigen</button><span class="small muted">${shown.length} von ${n0(list.length, 0)}</span></div>` : '')}
-      ${styleFold()}`;
-  }
-  function allHits() { const n = CL.filter(KS.V, Object.assign({}, kui.f, { mode: 'alle' })).list.length; return n ? `<button class="btn sm quiet" data-a="lk.mode" data-v="alle" data-keep="1">In allen Looks: ${zahl(n, 'Treffer', 'Treffer')}</button>` : ''; }
   // Style and fit notes come from the package, nothing personal is part of the app
   function styleFold() {
     const a = (KS.pack.profil || {}).adviceNotConfirmed; if (!a) return '';
     const no = l => (l || []).join(', '), r = a.fitReferences || {}, L = { shirts: 'Hemden', tShirts: 'T-Shirts', knitwear: 'Strick', overshirts: 'Hemdjacken', jeans: 'Jeans' };
-    return `<div class="rows">${more('lk-style', 'Stil und Passform', '', () => `<dl class="ks-dl">${a.style ? `<dt>Richtung</dt><dd>${say(a.style)}</dd>` : ''}${a.silhouette ? `<dt>Silhouette</dt><dd>${say(no(a.silhouette))}</dd>` : ''}${a.colorsToTest ? `<dt>Farben zum Testen</dt><dd>${say(no(a.colorsToTest))}. ${say(a.colorCaution || '')}</dd>` : ''}
-      <dt>Sitzt gut, als Maß für Neues</dt><dd>${Object.entries(r).map(([k, v]) => esc(L[k] || k) + ': Nr. ' + esc(no(v))).join('; ')}</dd>${a.capAdvice ? `<dt>Caps</dt><dd>${say(a.capAdvice)}</dd>` : ''}</dl><p class="small muted">Vorschläge der Stilberatung. Deine eigene Rückmeldung geht vor.</p>`)}</div>`;
+    return more('lk-style', 'Stil und Passform', '', () => `<dl class="ks-dl">${a.style ? `<dt>Richtung</dt><dd>${say(a.style)}</dd>` : ''}${a.silhouette ? `<dt>Silhouette</dt><dd>${say(no(a.silhouette))}</dd>` : ''}${a.colorsToTest ? `<dt>Farben zum Testen</dt><dd>${say(no(a.colorsToTest))}. ${say(a.colorCaution || '')}</dd>` : ''}
+      <dt>Sitzt gut, als Maß für Neues</dt><dd>${Object.entries(r).map(([k, v]) => esc(L[k] || k) + ': Nr. ' + esc(no(v))).join('; ')}</dd>${a.capAdvice ? `<dt>Caps</dt><dd>${say(a.capAdvice)}</dd>` : ''}</dl><p class="small muted">Vorschläge der Stilberatung. Deine eigene Rückmeldung geht vor.</p>`);
   }
   const link = (p, l) => `<a class="btn sm quiet" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${ic('ext')}${esc(l || 'Zum Shop')}</a>`;
+  // A look names its shoes as a group („Weiße Sneaker“): drawn in that colour, so the figure does not stand there barefoot
+  function groupShoe(g) {
+    const M = ui.memo['schuh|' + ver] = ui.memo['schuh|' + ver] || {}; if (!g) return null;
+    if (!M[g.id]) { const c = WP.canonColor(g.label); M[g.id] = CL.toItem({ id: g.id, type: g.label, color: c || '', swatch: c ? '' : '#C9C3B8' }, 'schuh-' + g.id); delete M[g.id].ks; }
+    return M[g.id];
+  }
   // The look on the figure, as soon as one piece has a cutout, the rest is drawn; purchase ideas have none
   function lookFig(o, x) {
     const it = k => { const p = x.parts[k]; return p && p.id ? item('ks-' + p.id) : null; }, top = it('top'), outer = it('outer'), bottom = it('bottom');
     if (!FIG || !top || !bottom || (x.parts.outer && !outer) || ![top, bottom, outer].filter(Boolean).some(i => ksCut(i, {}))) return '';
-    return `<div class="fig-stage lk-fig">${FIG.svg({ tops: [top, outer].filter(Boolean), bottom, open: o.shirtMode === 'open_out', acc: [] }, { photo: ksCut, label: 'Look ' + o.id + ' an der Figur' })}</div>`;
+    return FIG.svg({ tops: [top, outer].filter(Boolean), bottom, shoes: groupShoe(ownShoe(o)), open: o.shirtMode === 'open_out', acc: [] }, { photo: ksCut, label: 'Look ' + o.id + ' an der Figur' });
+  }
+  // Rows of a dialog: a word or two on the right, the rest behind it
+  const dlgFold = (k, title, state, body, open) => `<details class="dlg-fold" data-k="${k}"${open ? ' open' : ''}><summary><span class="grow">${title}</span>${state ? `<span class="fold-state">${esc(state)}</span>` : ''}${ic('chev')}</summary><div>${body}</div></details>`;
+  // Draws the open dialog again, with the same rows open and at the same height
+  function dlgAgain(fn) {
+    const d = $('#dlg'), y = d.firstChild ? d.firstChild.scrollTop : 0, on = [...d.querySelectorAll('details[open][data-k]')].map(x => x.dataset.k); fn();
+    d.querySelectorAll('details[data-k]').forEach(x => { if (on.includes(x.dataset.k)) x.open = true; }); d.firstChild.scrollTop = y;
   }
   function lookDialog(id) {
     const o = KS.V.look.get(id); if (!o) return;
-    const x = lookState(o), y = o.styling, a = o.accessories || {}, g = ownShoe(o), sp0 = KS.V.prod.get(a.suggestedShoe), sp = sp0 && (areaOn('einkauf') || S.closet.buy[sp0.id]) ? sp0 : null, belts = CL.beltsOf(KS.V, o), fb = S.closet.fb[id] || {};
-    const beltName = b => { const p = KS.V.prod.get(b); return p ? (S.closet.buy[b] ? '' : 'Tipp: ') + prodName(p) + ' (' + CL.say(p.model).split(', ')[1] + ')' : ''; };
-    const bl = b => belts[0] === 'ohne' ? 'Ohne Gürtel' : b ? beltName(b) : 'Gürtel siehe Tragetipp';
-    const buys = [...new Set(CL.SLOTS.map(k => (x.parts[k] || {}).prod).filter(Boolean))];
-    const tip = buys.map(b => KS.V.prod.get(b)).concat(sp && !S.closet.buy[sp.id] ? [sp] : []);
-    openDialog(`${dlgHead(CL.title(KS.V, o))}<div class="lk-row">${stTag(x.st)}<span class="lk-meta">${o.id}, ${esc(o.occasion)}, ${esc(o.season)}</span><span class="grow"></span>${heart(o)}</div>
-      ${x.st === 'kauf' ? '<p class="note info" style="margin:10px 0">Für diesen Look fehlt dir noch ein Teil. Ohne Einkauf ist er nicht tragbar.</p>' : x.st === 'weg' ? '<p class="note" style="margin:10px 0">Ein Teil davon hast du weggegeben oder vorgemerkt. Der Look bleibt als Erinnerung stehen.</p>' : ''}
-      <div class="lk-both">${lookFig(o, x)}<div class="lk-pics big n${Object.keys(x.parts).length}">${lookPics(o, x, true)}</div></div>
-      <ul class="lk-list">${CL.SLOTS.filter(k => x.parts[k]).map(k => { const p = x.parts[k]; return `<li><span>${esc(partText(p))}${p.all && p.all.length > 1 ? `<span class="muted small"> (Nr. ${esc(p.all.join(' oder '))}, beide passen)</span>` : ''}</span>${p.id ? `<button class="btn sm quiet" data-a="ks.item" data-id="${p.id}" data-back="${id}">Teil ansehen</button>` : link(KS.V.prod.get(p.prod))}</li>`; }).join('')}</ul>
-      <dl class="ks-dl"><dt>Wirkung</dt><dd>${say(y.summary)}</dd><dt>Kragen und Ärmel</dt><dd>${say(y.collarAndSleeves)}</dd><dt>Saum und Lagen</dt><dd>${say(y.hemAndLayers)}</dd><dt>Gürtel</dt><dd>${say(y.belt)}</dd><dt>Cap</dt><dd>${say(y.cap)}</dd></dl>
-      <div class="ks-shoes">${g ? `<div><b>Deine Schuhe</b><span>${esc(g.label)}</span><span class="muted small">${esc(bl(a.beltForOwned))}</span></div>` : ''}${sp ? `<div><b>${S.closet.buy[sp.id] ? 'Alternative, gekauft' : 'Alternative, Kaufidee'}</b><span>${esc(prodName(sp))}</span><span class="muted small">${esc(bl(a.beltForSuggested))}</span></div>` : ''}</div>
-      ${tip.length ? `<div class="row wrap" style="margin-top:10px">${tip.map(p => link(p, prodName(p))).join('')}</div>` : ''}
-      ${o.group === 'generated' ? `<p class="small muted" style="margin-top:10px">Von der App am ${esc(E.fmtDate(o.at))} für Nr. ${esc(o.forItem)} errechnet, nicht Teil der Stilberatung.</p>` : ''}
-      <label class="field" style="margin-top:14px"><span>Deine Notiz zum Look</span><textarea data-c="lk.note" data-id="${id}" placeholder="Zum Beispiel: Ärmel zu lang unter dem Sakko">${esc(fb.note || '')}</textarea></label>
-      <div class="sheet-foot"><span class="left row"><button class="icon-btn" data-a="lk.fb" data-id="${id}" data-v="1" aria-pressed="${fb.v === 1}" aria-label="Gefällt mir" title="Gefällt mir">${ic('up')}</button><button class="icon-btn" data-a="lk.fb" data-id="${id}" data-v="-1" aria-pressed="${fb.v === -1}" aria-label="Passt nicht, ausblenden" title="Passt nicht">${ic('down')}</button></span>
-        ${o.group === 'generated' ? `<button class="btn ghost" data-a="lk.del" data-id="${id}">Entfernen</button>` : ''}<button class="btn quiet" data-a="lk.random">Anderer Look</button>${(x.st === 'da' || x.st === 'probe') && !wornOn(E.today()) ? `<button class="btn olive" data-a="lk.wear" data-id="${id}">${ic('check')}Heute getragen</button>` : ''}</div>`);
-  }
-  function ksIntro() {
-    const own = S.closet.items.length;
-    return `<div class="panel"><h2 class="sec-title">Dein fotografierter Kleiderschrank</h2>
-      <p class="how-text" style="margin-top:8px">Lies das ZIP mit deinen Teilen, Fotos und Looks ein. Du siehst erst eine Vorschau, nichts davon verlässt dieses Gerät.</p>
-      <div class="row wrap" style="margin-top:14px"><button class="btn" data-a="ks.pick">Datei wählen</button>${own ? '' : `<button class="btn quiet" data-a="ks.new">Teil ohne Datei anlegen</button>`}</div></div>`;
+    const x = lookState(o), fig = lookFig(o, x), y = o.styling, a = o.accessories || {}, g = ownShoe(o), sp0 = KS.V.prod.get(a.suggestedShoe), sp = sp0 && (areaOn('einkauf') || S.closet.buy[sp0.id]) ? sp0 : null, fb = S.closet.fb[id] || {};
+    // A belt is named once it is his, as a purchase idea only with shopping switched on
+    const belt = b => { const p = KS.V.prod.get(b), mine = !!S.closet.buy[b]; return CL.beltsOf(KS.V, o)[0] === 'ohne' ? 'ohne Gürtel' : p && (mine || areaOn('einkauf')) ? (mine ? 'dazu ' : 'Tipp: ') + prodName(p) + ' (' + CL.say(p.model).split(', ')[1] + ')' : ''; };
+    const li = (t, s, end) => `<li><span>${esc(t)}${s ? `<span class="lk-sub">${esc(s)}</span>` : ''}</span>${end || ''}</li>`, tips = [['Wirkung', y.summary], ['Kragen und Ärmel', y.collarAndSleeves], ['Saum und Lagen', y.hemAndLayers], ['Gürtel', y.belt], ['Cap', y.cap]].filter(t => t[1]);
+    const rate = (v, l, i) => `<button class="icon-btn" data-a="lk.fb" data-id="${id}" data-v="${v}" aria-pressed="${fb.v === v}" aria-label="${l}" title="${l}">${ic(i)}</button>`, ids = CL.SLOTS.map(k => (x.parts[k] || {}).id).filter(k => k && ksKey(k, 'A')).map(k => k + 'A');
+    openDialog(`${dlgHead(CL.title(KS.V, o))}<div class="lk-row">${x.st === 'da' ? '' : stTag(x.st)}<span class="lk-meta">${o.id}, ${esc(o.occasion)}, ${esc(o.season)}</span><span class="grow"></span>${heart(o)}${rate(1, 'Gefällt mir', 'up')}${rate(-1, 'Passt nicht, ausblenden', 'down')}</div>
+      ${fig ? `<div class="fig-stage lk-fig">${fig}</div>` : `<div class="lk-pics big n${Object.keys(x.parts).length}">${lookPics(o, x, true)}</div>`}
+      <ul class="lk-list">${CL.SLOTS.filter(k => x.parts[k]).map(k => { const p = x.parts[k], two = p.all && p.all.length > 1 ? 'Nr. ' + p.all.join(' oder ') + ', beide passen' : ''; return p.id ? `<li>${fig ? ksThumb(item('ks-' + p.id), ids) : ''}<button class="lk-to" data-a="ks.item" data-id="${p.id}" data-back="${id}"><span>${esc(partText(p))}${two ? `<span class="lk-sub">${esc(two)}</span>` : ''}</span>${ic('chev')}</button></li>` : li(partText(p), '', link(KS.V.prod.get(p.prod))); }).join('')}
+        ${g ? li(g.label, belt(a.beltForOwned)) : ''}${sp ? li(prodName(sp), [S.closet.buy[sp.id] ? 'oder diese' : 'Kaufidee', belt(a.beltForSuggested)].filter(Boolean).join(', '), S.closet.buy[sp.id] ? '' : link(sp)) : ''}</ul>
+      ${tips.length ? dlgFold('tipps', 'So trägst du es', '', `<dl class="ks-dl">${tips.map(([k, v]) => `<dt>${k}</dt><dd>${say(v)}</dd>`).join('')}</dl>`) : ''}
+      ${dlgFold('notiz', 'Notiz', fb.note ? trunc(fb.note, 24) : '', `<textarea class="dlg-note" data-c="lk.note" data-id="${id}" aria-label="Notiz zum Look" placeholder="Zum Beispiel: Ärmel zu lang unter dem Sakko">${esc(fb.note || '')}</textarea>`)}
+      ${o.group === 'generated' ? `<p class="small muted">Von der App am ${esc(E.fmtDate(o.at))} für Nr. ${esc(o.forItem)} errechnet, nicht Teil der Stilberatung.</p>` : ''}
+      <div class="sheet-foot">${o.group === 'generated' ? `<button class="btn ghost" data-a="lk.del" data-id="${id}">Entfernen</button>` : ''}<button class="btn quiet" data-a="lk.random">Anderer Look</button>${(x.st === 'da' || x.st === 'probe') && !wornOn(E.today()) ? `<button class="btn olive" data-a="lk.wear" data-id="${id}">${ic('check')}Heute getragen</button>` : ''}</div>`);
   }
   // Which list the daily suggestions use; nothing is deleted either way
   function ksUseNote() {
@@ -233,7 +189,7 @@
 
   // Daily suggestion as a collage of his photos: clothes large, everything without a photo of the wardrobe below (2.28)
   function photoBoard(o, d) {
-    const last = o.tops.length - 1, tops = o.tops.map((it, i) => ({ it, slot: 't' + i })).reverse(), main = tops.concat(o.bottom ? [{ it: o.bottom, slot: 'bottom' }] : []);
+    const tops = o.tops.map((it, i) => ({ it, slot: 't' + i })).reverse(), main = tops.concat(o.bottom ? [{ it: o.bottom, slot: 'bottom' }] : []);
     const swap = (it, slot) => `<button class="pb-swap" data-a="o.swap" data-d="${d}" data-k="${slot}" aria-label="${esc(capF(it.label))} tauschen" title="Nur dieses Teil tauschen">${ic('refresh')}</button>`;
     const cell = ({ it, slot }) => {
       const t = it.ks && KS.V.items.get(it.ks), n = figNote(o, slot, it), u = !t && Photos.url(it.id);
@@ -244,26 +200,11 @@
     return `<div class="pb n${main.length}">${main.map(cell).join('')}</div>${extra ? `<ul class="pb-extra" aria-label="Dazu">${extra}</ul>` : ''}`;
   }
 
-  // ----- wardrobe -----
-  const grp = t => { const d = CL.decOf(KS.V, t.id); if (d) return d; const a = (t.advice || {}).decision; return a ? { B: 'behalten', T: 'anprobieren', R: 'aussortieren' }[a] : t.own ? 'neu' : 'gemeldet'; };
-  const CGROUPS = [['alle', 'Alle'], ['behalten', 'Behalten'], ['anprobieren', 'Anprobieren'], ['aussortieren', 'Aussortieren'], ['gemeldet', 'Nachgemeldet'], ['neu', 'Neu erfasst'], ['best', 'Bestnoten'], ['zubehoer', 'Caps, Schuhe, Gürtel'], ['abgegeben', 'Abgegeben']];
-  const inGrp = (t, k) => k === 'alle' ? grp(t) !== 'abgegeben' : k === 'neu' ? !!t.own : k === 'best' ? CL.isBest(t) : k === 'zubehoer' ? CL.kindOf(t) !== 'clothing' : grp(t) === k;
-  const CNOTE = { aussortieren: 'Nur ein Vorschlag. Weggegeben ist ein Teil erst, wenn du es bestätigst.', anprobieren: 'Zu jedem Teil gehören zwei Looks.' };
+  // ----- one piece -----
   function decTag(t) {
     const d = CL.decOf(KS.V, t.id), a = (t.advice || {}).decision;
     if (d) return `<span class="tag ${d === 'behalten' ? 'olive' : d === 'anprobieren' ? 'cognac' : ''}">${CL.DEC[d]}</span>`;
     return a === 'T' ? '<span class="tag cognac">Anprobieren</span>' : a === 'R' ? '<span class="tag rust">Aussortieren?</span>' : t.origin === 'reported_type' ? '<span class="tag">Typ</span>' : '';
-  }
-  function viewCloset() {
-    const V = KS.V, all = [...V.items.values()], q = kui.cq.trim().toLowerCase();
-    let list = all.filter(t => inGrp(t, kui.cf));
-    if (q) list = list.filter(t => /^\d+$/.test(q) ? +t.id === +q : [t.id, t.type, t.brand, t.color, (t.rating || {}).comment, ...Object.values(t.details || {})].join(' ').toLowerCase().includes(q));
-    const n = k => all.filter(t => inGrp(t, k)).length, few = !q && !foldOpen('ks-all') && list.length > KS_PAGE, shown = few ? list.slice(0, KS_PAGE) : list;
-    return `<div class="ks-bar"><input class="search grow" type="search" data-i="ks.q" value="${esc(kui.cq)}" placeholder="Nummer, Farbe, Marke, Notiz" aria-label="Kleiderschrank durchsuchen"></div>
-      <div class="row wrap ks-tools"><button class="btn sm quiet" data-a="ks.new">${ic('plus')}Teil</button><button class="btn sm quiet" data-a="ks.series">Fotoreihe</button><button class="btn sm quiet" data-a="ks.data">Import und Export</button></div>
-      <div class="filters">${CGROUPS.map(([k, l]) => { const c = n(k); return c || k === kui.cf ? `<button class="chip" data-a="ks.cf" data-v="${k}" aria-pressed="${k === kui.cf}">${l}${k === kui.cf ? ` <span class="num">${c}</span>` : ''}</button>` : ''; }).join('')}</div>
-      ${CNOTE[kui.cf] ? `<p class="small muted ks-note">${CNOTE[kui.cf]}</p>` : ''}
-      ${list.length ? `<div class="wgrid">${shown.map(t => `<button class="wcard" data-a="ks.item" data-id="${t.id}"><div class="g-art ks-art">${ksPic(t)}</div><div class="wcard-name">${esc(ksName(t))}</div><div class="wcard-sub">${esc([t.brand || 'Marke offen', 'Nr. ' + t.id].join(', '))}</div><div class="wcard-tags">${decTag(t)}${CL.isBest(t) ? '<span class="tag olive">Bestnote</span>' : ''}</div></button>`).join('')}</div>${few ? listAll('ks-all', list.length, 'Teile') : ''}` : '<div class="empty">Keine Teile in dieser Auswahl.</div>'}`;
   }
   const CARE_L = { wash: 'Waschen', dry: 'Trocknen', iron: 'Bügeln', bleach: 'Bleichen', dryClean: 'Chemische Reinigung', notes: 'Hinweise' };
   const DET_L = { fabric: 'Material', shape: 'Merkmale', pattern: 'Muster', style: 'Stil', season: 'Saison', notes: 'Hinweis' };
@@ -277,24 +218,23 @@
     const looks = V.looks.filter(o => CL.usesNo(o, id)), n = looks.filter(o => !CL.hidden(V, o)).length, tests = looks.filter(o => o.tryOnItemId === id);
     const kids = [...V.items.values()].filter(x => x.typeOf === id);
     const roles = [['A', cl ? 'Ganzes Teil' : 'Schräg von vorne'], ['B', cl ? 'Marke und Größe' : 'Von der Seite'], ['C', 'Pflege und Material']].filter(([k]) => k !== 'C' || cl || ksKey(id, 'C'));
-    const opt = (k, v) => `<option value="${esc(v)}"${(r[k] || '') === v ? ' selected' : ''}>${esc(v || 'Offen')}</option>`;
-    const changed = o0 && ['fit', 'quality', 'enjoyment', 'comment'].filter(k => (o0[k] || '') !== (r[k] || ''));
-    openDialog(`${dlgHead(ksName(t))}${back ? `<button class="btn sm quiet" data-a="lk.open" data-id="${esc(back)}" style="margin-bottom:12px">${ic('back')}Zurück zum Look ${esc(back)}</button>` : ''}
+    const opt = (k, v) => `<option value="${esc(v)}"${(r[k] || '') === v ? ' selected' : ''}>${esc(v || 'Offen')}</option>`, dl = L => L.length ? `<dl class="ks-dl">${L.map(([l, v]) => `<dt>${l}</dt><dd class="pre">${v ? say(v) : '<span class="muted">Offen</span>'}</dd>`).join('')}</dl>` : '';
+    const changed = o0 && ['fit', 'quality', 'enjoyment', 'comment'].filter(k => (o0[k] || '') !== (r[k] || '')), rated = ['fit', 'quality', 'enjoyment'].map(k => r[k]).filter(Boolean);
+    const label = ksKey(id, 'C') ? ` <button class="link-btn" data-a="ks.view" data-k="${esc(id)}C" data-ids="${esc(id)}C">Etikett ansehen</button>` : ' Ein Foto vom Etikett fehlt.';
+    openDialog(`${dlgHead(ksName(t))}${back ? `<button class="btn sm quiet dlg-back" data-a="lk.open" data-id="${esc(back)}">${ic('back')}Zurück zum Look ${esc(back)}</button>` : ''}
       <div class="lk-row">${decTag(t) || (adv.decision === 'B' ? '<span class="tag olive">Behalten</span>' : '')}${CL.isBest(t) ? '<span class="tag olive">Bestnote</span>' : ''}<span class="lk-meta">Nr. ${esc(id)}, ${esc(t.brand || 'Marke offen')}, ${t.size ? 'Größe ' + esc(t.size) : 'Größe offen'}</span></div>
       <div class="ks-photos${roles.length < 3 ? ' two' : ''}">${roles.map(([k, l]) => { const im = ksImg(id, k, ksName(t) + ': ' + l); return `<figure>${im ? `<button data-a="ks.view" data-k="${esc(id + k)}" data-ids="${esc(roles.filter(([q]) => ksKey(id, q)).map(([q]) => id + q).join(','))}" aria-label="${l} groß zeigen">${im}</button>` : k === 'A' ? ksPic(t) : '<span class="ks-miss">Foto fehlt</span>'}<figcaption>${l}</figcaption></figure>`; }).join('')}</div>
-      ${t.origin === 'reported_type' ? `<p class="note info" style="margin:12px 0">Das ist ein Hemdentyp, die Anzahl ist offen.${kids.length ? ' Einzeln erfasst: Nr. ' + esc(kids.map(x => x.id).join(', ')) + '.' : ''} Einzelne Hemden legst du als neues Teil an und ordnest sie diesem Typ zu.</p>` : ''}${t.typeOf ? `<p class="small muted">Gehört zum Typ Nr. ${esc(t.typeOf)}.</p>` : ''}
-      ${adv.reason ? `<div class="panel-quiet" style="margin-top:12px"><b>${CL.ADVICE[adv.decision] || 'Einschätzung'}</b><p class="small" style="margin-top:4px">${say(adv.reason)}</p></div>` : ''}
-      ${tests.length ? `<h3 class="block-title">Deine ${tests.length === 2 ? 'zwei' : tests.length} Anproben</h3>${tests.map(o => `<button class="ks-test" data-a="lk.open" data-id="${o.id}"><span class="lk-pics n${Object.keys(lookState(o).parts).length}">${lookPics(o, lookState(o))}</span><span><b>${o.id}, ${esc(o.occasion)}</b><span class="small">${say(o.styling.summary)}</span></span></button>`).join('')}` : ''}
-      <h3 class="block-title">Deine Entscheidung</h3><div class="chips">${Object.entries(CL.DEC).map(([k, l]) => `<button class="chip" data-a="ks.dec" data-id="${id}" data-v="${k}" aria-pressed="${d === k}">${l}</button>`).join('')}</div>
-      <p class="small muted" style="margin-top:6px">${d ? 'Entschieden am ' + esc(E.fmtDate(E.iso(new Date(S.closet.dec[id].at)))) + '. Noch einmal antippen nimmt es zurück.' : adv.decision ? 'Noch nichts entschieden, oben steht nur die Empfehlung.' : 'Noch nichts entschieden.'}</p>
-      <h3 class="block-title">Deine Bewertung</h3><div class="ks-rate">${['fit', 'quality', 'enjoyment'].map(k => `<label class="ks-sel"><span>${RATE_L[k]}</span><select data-c="ks.rate" data-id="${id}" data-k="${k}">${opt(k, '')}${[...new Set(CL.SCALE[k].concat(r[k] || []))].map(v => opt(k, v)).join('')}</select></label>`).join('')}</div>
-      <label class="field" style="margin-top:10px"><span>Dein Kommentar</span><textarea data-c="ks.rate" data-id="${id}" data-k="comment">${esc(r.comment || '')}</textarea></label>
-      ${changed && changed.length ? `<p class="small muted" style="margin-top:6px">Ursprünglich: ${esc(changed.map(k => o0[k] || (k === 'comment' ? 'kein Kommentar' : 'offen')).join(', '))}. <button class="link-btn" data-a="ks.rate0" data-id="${id}">Wiederherstellen</button></p>` : ''}
-      ${adv.wear ? `<h3 class="block-title">So trägst du es</h3><p class="small">${say(adv.wear)}</p>` : ''}
-      ${cl ? `<h3 class="block-title">Pflege</h3><dl class="ks-dl">${Object.entries(CARE_L).filter(([k]) => k !== 'notes' || care.notes).map(([k, l]) => `<dt>${l}</dt><dd class="pre">${care[k] ? say(care[k]) : '<span class="muted">Offen</span>'}</dd>`).join('')}</dl>${unsure(t.care) ? `<p class="small muted">Nicht alles ist sicher lesbar.${ksKey(id, 'C') ? ' Schau vor dem Waschen aufs Etikett.' : ' Ein Foto vom Etikett fehlt.'}</p>${ksKey(id, 'C') ? `<button class="btn sm quiet" data-a="ks.view" data-k="${esc(id)}C" data-ids="${esc(id)}C">Etikett ansehen</button>` : ''}` : ''}` : ''}
-      <h3 class="block-title">Details</h3><dl class="ks-dl">${Object.entries(DET_L).map(([k, l]) => det[k] ? `<dt>${l}</dt><dd>${say(det[k])}</dd>` : k === 'fabric' && cl ? `<dt>${l}</dt><dd class="muted">Offen</dd>` : '').join('')}</dl>
+      ${t.origin === 'reported_type' ? `<p class="small muted ks-say">Ein Hemdentyp, die Anzahl ist offen.${kids.length ? ' Einzeln erfasst: Nr. ' + esc(kids.map(x => x.id).join(', ')) + '.' : ' Einzelne Hemden legst du als Teil an und ordnest sie diesem Typ zu.'}</p>` : ''}${t.typeOf ? `<p class="small muted ks-say">Gehört zum Typ Nr. ${esc(t.typeOf)}.</p>` : ''}
+      ${adv.reason ? `<p class="ink2 ks-say">${adv.decision && adv.decision !== 'B' ? CL.ADVICE[adv.decision] + ': ' : ''}${say(adv.reason)}</p>` : ''}
+      ${tests.length ? `<h3 class="mini-h">Deine ${tests.length === 2 ? 'zwei' : tests.length} Anproben</h3>${tests.map(o => `<button class="ks-test" data-a="lk.open" data-id="${o.id}"><span class="lk-pics n${Object.keys(lookState(o).parts).length}">${lookPics(o, lookState(o))}</span><span><b>${o.id}, ${esc(o.occasion)}</b><span class="small">${say(o.styling.summary)}</span></span></button>`).join('')}` : ''}
+      <div class="dlg-folds">${dlgFold('dec', 'Deine Entscheidung', d ? CL.DEC[d] : 'offen', `<div class="chips">${Object.entries(CL.DEC).map(([k, l]) => `<button class="chip" data-a="ks.dec" data-id="${id}" data-v="${k}" aria-pressed="${d === k}">${l}</button>`).join('')}</div>${d ? `<p class="small muted">Vom ${esc(E.fmtDate(E.iso(new Date(S.closet.dec[id].at))))}. Noch einmal antippen nimmt es zurück.</p>` : ''}`, !d && ['T', 'R'].includes(adv.decision))}
+      ${dlgFold('note', 'Deine Bewertung', rated[0] || 'offen', `<div class="ks-rate">${['fit', 'quality', 'enjoyment'].map(k => `<label class="ks-sel"><span>${RATE_L[k]}</span><select data-c="ks.rate" data-id="${id}" data-k="${k}">${opt(k, '')}${[...new Set(CL.SCALE[k].concat(r[k] || []))].map(v => opt(k, v)).join('')}</select></label>`).join('')}</div>
+        <label class="field" style="margin-top:10px"><span>Dein Kommentar</span><textarea data-c="ks.rate" data-id="${id}" data-k="comment">${esc(r.comment || '')}</textarea></label>
+        ${changed && changed.length ? `<p class="small muted ks-say">Ursprünglich: ${esc(changed.map(k => o0[k] || (k === 'comment' ? 'kein Kommentar' : 'offen')).join(', '))}. <button class="link-btn" data-a="ks.rate0" data-id="${id}">Wiederherstellen</button></p>` : ''}`)}
+      ${adv.wear || cl ? dlgFold('pflege', cl ? 'Tragen und Pflege' : 'So trägst du es', '', `${adv.wear ? `<p>${say(adv.wear)}</p>` : ''}${cl ? dl(Object.entries(CARE_L).filter(([k]) => k !== 'notes' || care.notes).map(([k, l]) => [l, care[k]])) + (unsure(t.care) ? `<p class="small muted">Nicht alles ist sicher lesbar.${label}</p>` : '') : ''}`) : ''}
+      ${dlgFold('details', 'Details', '', dl(Object.entries(DET_L).filter(([k]) => det[k] || (k === 'fabric' && cl)).map(([k, l]) => [l, det[k]])) || '<p class="small muted">Noch nichts eingetragen.</p>')}</div>
       <div class="sheet-foot">${t.own ? `<button class="btn danger left" data-a="ks.del" data-id="${id}">${ic('trash')}Löschen</button>` : ''}<button class="btn quiet" data-a="ks.edit" data-id="${id}">${ic('edit')}Bearbeiten</button>
-        ${cl && KS.pack ? `<button class="btn quiet" data-a="ks.propose" data-id="${id}"${CL.fits(V, t) ? '' : ' disabled title="Erst behalten und passend bewerten"'}>${ic('refresh')}Neue Looks rechnen</button>` : ''}${n ? `<button class="btn" data-a="ks.looks" data-id="${id}">${zahl(n, 'Look', 'Looks')} ansehen</button>` : ''}</div>`);
+        ${n ? `<button class="btn" data-a="ks.looks" data-id="${id}">${zahl(n, 'Look', 'Looks')}</button>` : cl && KS.pack && CL.fits(V, t) ? `<button class="btn" data-a="ks.propose" data-id="${id}">Looks rechnen</button>` : ''}</div>`);
   }
   const KINDS = [['clothing', 'Kleidung'], ['cap', 'Cap oder Mütze'], ['shoes', 'Schuhe'], ['belt', 'Gürtel']];
   function ksForm(id, preset) {
@@ -364,7 +304,7 @@
   // ----- shopping -----
   const priceNum = s => { const m = String(s || '').replace(/\./g, '').match(/\d+(,\d+)?/); return m ? parseFloat(m[0].replace(',', '.')) : null; };
   function viewBuy() {
-    if (!KS.pack) return ksIntro();
+    if (!KS.pack) return '<p class="ink2">Kaufideen stecken in der Datei mit dem fotografierten Kleiderschrank.</p><button class="btn quiet" data-a="ks.pick">Einlesen</button>';
     const V = KS.V, u = (KS.pack.profil || {}).userReported || {}, fw = u.footwear || {}, c = S.closet, P = [...V.prod.values()];
     const card = p => {
       const b = c.buy[p.id], it = b && b.itemId && V.items.get(b.itemId), n = p.category === 'clothing' ? V.looks.filter(o => o.group === 'purchase' && CL.usesNo(o, p.id)).length : V.looks.filter(o => p.category === 'shoes' ? (o.accessories || {}).suggestedShoe === p.id : CL.beltsOf(V, o).includes(p.id)).length;
@@ -377,11 +317,11 @@
         ${b ? `<p class="small">Gekauft am ${esc(E.fmtDate(b.at))}${it ? ', im Schrank als Nr. ' + esc(it.id) : ''}.</p>` : ''}
         <div class="row wrap ks-act">${b ? `${it ? `<button class="btn sm quiet" data-a="ks.item" data-id="${it.id}">Teil ansehen</button>` : ''}<button class="btn sm ghost" data-a="buy.undo" data-id="${p.id}">Kauf zurücknehmen</button>` : `${link(p)}<button class="btn sm quiet" data-a="buy.open" data-id="${p.id}">Habe ich gekauft</button>`}${n ? `<button class="btn sm quiet" data-a="buy.looks" data-id="${p.id}">${zahl(n, 'Look', 'Looks')}</button>` : ''}</div></article>`;
     };
-    const sec = (t, k, note) => `<h2 class="block-title">${t}</h2>${note || ''}<div class="lk-grid">${P.filter(p => p.category === k).map(card).join('')}</div>`;
-    return `<p class="small muted ks-note">Preise sind Momentaufnahmen, der aktuelle steht im Shop.</p>
+    const sec = (t, k, note) => { const L = P.filter(p => p.category === k), b = L.filter(p => c.buy[p.id]).length; return L.length ? more('buy-' + k, t, L.length + (b ? ', ' + b + ' gekauft' : ''), () => `${note || ''}<div class="buy-grid">${L.map(card).join('')}</div>`) : ''; };
+    return `<p class="small muted ks-note">Preise sind Momentaufnahmen, der aktuelle steht im Shop.</p><div class="rows">
       ${sec('Kleidung', 'clothing')}
-      ${sec('Schuhe', 'shoes', `${V.groups.length ? `<div class="panel-quiet" style="margin-bottom:12px"><b>Schon in deinem Schrank</b><ul class="ks-own">${V.groups.map(g => `<li>${esc(g.label)}${g.pairs > 1 ? ', ' + g.pairs + ' Paare' : ''}<span class="muted small"> ${say(g.note || '')}</span></li>`).join('')}</ul></div>` : ''}<p class="small ink2 ks-note">${fw.sizeEU ? 'Du trägst EU ' + esc(fw.sizeEU) + '. ' : ''}${fw.maxPricePerPairEUR ? 'Deine Grenze: ' + esc(fw.maxPricePerPairEUR) + ' € pro Paar. ' : ''}Die Größe war nicht bei allen Modellen als lieferbar geprüft.</p>`)}
-      ${sec('Gürtel', 'belt')}`;
+      ${sec('Schuhe', 'shoes', `${V.groups.length ? `<h3 class="mini-h">Schon in deinem Schrank</h3><ul class="ks-own">${V.groups.map(g => `<li>${esc(g.label)}${g.pairs > 1 ? ', ' + g.pairs + ' Paare' : ''}<span class="muted small"> ${say(g.note || '')}</span></li>`).join('')}</ul>` : ''}<p class="small ink2 ks-note">${fw.sizeEU ? 'Du trägst EU ' + esc(fw.sizeEU) + '. ' : ''}${fw.maxPricePerPairEUR ? 'Deine Grenze: ' + esc(fw.maxPricePerPairEUR) + ' € pro Paar. ' : ''}Die Größe war nicht bei allen Modellen als lieferbar geprüft.</p>`)}
+      ${sec('Gürtel', 'belt')}</div>`;
   }
   // Counting combinations takes a moment; done once per state and after the page is on screen
   function buyVal(id) {
@@ -443,7 +383,7 @@
     }
     try { await Photos.batch(puts); } catch (e) { toast('Die Fotos ließen sich nicht speichern. Es wurde nichts geändert.'); return; }
     puts.forEach(([k]) => KS.keys.add(k)); c.items.push(...items); items.forEach(i => CL.log(c, 'angelegt', i.id));
-    serStop(); ksSync(); closeDialog(); kui.side = 'neu'; kui.cf = items.length ? 'neu' : 'alle'; render();
+    serStop(); ksSync(); closeDialog(); if (items.length) foldSet('w-todo', true); render();
     toast(zahl(items.length, 'neues Teil', 'neue Teile') + ', ' + zahl(puts.length, 'Foto', 'Fotos') + ' gespeichert' + (bad.length ? '. Nicht lesbar: ' + bad.join(', ') : ''));
   }
 
@@ -588,7 +528,7 @@
     await Photos.batch(r.puts, [...KS.keys].filter(k => k.startsWith('kf:') && !r.puts.some(p => p[0] === k)));
     for (const k of [...Photos.urls.keys()]) if (k.startsWith('kf:')) { URL.revokeObjectURL(Photos.urls.get(k)); Photos.urls.delete(k); }
     S.settings.outfitViewKs = 'figur'; await ksLoad(); save(); render();
-    openDialog(`${dlgHead('Die Figur trägt deine Teile')}<p class="how-text">${zahl(r.n, 'Teil', 'Teile')} aus „${esc(name)}“ übernommen.${r.bad ? ' ' + zahl(r.bad, 'Teil passte', 'Teile passten') + ' nicht.' : ''}${S.closet.use ? ' Du siehst sie unter Vorschläge und in jedem Look.' : ' Du siehst sie in jedem Look. Für die Vorschläge stellst du die Tagesvorschläge auf „Fotografiert“.'} Die Bilder liegen nur auf deinem Gerät und im Backup.</p><div class="sheet-foot"><button class="btn" data-a="dlg.close">Fertig</button></div>`);
+    openDialog(`${dlgHead('Die Figur trägt deine Teile')}<p class="how-text">${zahl(r.n, 'Teil', 'Teile')} aus „${esc(name)}“ übernommen.${r.bad ? ' ' + zahl(r.bad, 'Teil passte', 'Teile passten') + ' nicht.' : ''}${S.closet.use ? ' Du siehst sie unter Outfit und in jedem Look.' : ' Du siehst sie in jedem Look. Fürs Outfit des Tages tippst du unter Outfit auf „Umstellen“.'} Die Bilder liegen nur auf deinem Gerät und im Backup.</p><div class="sheet-foot"><button class="btn" data-a="dlg.close">Fertig</button></div>`);
   }
   // Original archives: matched by file name and checksum, stored smaller and without location data; the archive itself stays untouched
   async function archiveFile(z, name) {
@@ -631,15 +571,16 @@
   }
 
   // ----- actions -----
-  const lkGo = f => { kui.f = f; kui.n = KS_PAGE; kui.side = 'neu'; closeDialog(); if (route().sub === 'looks') { render(); window.scrollTo(0, 0); } else location.hash = '#/outfit/looks'; };
+  const lkGo = f => { kui.f = Object.assign({ mode: 'alle', occ: '' }, f); kui.n = 0; closeDialog(); if (route().sub === 'looks') { render(); window.scrollTo(0, 0); } else location.hash = '#/outfit/looks'; };
   const inDlg = id => $('#dlg').open && !!$(`#dlg [data-a="lk.fb"][data-id="${id}"]`);
   Object.assign(A, {
-    'lk.mode': el => { const m = el.dataset.v; kui.f = el.dataset.keep ? Object.assign({}, kui.f, { mode: m }) : Object.assign({}, kui.f, { mode: m, item: '', buy: '' }); kui.n = KS_PAGE; render(); },
+    // Büro, Freizeit, all or the bookmarks; coming from an empty search the filters stay
+    'lk.mode': el => { const v = el.dataset.v, f = kui.f; kui.f = v === 'fav' ? { mode: 'fav', occ: '', q: f.q } : Object.assign({}, f, { occ: v, mode: el.dataset.keep ? 'alle' : f.mode === 'fav' ? '' : f.mode }); kui.n = 0; render(); },
     'lk.fo': () => { kui.fo = !kui.fo; render(); },
-    'lk.reset': () => { kui.f = { mode: kui.f.mode }; kui.n = KS_PAGE; render(); },
-    'lk.more': () => { kui.n += KS_PAGE; render(); },
+    'lk.reset': () => { kui.f = { mode: kui.f.mode === 'fav' ? 'fav' : '', occ: kui.f.occ, q: kui.f.q }; kui.n = 0; render(); },
+    'lk.more': el => { if (el.dataset.k === 'own') ui.ownN = (ui.ownN || looksFirst()) + LOOKS_MORE; else kui.n = (kui.n || looksFirst()) + LOOKS_MORE; render(); },
     'lk.open': el => lookDialog(el.dataset.id),
-    'lk.random': () => { let l = (kui.list || []).filter(o => KS.V.look.has(o.id)); if (!l.length) l = CL.filter(KS.V, { mode: 'core' }).list; if (l.length) lookDialog(l[Math.floor(Math.random() * l.length)].id); },
+    'lk.random': () => { let l = (kui.list || []).filter(o => KS.V.look.has(o.id)); if (!l.length) l = CL.filter(KS.V, {}).list; if (l.length) lookDialog(l[Math.floor(Math.random() * l.length)].id); },
     'lk.csv': () => { const { list } = CL.filter(KS.V, kui.f); download('looks-' + E.today() + '.csv', CL.csv(KS.V, list), 'text/csv;charset=utf-8'); toast(zahl(list.length, 'Look', 'Looks') + ' als CSV gespeichert'); },
     'lk.fav': el => { const id = el.dataset.id, F = S.closet.fav, on = !F[id]; if (on) F[id] = E.today(); else delete F[id]; save(); render(); document.querySelectorAll(`#dlg [data-a="lk.fav"][data-id="${id}"]`).forEach(b => b.setAttribute('aria-pressed', on)); toast(on ? 'Gemerkt' : 'Nicht mehr gemerkt'); },
     'lk.fb': el => {
@@ -648,7 +589,7 @@
       b.at = E.today(); if (b.v || b.note) B[id] = b; else delete B[id];
       // The daily suggestions know the same rating
       if (x.st === 'da' || x.st === 'probe') { const k = CL.engineKey(o, x.parts); if (b.v) S.wardrobe.ratings[k] = b.v; else delete S.wardrobe.ratings[k]; }
-      ksIndex(); save(); render(); if (inDlg(id)) lookDialog(id); toast(b.v === 1 ? 'Gemerkt: gefällt dir' : b.v === -1 ? 'Ausgeblendet, über „Auch ausgeblendete“ findest du ihn wieder' : 'Rückmeldung entfernt');
+      ksIndex(); save(); render(); if (inDlg(id)) dlgAgain(() => lookDialog(id)); toast(b.v === 1 ? 'Gemerkt: gefällt dir' : b.v === -1 ? 'Ausgeblendet, über „Auch ausgeblendete“ findest du ihn wieder' : 'Rückmeldung entfernt');
     },
     'lk.wear': el => {
       const o = KS.V.look.get(el.dataset.id), x = lookState(o), d = E.today(), ids = ['top', 'outer', 'bottom'].map(k => x.parts[k]).filter(Boolean).map(p => 'ks-' + p.id);
@@ -656,8 +597,6 @@
       save(); closeDialog(); location.hash = '#/heute'; render(); toast('Als heutiges Outfit gespeichert');
     },
     'lk.del': el => { const id = el.dataset.id, c = S.closet; c.gen = c.gen.filter(g => g.id !== id); delete c.fav[id]; delete c.fb[id]; ksSync(); closeDialog(); render(); toast('Vorschlag entfernt'); },
-    'ks.side': el => { kui.side = el.dataset.v; render(); },
-    'ks.cf': el => { kui.cf = el.dataset.v; render(); },
     'ks.item': el => ksItem(el.dataset.id, el.dataset.back),
     'ks.new': () => { if (!KS.V) ksIndex(); kui.back = null; ksForm(null); },
     'ks.edit': el => ksForm(el.dataset.id),
@@ -670,12 +609,12 @@
     'ks.dec': el => {
       const id = el.dataset.id, v = el.dataset.v, c = S.closet, from = CL.decOf(KS.V, id);
       if (from === v) delete c.dec[id]; else c.dec[id] = { v, at: new Date().toISOString() };
-      CL.log(c, 'entscheidung', id, from, from === v ? null : v); ksSync(); render(); const y = $('#dlg').firstChild.scrollTop; ksItem(id, kui.back); $('#dlg').firstChild.scrollTop = y;
+      CL.log(c, 'entscheidung', id, from, from === v ? null : v); ksSync(); render(); dlgAgain(() => ksItem(id, kui.back));
       toast(from === v ? 'Entscheidung zurückgenommen' : v === 'abgegeben' || v === 'aussortieren' ? 'Notiert, aus den aktiven Looks ausgeblendet' : 'Notiert');
     },
-    'ks.rate0': el => { const id = el.dataset.id, e = S.closet.edits[id]; if (!e) return; delete e.rating; if (!Object.keys(e).length) delete S.closet.edits[id]; CL.log(S.closet, 'bewertung.zurück', id); ksSync(); render(); ksItem(id, kui.back); },
+    'ks.rate0': el => { const id = el.dataset.id, e = S.closet.edits[id]; if (!e) return; delete e.rating; if (!Object.keys(e).length) delete S.closet.edits[id]; CL.log(S.closet, 'bewertung.zurück', id); ksSync(); render(); dlgAgain(() => ksItem(id, kui.back)); },
     'ks.view': el => ksViewer(el.dataset.ids.split(',').filter(Boolean), el.dataset.k),
-    'ks.looks': el => { const id = el.dataset.id, l = KS.V.looks.filter(o => CL.usesNo(o, id) && !CL.hidden(KS.V, o)), one = CL.MODES.map(m => m[0]).filter(m => !['top', 'fav', 'alle'].includes(m)).find(m => l.length && l.every(o => o.group === m)); lkGo({ mode: one || 'alle', item: id }); },
+    'ks.looks': el => lkGo({ item: el.dataset.id }),
     'ks.propose': el => {
       const id = el.dataset.id, c = S.closet;
       // Earlier suggestions for this piece make room unless they are bookmarked or rated
@@ -686,7 +625,7 @@
     },
     'ks.use': el => { S.closet.use = el.dataset.v === '1'; ui.pick = {}; S.wardrobe.choice = {}; ksSync(); closeDialog(); render(); toast(S.closet.use ? 'Tagesvorschläge nutzen jetzt den fotografierten Kleiderschrank' : 'Tagesvorschläge nutzen wieder die bisherige Liste'); },
     'ks.pick': () => $('#ks-pick').click(),
-    'ks.go': () => lkGo({ mode: 'top' }),
+    'ks.go': () => lkGo({ mode: '', occ: null }),
     'ks.data': () => dataDialog(), 'ks.apply': () => ksApply(), 'ks.export': () => ksExport(),
     'ks.undo': () => confirmDlg('Import zurücknehmen?', S.closet.undo.had ? 'Der Stand davor kommt zurück. Deine Bewertungen und Entscheidungen bleiben.' + (S.closet.undo.state ? ' Eigene Einträge seit diesem Import gehen dabei verloren.' : '') : 'Teile, Fotos und Looks aus der Datei werden von diesem Gerät entfernt. Deine Einträge dazu bleiben gespeichert und gelten wieder, wenn du die Datei neu einliest.', 'Zurücknehmen', () => ksUndo(), true),
     'ks.favs': el => { const r = CL.readFavs($('#ks-favs').value, +el.dataset.v, KS.V); r.ok.forEach(k => { S.closet.fav[k] = S.closet.fav[k] || E.today(); }); if (!r.ok.length && !r.lost.length) { toast('Darin steht kein Look-Code.'); return; } save(); closeDialog(); render(); toast(zahl(r.ok.length, 'Look', 'Looks') + ' gemerkt' + (r.lost.length ? '. Gibt es nicht mehr: ' + r.lost.join(', ') : ''), null, { ms: 6000 }); },
@@ -704,7 +643,7 @@
     'buy.new': el => { const p = KS.V.prod.get(el.dataset.id), x = CL.prodItem(p); kui.back = null; ksForm(null, { kind: x.kind, type: p.category === 'belt' ? 'Gürtel' : p.kind, color: x.color, brand: CL.say(p.model).split(', ')[0], swatch: p.swatch, buy: p.id }); },
     'buy.link': el => { const id = $('#buy-sel').value; if (!id) { toast('Wähle zuerst das Teil.'); return; } S.closet.buy[el.dataset.id] = { at: E.today(), itemId: id }; CL.log(S.closet, 'gekauft', el.dataset.id, null, id); ksSync(); closeDialog(); render(); toast('Als gekauft notiert'); },
     'buy.undo': el => { const id = el.dataset.id, was = S.closet.buy[id]; delete S.closet.buy[id]; CL.log(S.closet, 'kauf.zurück', id); ksSync(); render(); toast('Kauf zurückgenommen, das Teil bleibt im Schrank', () => { S.closet.buy[id] = was; ksIndex(); CL.bridge(S, KS.V); }); },
-    'buy.looks': el => { const p = KS.V.prod.get(el.dataset.id); lkGo(p.category === 'clothing' ? { mode: 'purchase', buy: p.id } : p.category === 'shoes' ? { mode: 'alle', shoe: p.id } : { mode: 'alle', belt: p.id }); },
+    'buy.looks': el => { const p = KS.V.prod.get(el.dataset.id); lkGo(p.category === 'clothing' ? { buy: p.id } : p.category === 'shoes' ? { shoe: p.id } : { belt: p.id }); },
     'ks.series': () => { serStop(); seriesDialog(); },
     'ser.stop': () => { serStop(); closeDialog(); },
     'ser.rot': el => { const f = kui.ser.files.get(serGet(el.dataset.k)); f.rot = (f.rot + 1) % 4; serDraw(); },
@@ -716,7 +655,7 @@
     'ser.save': () => serSave()
   });
   Object.assign(C, {
-    'lk.f': el => { const k = el.dataset.k; kui.f[k] = el.type === 'checkbox' ? el.checked : el.value; kui.n = KS_PAGE; render(); },
+    'lk.f': el => { const k = el.dataset.k; kui.f[k] = el.type === 'checkbox' ? el.checked : el.value; kui.n = 0; render(); },
     'lk.note': el => { const id = el.dataset.id, B = S.closet.fb, b = Object.assign({}, B[id]); b.note = el.value.trim(); if (!b.note) delete b.note; b.at = E.today(); if (b.v || b.note) B[id] = b; else delete B[id]; save(); },
     'ks.rate': el => { ksRate(el.dataset.id, el.dataset.k, el.value); toast('Gespeichert'); },
     'ks.file': el => { const f = el.files[0]; el.value = ''; if (f) return ksFile(f); },
@@ -732,5 +671,5 @@
     'ser.meta': el => { const m = kui.ser.meta[el.dataset.g] = kui.ser.meta[el.dataset.g] || {}; m[el.dataset.k] = el.value; if (el.dataset.k === 'id') serDraw(); }
   });
   const typed = (k, fn) => el => { fn(el.value); clearTimeout(kui.t); kui.t = setTimeout(() => { render(); const x = document.querySelector(`[data-i="${k}"]`); if (x) { x.focus({ preventScroll: true }); try { x.setSelectionRange(x.value.length, x.value.length); } catch (e) { /* search field */ } } }, 220); };
-  Object.assign(I, { 'lk.q': typed('lk.q', v => { kui.f.q = v; kui.n = KS_PAGE; }), 'ks.q': typed('ks.q', v => { kui.cq = v; }) });
+  Object.assign(I, { 'lk.q': typed('lk.q', v => { kui.f.q = v; kui.n = 0; }), 'ws': typed('ws', v => { ui.ws = v; }) });
   // ---------- End of the photographed wardrobe ----------

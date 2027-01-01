@@ -1,7 +1,8 @@
 """Misst, wie voll jede Seite ist (kein Test, nur Zahlen): Wörter, Tippflächen und Kästen auf dem ersten Bildschirm (390 x 844) und
 die Höhe der ganzen Seite in Bildschirmen. Grundlage für das Verschlanken: vor und nach jeder Etappe laufen lassen und vergleichen.
-Budget für eine Hauptseite: höchstens 45 Wörter, 12 Tippflächen, 5 Kästen. Aufruf: python3 build.py && python3 tests/dichte.py [Route ...]"""
-import asyncio, json, pathlib, sys
+Budget für eine Hauptseite: höchstens 45 Wörter, 12 Tippflächen, 5 Kästen. Aufruf: python3 build.py && python3 tests/dichte.py [--voll] [Route ...]
+--voll liest vorher den vollen erfundenen Kleiderschrank ein (80 Teile, 1.000 Looks, ohne Fotos) und stellt die Vorschläge darauf um."""
+import asyncio, io, json, pathlib, subprocess, sys, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from run import async_playwright, fixture, env_routes
 
@@ -36,9 +37,13 @@ async def main():
         await ctx.route('https://api.open-meteo.com/**', wx); await env_routes(ctx)
         pg = await ctx.new_page(); await pg.goto((ROOT / 'dist' / 'haltung.html').as_uri()); await pg.wait_for_selector('.shell')
         await pg.evaluate("(() => { const D = window.HaltungDebug, S = D.state, t = D.E.today(); D.E.initGrooming(S, t); Object.assign(S.meta.dismissed = S.meta.dismissed || {}, { welcome: true, careStart: true, push: true }); S.meta.savedAt = Date.now(); localStorage.setItem('haltung.v1', JSON.stringify(S)); })()")
-        await pg.reload(); await pg.wait_for_selector('.shell'); total = [0, 0, 0, 0]
+        await pg.reload(); await pg.wait_for_selector('.shell'); total = [0, 0, 0, 0]; routes = [a for a in sys.argv[1:] if a != '--voll']
+        if '--voll' in sys.argv:
+            z = io.BytesIO(); p0 = json.loads(subprocess.run(['node', str(ROOT / 'tests' / 'closet_fixture.js'), 'gross'], capture_output=True, check=True).stdout)
+            with zipfile.ZipFile(z, 'w') as f: [f.writestr(f'K/daten/{k}.json', json.dumps(v)) for k, v in p0.items()]
+            await pg.set_input_files('#ks-pick', {'name': 'voll.zip', 'mimeType': 'application/zip', 'buffer': z.getvalue()}); await pg.click('[data-a="ks.apply"]'); await pg.click('#dlg [data-a="ks.use"]'); await pg.wait_for_timeout(3600)
         print(f"{'Seite':<26}{'Wörter':>8}{'Tippflächen':>13}{'Kästen':>8}{'Bildschirme':>13}")
-        for r in sys.argv[1:] or PAGES:
+        for r in routes or PAGES:
             await pg.evaluate("h => { location.hash = '#/' + h; }", r); await pg.wait_for_timeout(500); await pg.evaluate('window.scrollTo(0, 0)')
             v = await pg.evaluate(COUNT); total = [x + y for x, y in zip(total, v)]; print(f'{r:<26}{v[0]:>8}{v[1]:>13}{v[2]:>8}{v[3]:>13.1f}')
         print(f"{'zusammen':<26}{total[0]:>8}{total[1]:>13}{total[2]:>8}{total[3]:>13.1f}"); await b.close()

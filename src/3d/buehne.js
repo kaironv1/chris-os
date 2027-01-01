@@ -30,7 +30,6 @@
       await lauf(db, 'readwrite', s => { const q = s.get('liste'); q.onsuccess = () => s.put([{ key, at: Date.now() }].concat((q.result || []).filter(x => x.key !== key)), 'liste'); }); return { parts: e.parts, tiles, maps };
     } finally { db.close(); }
   }
-  const vergessen = () => new Promise(ok => { try { const r = indexedDB.deleteDatabase(ABLAGE); r.onsuccess = r.onerror = r.onblocked = () => ok(); } catch (e) { ok(); } });
   // Alles, was sich ohne Kopie verschieben lässt
   const last = r => [].concat(r.parts.map(p => p.V), r.parts.map(p => p.I.buffer), r.maps.map(m => m.D.buffer), r.tiles ? Object.values(r.tiles).map(t => t.D.buffer) : []);
 
@@ -136,5 +135,5 @@
     };
   }
 
-  root.Buehne3D = { besorgen, buehne, vergessen, holen, merken, ABLAGE, S };
+  root.Buehne3D = { besorgen, buehne, holen, merken, ABLAGE, S };
 })(typeof window !== 'undefined' ? window : globalThis);

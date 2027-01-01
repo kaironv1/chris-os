@@ -30,5 +30,30 @@ const produkte = [P('S1', 'shoes', 'S1 · Läufer, Taupe', 'Velours-Sneaker'), P
 const medien = teile.flatMap(t => t.mediaIds.map(m => ({ id: m, itemId: t.id, role: m.slice(-1), kind: 'overview', path: 'fotos/' + m + '.jpg', width: 60, height: 40, sha256: null, original: { archive: 'Original_01.zip', filename: 'IMG_' + m + '.jpg', sha256: null } })));
 const profil = { schemaVersion: '1.0.0', datasetId: 'muster', contentDate: '2026-12-01', userReported: { avoid: ['gelbe Hose'], shirtPolicy: { officeCasual: 'outside', officeBusiness: 'tucked' }, footwear: { sizeEU: 43, maxPricePerPairEUR: 100 }, reportedShoeGroups: [{ id: 'X', label: 'Weiße Sneaker', pairs: 2, note: 'Bequem.' }] }, adviceNotConfirmed: { style: 'Schlicht.', silhouette: ['gerade Hosen'], colorsToTest: ['Marine'], fitReferences: { shirts: ['01'] } }, capture: { nextDisplayNumber: '13' } };
 const pack = () => JSON.parse(JSON.stringify({ profil, teile, medien, produkte, wechselpaare: { '03': ['03', '04'] }, outfits, 'migration-v1': { O001: 'O001', N001: 'P001', N002: null } }));
-module.exports = { pack };
-if (require.main === module) process.stdout.write(JSON.stringify(pack()));
+// Ein voller Schrank in der Größe eines echten (2.39), genauso erfunden: 80 Teile, 216 Fotos, 1.000 Looks, 20 Produkte. Immer gleich, damit Höhen vergleichbar bleiben
+function gross() {
+  let z = 7; const n = k => (z = z * 16807 % 2147483647) % k, aus = l => l[n(l.length)], nr = i => String(i).padStart(2, '0');
+  const ARTEN = [['T-Shirt', 14], ['Hemd', 11], ['Businesshemd', 4], ['Polohemd', 3], ['Hemdjacke', 5], ['Strickpullover', 8], ['Rollkragenpullover', 2], ['Strickjacke', 3], ['Sweatshirt', 2], ['Sakko', 2], ['Jeans', 6], ['Stoffhose', 9], ['Cordhose', 2], ['Shorts', 3], ['Cap', 2], ['Gürtel', 2], ['Sneaker', 2]];
+  const OBEN = ['Weiß', 'Marineblau', 'Grau', 'Hellblau', 'Oliv', 'Dunkelbraun', 'Hellbeige', 'Anthrazit', 'Cremeweiß', 'Schwarz', 'Camel', 'Weinrot'], UNTEN = ['Indigoblau', 'Grau', 'Hellbeige', 'Marineblau', 'Oliv', 'Dunkelbraun', 'Camel', 'Anthrazit'];
+  const MARKE = ['Musterwerk', 'Nordlicht', 'Probe & Söhne', 'Beispiel', 'Fadenlauf'], t = []; let i = 0;
+  for (const [type, k] of ARTEN) for (let j = 0; j < k; j++) {
+    const id = nr(++i), unten = /hose|jeans|shorts/i.test(type), best = n(5) === 0, dec = j === 1 && /Strickjacke|Polohemd|Cordhose|Sweatshirt/.test(type) ? 'T' : j === 3 && /^Hemd$|T-Shirt|Stoffhose/.test(type) ? 'R' : 'B';
+    if (/Sakko|Sneaker|Cap|Gürtel/.test(type)) t.push(rep(id, type, ['Marineblau', 'Dunkelbraun'][j], 'reported', ['#223659', '#4A372B'][j]));
+    else t.push(T(id, type, unten ? UNTEN[j % 8] : OBEN[j % 12], { brand: aus(MARKE), rating: best ? { fit: 'Passt perfekt', quality: 'Sehr gut', enjoyment: 'Sehr gern', comment: null } : { fit: 'Passt gut', quality: 'Gut', enjoyment: aus(['Gern', 'Sehr gern', 'Geht so']), comment: null },
+      advice: { decision: dec, reason: 'Beispieltext zum Teil.', wear: 'Gerade fallen lassen.', sampleOutfit: null }, mediaIds: [id + 'A', id + 'B', id + 'C'] }));
+  }
+  const ids = re => t.filter(x => re.test(x.type)).map(x => x.id), innen = ids(/T-Shirt|^Hemd$|Businesshemd|Polohemd|pullover|Sweatshirt/i), aussen = ids(/Hemdjacke|Strickjacke|Sakko/), hosen = ids(/hose|Jeans|Shorts/i), proben = t.filter(x => x.advice.decision === 'T').map(x => x.id);
+  const SATZ = ['Ruhig und warm.', 'Blau trifft Braun.', 'Hell auf dunkel.', 'Weich und locker.'], l = [];
+  const look = (id, group, o) => { const b = n(2) ? 'Büro' : 'Freizeit'; l.push(Object.assign(L(id, group, b, aus(['Kühl', 'Übergang', 'Warm']), n(3) ? s(aus(aussen)) : null, s(aus(innen)), s(aus(hosen)), { shirtMode: aus(['open_out', 'buttoned_out', null]), cluster: 'C' + n(300), styling: { summary: aus(SATZ), collarAndSleeves: 'Kragen flach.', hemAndLayers: 'Saum außen.', belt: 'Dunkelbraun.', cap: b === 'Büro' ? 'Im Büro ohne Cap.' : 'Navy.' } }), o || {})); };
+  const NAME = ['Navy und Sand', 'Grau in Grau', 'Oliv am Freitag', 'Leise Karos', 'Winterweiß', 'Camel und Blau', 'Der lange Tag', 'Sonntags um zehn'];
+  for (let k = 1; k <= 300; k++) look('O' + String(k).padStart(3, '0'), 'core', k <= 24 ? { rank: k, title: NAME[k % 8] + (k > 8 ? ' ' + Math.ceil(k / 8) : '') } : null);
+  proben.forEach((p, k) => { for (const q of [1, 2]) look('T' + String(k * 2 + q).padStart(3, '0'), 'try_on', { tryOnItemId: p, slots: /hose/i.test(t.find(x => x.id === p).type) ? { outer: null, top: s(aus(innen)), bottom: s(p) } : { outer: null, top: s(p), bottom: s(aus(hosen)) } }); });
+  for (let k = l.length; k < 900; k++) look('P' + String(k).padStart(3, '0'), 'additional_owned', null);
+  const pr = [...Array(8)].map((_, k) => P('H' + (k + 1), 'clothing', 'Kaufteil ' + (k + 1) + ' · ' + OBEN[k], 'Overshirt', { swatch: '#576449' })).concat([...Array(8)].map((_, k) => P('S' + (k + 1), 'shoes', 'S' + (k + 1) + ' · Läufer, Taupe', 'Velours-Sneaker')), [...Array(4)].map((_, k) => P('G' + (k + 1), 'belt', 'Gürtel · Nr. ' + (k + 1), 'Gürtel · Velours')));
+  for (let k = l.length; k < 1000; k++) look('N' + String(k).padStart(3, '0'), 'purchase', { slots: { outer: { productId: 'H' + (k % 8 + 1) }, top: s(aus(innen)), bottom: s(aus(hosen)) } });
+  const m = t.flatMap(x => x.mediaIds.map(k => ({ id: k, itemId: x.id, role: k.slice(-1), kind: 'overview', path: 'fotos/' + k + '.jpg', width: 60, height: 40, sha256: null, original: { archive: 'Original_01.zip', filename: 'IMG_' + k + '.jpg', sha256: null } })));
+  const pf = JSON.parse(JSON.stringify(profil)); pf.datasetId = 'muster-gross'; pf.capture.nextDisplayNumber = nr(i + 1);
+  return { profil: pf, teile: t, medien: m, produkte: pr, wechselpaare: {}, outfits: l, 'migration-v1': {} };
+}
+module.exports = { pack, gross };
+if (require.main === module) process.stdout.write(JSON.stringify(process.argv[2] === 'gross' ? gross() : pack()));

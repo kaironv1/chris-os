@@ -1,7 +1,7 @@
 /* Chris OS, Figur in 3D: Puppe, Kopfbedeckung, Schal, Uhr (Dazu3D). */
 (function (root) {
   'use strict';
-  const F = root.Form3D, S = root.Schnitt3D, B = root.Foto3D, O = root.Oben3D, { clamp, mix, sstep, smin, loft, seg, noise3 } = F, { TAU } = S, { plain, face, onFront, onTop, turn, norm } = O;
+  const F = root.Form3D, S = root.Schnitt3D, B = root.Foto3D, O = root.Oben3D, { clamp, mix, sstep, smin, loft, seg, noise3 } = F, { TAU } = S, { plain, face, onFront, turn, norm } = O;
   const SKIN = { fabric: 'skin', hex: '#DCD0C0' };
 
   // ---------- Puppe: nur, was zu sehen ist. need: { brust (bis zu welcher Höhe), arm (Ärmelende oder 0), bein (Hosensaum oder 0) } ----------

@@ -209,7 +209,7 @@
   }
   // Stehender Kragen, auch umgeschlagen: rows [Höhe über dem Ansatz, Abstand zum Hals] von unten nach oben (und wieder herunter)
   function neckRing(d, rows, o) {
-    const { f, c, l } = d, q = d.env.q, R = c.rim, out = S.mesh(l.slot, o.mat || d.rib), ring = S.arc(R.a - 0.5, R.b - 0.5), n = rows.length - 1, gap = o.gap || 0, y = F.curve(rows.map((r, i) => [i, r[0]])), a = F.curve(rows.map((r, i) => [i, r[1]])), ns = q ? 48 : 84, mehr = l.hals || 0, tilt = o.tilt == null ? 0.5 : o.tilt;
+    const { c, l } = d, q = d.env.q, R = c.rim, out = S.mesh(l.slot, o.mat || d.rib), ring = S.arc(R.a - 0.5, R.b - 0.5), n = rows.length - 1, gap = o.gap || 0, y = F.curve(rows.map((r, i) => [i, r[0]])), a = F.curve(rows.map((r, i) => [i, r[1]])), ns = q ? 48 : 84, mehr = l.hals || 0, tilt = o.tilt == null ? 0.5 : o.tilt;
     const hoch = Math.max(...rows.map(r => r[0])), ob = kante(R.at(0)[1] + hoch * (1 - tilt * 0.36), R.at(Math.PI)[1] + hoch * (o.hinten || 1.3), hoch * 0.34);
     const B0 = Array.from({ length: ns + 1 }, (_, i) => R.point(gap ? mix(gap, TAU - gap, i / ns) : i / ns * TAU, 0.1));
     const g = S.grid(ns, o.nt || n * 3, (s, t) => { const w = gap ? mix(gap, TAU - gap, s) : s * TAU, k = t * n, b = B0[Math.round(s * ns)], cx = Math.cos(w), sx = Math.sin(w), Y = b[1] + (ob(w, b[1]) - b[1]) * y(k) / hoch, r0 = Math.hypot(b[0], b[2] - R.cz), r = halsR(R.cz, w, Y) + a(k) + mehr + (gap ? (o.weit || 0) * sstep(0.2, 1, cx) * sstep(0, 1.5, k) : 0), q0 = mix(r0, r, sstep(0, 1, k)); return [q0 * sx, Y, R.cz + q0 * cx]; }, !gap);
@@ -232,7 +232,7 @@
   const mix2 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
   // Revers: vom Knopf zur Schulter, liegt auf dem Vorderteil und rollt an der Kante
   function lapel(d, roll, outer, y0, y1) {
-    const { f, on, l, sh, parts } = d, q = d.env.q, ns = q ? 26 : 46, nt = 12, O = [0, 1].map(k => F.curve(outer.map((p, i) => [i / (outer.length - 1), p[k]])));
+    const { f, on, sh, parts } = d, q = d.env.q, ns = q ? 26 : 46, nt = 12, O = [0, 1].map(k => F.curve(outer.map((p, i) => [i / (outer.length - 1), p[k]])));
     for (const s of [1, -1]) {
       const g = S.grid(ns, nt, (a, t) => { const ya = mix(y0, y1, a), xr = roll(ya, s), xo = O[0](a), yo = O[1](a), x = mix(xr + 0.1, xo, t), y = mix(ya, yo, t), z = onFront(f, x, y), h = on(s * x, y, z, 0) || { p: [s * x, y, z], n: [0, 0, 1] }, li = 0.12 + 1.0 * Math.sin(Math.PI * Math.pow(clamp(t * 1.02, 0, 1), 0.55)) * (0.45 + 0.55 * sstep(0, 0.5, a)) + 0.34 * t; return h.p.map((v, i) => v + h.n[i] * li); });
       face(g, () => [0, 0, 1]); const R = []; for (let i = 0; i <= ns; i++) for (let j = 0; j <= nt; j++) R.push(i / ns * 40, j / nt * 12, 0);
@@ -264,9 +264,9 @@
 
   // ---------- Bündchen an Saum und Ärmeln ----------
   function bands(d) {
-    const { c, l, place, body } = Object.assign({ body: d.l.body }, d), q = d.env.q, { arm, cAt } = l;
+    const { c, l, place, body } = Object.assign({ body: d.l.body }, d), q = d.env.q, { cAt } = l;
     const mt = f => { const m = Object.assign({}, d.mat); if (f === 'rib') Object.assign(m, { fabric: 'rib', tile: d.rib.tile, bump: d.rib.bump }); return m; }, add = (g, m) => { const out = S.mesh(l.slot, m); out.id = l.id; out.sheet = d.parts[0].color ? d.sh : null; out.color = d.parts[0].color; S.cloth(out, g, g.P, place, { thick: c.thick + 0.06, flat: true, inside: d.open }); d.parts.push(out); };
-    const tagged = (g, arms) => { for (let i = 0; i < g.T.length; i += 3) { let z = 0, x = 0, y = 0; for (let k = 0; k < 3; k++) { x += g.P[g.T[i + k] * 3] / 3; y += g.P[g.T[i + k] * 3 + 1] / 3; z += g.P[g.T[i + k] * 3 + 2] / 3; } g.tag[i / 3] = arms ? 2 + (z > cAt(2, y) ? 1 : 0) : z > -0.4 ? 1 : 0; } return g; };
+    const tagged = (g, arms) => { for (let i = 0; i < g.T.length; i += 3) { let z = 0, y = 0; for (let k = 0; k < 3; k++) { y += g.P[g.T[i + k] * 3 + 1] / 3; z += g.P[g.T[i + k] * 3 + 2] / 3; } g.tag[i / 3] = arms ? 2 + (z > cAt(2, y) ? 1 : 0) : z > -0.4 ? 1 : 0; } return g; };
     if (c.band) {
       const y1 = c.hem[0] + 0.5, y0 = c.band, n = q ? 60 : 108, stoff = c.bandArt === 'stoff', a = y => body.at(3, y) + 0.16, b = y => body.at(4, y) + 0.16, e = d.open ? s => Math.asin(clamp((l.edge(c.hem[0], s) + 0.1) / a(y1), 0, 0.9)) : null;
       const g = S.grid(n, 7, (s, t) => { const w = e ? mix(e(1), TAU - e(-1), s) : s * TAU, y = mix(y1, y0, t), p = 2 / 2.3, cs = Math.cos(w), sn = Math.sin(w), bu = 0.22 * Math.sin(Math.PI * t) - 0.55 * sstep(0.7, 1, t) * (stoff ? 0 : 1); return [Math.sign(sn) * Math.pow(Math.abs(sn), p) * (a(c.hem[0]) + bu), y, body.at(2, y) + Math.sign(cs) * Math.pow(Math.abs(cs), p) * (b(c.hem[0]) + bu)]; }, !e);

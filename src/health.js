@@ -64,7 +64,6 @@
   ];
   const FACH = { allg: 'Hausarzt', hno: 'HNO', haut: 'Haut', augen: 'Augen', zahn: 'Zahn', ortho: 'Orthopädie', neuro: 'Neurologie' };
   const INT = ['', 'leicht', 'mittel', 'stark'];
-  const BREATH = ['gut', 'mittel', 'schlecht'];
   const symById = id => SYMPTOMS.find(s => s.id === id);
   const regById = id => REGIONS.find(r => r.id === id);
   function symLabel(key) {
@@ -584,7 +583,7 @@
   // ---------- Report ----------
   function inFach(key, fach) { return fach === 'alle' || symFach(key).includes(fach); }
 
-  const api = { SYMPTOMS, QUICK, REGIONS, FACTORS, FACH, INT, BREATH, symById, regById, symLabel, symFach, hasData, infScore, infSyms, describe,
+  const api = { SYMPTOMS, QUICK, REGIONS, FACTORS, FACH, INT, symById, regById, symLabel, symFach, hasData, infScore, infSyms, describe,
     TZ, tzById, tzAt, parts, entry, timed, tzEntry, syncDay, course, courseText, tzWords, entryText,
     episodes, OUTCOME, measureStats, onsetFactors, warning, LEVEL, breathFactors,
     HOME_SLOTS, HOME_FOCUS, homeCount, homePlan,
